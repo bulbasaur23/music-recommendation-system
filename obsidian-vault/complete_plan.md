@@ -30,7 +30,7 @@ A deployable music recommendation system where users upload audio files or searc
 ### Phase 1 — Embedding Engine
 | # | Task | Status | Dependencies |
 |---|------|--------|--------------|
-| T2 | CLAP embedding service (text + audio) | ⬜ Pending | T1 |
+| T2 | CLAP embedding service (text + audio) | ✅ Done | T1 |
 | T3 | librosa characteristics analyzer | ⬜ Pending | T1 |
 | T4 | Audio fingerprinting & deduplication | ⬜ Pending | T1 |
 

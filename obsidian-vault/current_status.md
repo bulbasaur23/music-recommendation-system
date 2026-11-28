@@ -1,10 +1,10 @@
 # Project Current Status
 
 ## Overall Progress
-- **Tasks completed:** 2 / 18 (T0, T1)
+- **Tasks completed:** 3 / 18 (T0, T1, T2)
 - **Tasks in progress:** 0
-- **Tasks remaining:** 16 (T2–T17)
-- **Phase:** Phase 0 — Foundation (complete) → Phase 1 — Embedding Engine (next)
+- **Tasks remaining:** 15 (T3–T17)
+- **Phase:** Phase 0 — Foundation (complete) → Phase 1 — Embedding Engine (T2 done, T3 next)
 
 ## Completed Tasks
 
@@ -12,9 +12,10 @@
 |------|------|--------|------|--------|
 | T0 | Project scaffolding, Docker, & Obsidian vault | ✅ Done | 2026-11-28 | `766beff` |
 | T1 | PostgreSQL + pgvector schema & HNSW index | ✅ Done | 2026-11-28 | `804e4cc` |
+| T2 | CLAP embedding service (text + audio) | ✅ Done | 2026-11-28 | `21e9b14` |
 
 ## Next Task
-**T2 — CLAP Embedding Service (text + audio)**
+**T3 — librosa characteristics analyzer**
 
 ## In Progress
 None
