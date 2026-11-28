@@ -1,0 +1,91 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: ankane/pgvector:latest
+    container_name: music-recommendation-db
+    environment:
+      POSTGRES_DB: music_rec
+      POSTGRES_USER: music_rec_user
+      POSTGRES_PASSWORD: music_rec_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U music_rec_user -d music_rec"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: music-recommendation-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    container_name: music-recommendation-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://music_rec_user:music_rec_pass@postgres:5432/music_rec
+      - REDIS_URL=redis://redis:6379/0
+      - CLAP_MODEL_ID=laion/larger_clap_general
+      - DEVICE=cpu
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./previews:/app/previews
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+
+  worker:
+    build: .
+    container_name: music-recommendation-worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://music_rec_user:music_rec_pass@postgres:5432/music_rec
+      - REDIS_URL=redis://redis:6379/0
+      - CLAP_MODEL_ID=laion/larger_clap_general
+      - DEVICE=cpu
+    volumes:
+      - ./previews:/app/previews
+    command: celery -A worker.celery_app worker --loglevel=info
+
+  beat:
+    build: .
+    container_name: music-recommendation-beat
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://music_rec_user:music_rec_pass@postgres:5432/music_rec
+      - REDIS_URL=redis://redis:6379/0
+      - CLAP_MODEL_ID=laion/larger_clap_general
+      - DEVICE=cpu
+    volumes:
+      - ./previews:/app/previews
+    command: celery -A worker.celery_app beat --loglevel=info
+
+volumes:
+  postgres_data:
+  redis_data:
