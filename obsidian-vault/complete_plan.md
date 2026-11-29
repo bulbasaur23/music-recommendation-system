@@ -37,7 +37,7 @@ A deployable music recommendation system where users upload audio files or searc
 ### Phase 2 — Catalog, Similarity, & Filtering
 | # | Task | Status | Dependencies |
 |---|------|--------|--------------|
-| T5 | iTunes Search API client | ⬜ Pending | T1 |
+| T5 | iTunes Search API client | ✅ Done | T1 |
 | T6 | Track catalog service | ⬜ Pending | T2, T3, T4, T5 |
 | T7 | Hybrid search service (vector + full-text) | ⬜ Pending | T1, T6 |
 | T8 | On/Off filter system + explainability | ⬜ Pending | T3, T6, T7 |
