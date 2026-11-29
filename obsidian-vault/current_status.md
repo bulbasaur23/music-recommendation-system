@@ -1,10 +1,10 @@
 # Project Current Status
 
 ## Overall Progress
-- **Tasks completed:** 4 / 18 (T0, T1, T2, T3)
+- **Tasks completed:** 5 / 18 (T0, T1, T2, T3, T4)
 - **Tasks in progress:** 0
-- **Tasks remaining:** 14 (T4–T17)
-- **Phase:** Phase 1 — Embedding Engine (T2, T3 done; T4 next)
+- **Tasks remaining:** 13 (T5–T17)
+- **Phase:** Phase 1 — Embedding Engine (T2, T3, T4 done; T5 next)
 
 ## Completed Tasks
 
@@ -14,9 +14,10 @@
 | T1 | PostgreSQL + pgvector schema & HNSW index | ✅ Done | 2026-11-28 | `804e4cc` |
 | T2 | CLAP embedding service (text + audio) | ✅ Done | 2026-11-28 | `21e9b14` |
 | T3 | librosa characteristics analyzer | ✅ Done | 2026-11-28 | `b238e3b` |
+| T4 | Audio fingerprinting & deduplication | ✅ Done | 2026-11-28 | `f74bcb6` |
 
 ## Next Task
-**T4 — Audio fingerprinting & deduplication**
+**T5 — iTunes Search API client**
 
 ## In Progress
 None

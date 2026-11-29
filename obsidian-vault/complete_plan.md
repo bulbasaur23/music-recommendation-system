@@ -32,7 +32,7 @@ A deployable music recommendation system where users upload audio files or searc
 |---|------|--------|--------------|
 | T2 | CLAP embedding service (text + audio) | ✅ Done | T1 |
 | T3 | librosa characteristics analyzer | ✅ Done | T1 |
-| T4 | Audio fingerprinting & deduplication | ⬜ Pending | T1 |
+| T4 | Audio fingerprinting & deduplication | ✅ Done | T1 |
 
 ### Phase 2 — Catalog, Similarity, & Filtering
 | # | Task | Status | Dependencies |
