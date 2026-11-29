@@ -1,4 +1,4 @@
-"""Initial schema with pgvector HNSW and full-text search indexes
+"""Initial schema without pgvector (embeddings stored as JSONB)
 
 Revision ID: 001_initial_schema
 Revises: 
@@ -7,7 +7,6 @@ Create Date: 2026-11-28 00:00:00.000000
 """
 from alembic import op
 import sqlalchemy as sa
-from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB
 
 # revision identifiers, used by Alembic.
@@ -18,9 +17,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Enable pgvector extension
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-
     # Create tracks table
     op.create_table(
         "tracks",
@@ -51,27 +47,17 @@ def upgrade() -> None:
         """
     )
 
-    # Create track_embeddings table
+    # Create track_embeddings table (embedding stored as JSONB array, no pgvector)
     op.create_table(
         "track_embeddings",
         sa.Column("id", sa.String(36), primary_key=True, default=lambda: str(__import__("uuid").uuid4())),
         sa.Column("track_id", sa.String(36), sa.ForeignKey("tracks.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("embedding", Vector(512), nullable=False),
-        sa.Column("characteristic_json", JSONB(), nullable=True),
+        sa.Column("embedding", JSONB(), nullable=False),  # 512-dim CLAP vector as JSON array
+        sa.Column("characteristic_json", JSONB(), nullable=True),  # timbre/harmony/dynamics/rhythm stats
         sa.Column("created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
     )
 
     op.create_index("ix_track_embeddings_track_id", "track_embeddings", ["track_id"])
-
-    # HNSW index for cosine similarity search
-    op.execute(
-        """
-        CREATE INDEX ix_track_embeddings_embedding_hnsw
-        ON track_embeddings
-        USING hnsw (embedding vector_cosine_ops)
-        WITH (m = 16, ef_construction = 64);
-        """
-    )
 
     # Create audio_fingerprints table
     op.create_table(
@@ -116,4 +102,3 @@ def downgrade() -> None:
     op.drop_table("audio_fingerprints")
     op.drop_table("track_embeddings")
     op.drop_table("tracks")
-    op.execute("DROP EXTENSION IF EXISTS vector")

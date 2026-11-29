@@ -2,7 +2,7 @@ version: "3.8"
 
 services:
   postgres:
-    image: ankane/pgvector:latest
+    image: postgres:15-alpine
     container_name: music-recommendation-db
     environment:
       POSTGRES_DB: music_rec

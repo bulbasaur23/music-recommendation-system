@@ -1,17 +1,17 @@
-# T1 - Database Schema (LLD)
+# T1 - Database Schema (LLD) — Option B (No pgvector)
 
 ## Objective
-Define PostgreSQL tables, pgvector extension, HNSW vector index, and full-text GIN index for the music recommendation catalog.
+Define PostgreSQL tables with embeddings stored as JSONB, full-text GIN index for the music recommendation catalog. No pgvector extension required.
 
 ## Why It Matters
-This is the persistent storage layer. Every other component (CLAP embeddings, catalog service, hybrid search, filters) depends on this schema.
+This is the persistent storage layer. Every other component (CLAP embeddings, catalog service, hybrid search, filters) depends on this schema. Similarity search is computed in Python (numpy/scikit-learn) instead of pgvector HNSW.
 
 ## Tables
 
 | Table | Purpose |
 |-------|---------|
 | `tracks` | Core metadata: title, artist, genre, artwork, preview URL, source |
-| `track_embeddings` | CLAP 512-dim embedding vector + characteristic JSON stats |
+| `track_embeddings` | CLAP 512-dim embedding vector (JSONB) + characteristic JSON stats |
 | `audio_fingerprints` | Deduplication fingerprint hash per track |
 | `search_queries` | Query log for analytics |
 | `rate_limits` | Fallback/audit storage for rate-limit counters |
@@ -25,14 +25,14 @@ This is the persistent storage layer. Every other component (CLAP embeddings, ca
 | `ix_tracks_genre` | tracks | B-tree | Genre filtering |
 | `ix_tracks_search_vector` | tracks | GIN | Full-text hybrid search on title+artist+genre |
 | `ix_track_embeddings_track_id` | track_embeddings | B-tree | Join to tracks |
-| `ix_track_embeddings_embedding_hnsw` | track_embeddings | HNSW | Approximate nearest-neighbor cosine search |
 | `ix_audio_fingerprints_fingerprint_hash` | audio_fingerprints | B-tree (unique) | Deduplication check |
 
-## pgvector HNSW Parameters
+## Embedding Storage
 
-- **Operator class:** `vector_cosine_ops` (cosine distance for embedding similarity)
-- **m:** 16 (max connections per layer — higher = more accurate, more memory)
-- **ef_construction:** 64 (size of dynamic candidate list during build — higher = better quality, slower build)
+- **Column type:** `JSONB` (512-dim CLAP vector stored as JSON array)
+- **Similarity search:** Computed in Python (numpy/scikit-learn cosine similarity) after fetching candidates from PostgreSQL
+- **No pgvector extension required**
+- **No HNSW index** — linear scan over fetched embeddings (suitable for small/medium catalogs; can migrate to pgvector HNSW later)
 
 ## Characteristic JSON Structure
 
@@ -77,18 +77,19 @@ Stored in `track_embeddings.characteristic_json`:
 - [ ] `db/models.py` created with all 5 tables
 - [ ] `core/config.py` created with DATABASE_URL
 - [ ] Alembic initialized (`alembic.ini`, `env.py`, `script.py.mako`)
-- [ ] Migration `001_initial_schema.py` creates pgvector extension + all tables + HNSW + GIN indexes
+- [ ] Migration `001_initial_schema.py` creates all tables + GIN index (no pgvector)
 - [ ] `alembic upgrade head` runs successfully against a test PostgreSQL instance
 - [ ] Committed and pushed to GitHub
 
 ## Related Obsidian Notes
 
 - [[01-HLD/Architecture]]
-- [[03-Pipeline/T2-CLAP-Embeddings]] (embeddings stored here)
+- [[03-Pipeline/T2-CLAP-Embeddings]] (embeddings stored here as JSONB)
 - [[04-Tasks/T0-Scaffolding]] (project setup)
 
 ## Notes
-- pgvector extension is created via raw SQL in Alembic (`CREATE EXTENSION IF NOT EXISTS vector`)
-- HNSW index uses raw SQL too, since SQLAlchemy doesn't have native HNSW support
+- Embeddings stored as JSONB arrays — no pgvector extension needed
+- Similarity search done in Python (numpy dot product after normalizing)
 - Full-text search GIN index uses `to_tsvector('english', ...)` for hybrid search in T7
-- Docker Compose uses `ankane/pgvector:latest` image which has pgvector pre-installed
+- Docker Compose uses `postgres:15-alpine` (standard PostgreSQL, no pgvector)
+- Can migrate to pgvector HNSW later if catalog grows large

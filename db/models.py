@@ -4,7 +4,6 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
     Column,
@@ -60,22 +59,11 @@ class TrackEmbedding(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     track_id = Column(String(36), ForeignKey("tracks.id", ondelete="CASCADE"), nullable=False, index=True)
-    embedding = Column(Vector(512), nullable=False)  # CLAP produces 512-dim vectors
+    embedding = Column(JSONB, nullable=False)  # CLAP 512-dim vector stored as JSON array
     characteristic_json = Column(JSONB, nullable=True)  # timbre/harmony/dynamics/rhythm stats
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
 
     track = relationship("Track", back_populates="embeddings")
-
-    __table_args__ = (
-        # HNSW index for approximate nearest-neighbor cosine search
-        Index(
-            "ix_track_embeddings_embedding_hnsw",
-            "embedding",
-            postgresql_using="hnsw",
-            postgresql_with={"m": 16, "ef_construction": 64},
-            postgresql_opclass={"embedding": "vector_cosine_ops"},
-        ),
-    )
 
 
 class AudioFingerprint(Base):
