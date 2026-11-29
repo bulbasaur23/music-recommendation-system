@@ -1,10 +1,10 @@
 # Project Current Status
 
 ## Overall Progress
-- **Tasks completed:** 6 / 18 (T0, T1, T2, T3, T4, T5)
+- **Tasks completed:** 7 / 18 (T0, T1, T2, T3, T4, T5, T6)
 - **Tasks in progress:** 0
-- **Tasks remaining:** 12 (T6–T17)
-- **Phase:** Phase 1 — Embedding Engine (T2, T3, T4, T5 done; T6 next)
+- **Tasks remaining:** 11 (T7–T17)
+- **Phase:** Phase 1 — Embedding Engine (complete) → Phase 2 — Catalog, Similarity, & Filtering (T7 next)
 
 ## Completed Tasks
 
@@ -16,9 +16,10 @@
 | T3 | librosa characteristics analyzer | ✅ Done | 2026-11-28 | `b238e3b` |
 | T4 | Audio fingerprinting & deduplication | ✅ Done | 2026-11-28 | `f74bcb6` |
 | T5 | iTunes Search API client | ✅ Done | 2026-11-28 | `8e960c6` |
+| T6 | Track catalog service | ✅ Done | 2026-11-28 | `09ddbbf` |
 
 ## Next Task
-**T6 — Track catalog service**
+**T7 — Hybrid search service**
 
 ## In Progress
 None
