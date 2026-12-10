@@ -46,3 +46,7 @@
 - [ ] No secrets, no audio, no debug prints
 - [ ] Config via settings, not constants
 - [ ] [[STATUS]] updated; concept notes written for new ideas
+- [ ] Every affected doc updated (CLAUDE.md, README, idea, guide, mentor, specs). A hook blocks commits that change code without touching any `.md`.
+
+## 8. Docs as code
+Docs drift the moment they're optional. Here they're part of every change, and automation enforces it: a Claude Code hook (`.claude/hooks/docs_sync_check.py`) refuses commits that change code without a doc update. This is the same idea as CI refusing to merge without passing tests. *Make the right thing the default thing.*

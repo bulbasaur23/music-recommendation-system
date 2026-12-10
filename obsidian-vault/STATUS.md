@@ -37,6 +37,7 @@
 | 2026-12-10 | On-demand ingests are permanent; per-IP rate limit ~5/min; catalog cap | spec says "add to database"; protects iTunes quota |
 | 2026-12-10 | Sync ingest/upload with loading UI; switch to background jobs if >60 s | simplest first; measure, then decide |
 | 2026-12-11 | Audio file types git-ignored; LF line endings via .gitattributes | enforce the no-audio rule; Linux deployment targets |
+| 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
 
 ## Environment
 Windows 11 · Python 3.11.9 · uv 0.12 · Node 24 · Docker 29 · ffmpeg 9.1 · git (no `gh` CLI)
