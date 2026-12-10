@@ -1,0 +1,50 @@
+"""Application settings, read from environment variables (12-factor config).
+
+Every value can be overridden with an env var prefixed ``MUSICREC_``,
+e.g. ``MUSICREC_LOG_LEVEL=DEBUG``. Locally, a git-ignored ``.env`` file
+(see ``.env.example``) supplies them; in production the host's secret store does.
+Invalid values fail fast at startup instead of breaking later at runtime.
+"""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="MUSICREC_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "Music Recommendation System"
+    environment: Literal["local", "test", "production"] = "local"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    log_json: bool = True
+
+    # Postgres (local docker-compose maps container 5432 -> host 5435)
+    database_url: str = "postgresql+psycopg://musicrec:musicrec@localhost:5435/musicrec"
+
+    # iTunes
+    itunes_country: str = Field(default="US", min_length=2, max_length=2)
+    itunes_requests_per_minute: int = Field(default=20, gt=0)
+
+    # Uploads
+    max_upload_mb: int = Field(default=25, gt=0, le=100)
+
+    # CORS: allowed browser origins (Vite dev server by default)
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return one cached Settings instance (parsed once per process).
+
+    Used as a FastAPI dependency, so tests can override it with
+    ``app.dependency_overrides[get_settings] = lambda: Settings(...)``.
+    """
+    return Settings()
