@@ -4,13 +4,13 @@
 > Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-11
-**Current task:** Task 0 done. Waiting for the user to push, then for their go-ahead on Task 1.
+**Current task:** Task 0 done and pushed. Waiting for the user's go-ahead on Task 1.
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
 | # | Task | Status |
 |---|---|---|
-| 0 | Docs + repo bootstrap (git, .gitignore, CLAUDE.md, vault, spec) | ✅ done (push pending: user) |
+| 0 | Docs + repo bootstrap (git, .gitignore, CLAUDE.md, vault, spec) | ✅ done (pushed) |
 | 1 | Backend skeleton: uv, FastAPI, config, logging, /api/health, pytest/ruff, docker-compose Postgres+pgvector | ⏭ next |
 | 2 | DB schema: SQLAlchemy 2.0 models + Alembic + pgvector | ⬜ |
 | 3 | iTunes client: search/lookup/RSS/preview download, rate limiter, retries, respx tests | ⬜ |
@@ -46,5 +46,5 @@ Windows 11 · Python 3.11.9 · uv 0.12 · Node 24 · Docker 29 · ffmpeg 9.1 · 
 _Nothing runnable yet. Filled in from Task 1._
 
 ## Hand-offs waiting on the user
-- [ ] `git push -u origin main` (needs GitHub login)
+- [x] `git push -u origin main` (done 2026-12-11)
 - [ ] (Task 11) Create Hugging Face + Supabase accounts and tokens
