@@ -11,6 +11,10 @@
 - Extra depth on ML/DL, database and backend concepts (maths + intuition).
 - After each task: update `STATUS.md`, add or extend notes in `obsidian-vault/concepts/`, commit, then **stop and wait for the user's go-ahead**.
 
+## Docs stay in sync (user rule, enforced by a hook)
+Whenever anything in the project changes, update **every** affected markdown file in the same change: `STATUS.md` (always), `CLAUDE.md`, `README.md`, `PROJECT_IDEA.md`, `ENGINEERING_GUIDE.md`, `MENTOR.md`, `concepts/*.md`, `specs/*`.
+`.claude/hooks/docs_sync_check.py` enforces it in two places. It blocks the end of a turn when code changed but no `.md` did, and it denies a `git commit` that stages code without any `.md`.
+
 ## Hard rules
 - Never store or commit audio. Previews and uploads go to temp files that are deleted in `finally`.
 - Secrets live only in `.env` (git-ignored) or in host secret stores.
