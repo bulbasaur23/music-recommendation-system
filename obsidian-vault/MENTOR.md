@@ -1,0 +1,61 @@
+# Mentor: learning roadmap
+
+> A personal curriculum that follows the build. Every concept we use gets a note in `concepts/`. Unwritten notes show as faded links in Obsidian; they fill in as tasks land.
+> Related: [[STATUS]] · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]]
+
+## How to use this
+1. Before each task, skim the concept notes it lists.
+2. After each task, read the code alongside the note. Ask "why this and not the alternative?"
+3. Try the **exercise** at the end of each note; that's where understanding sticks.
+
+## Start here
+- [[How the system works]]: the whole pipeline on one page
+
+## Track 1: Audio and signal processing (Tasks 4–5)
+- [[Digital Audio Basics]]: sampling rate, amplitude, Nyquist, mono vs stereo
+- [[Fourier Transform and STFT]]: from waveform to spectrogram
+- [[Mel Scale and Mel Spectrogram]]: why we warp frequency to match human hearing
+- [[MFCC]]: compact timbre fingerprint (DCT of the log-mel spectrum)
+- [[Spectral Features]]: centroid, bandwidth, rolloff, contrast, ZCR
+- [[Tempo and Onsets]] · [[Tempogram]]: rhythm
+- [[Chroma]] · [[Tonnetz]]: harmony, pitch classes, key
+- [[RMS Energy]]: dynamics and loudness
+
+## Track 2: Deep learning and embeddings (Task 5)
+- [[Embeddings]]: meaning as geometry
+- [[Contrastive Learning]]: how CLIP/CLAP learn by pulling matching pairs together
+- [[CLAP]]: audio + text in one shared space; zero-shot classification
+- [[Transformers and HTSAT]]: the audio encoder inside CLAP
+
+## Track 3: Similarity search and ML evaluation (Tasks 8, 12)
+- [[Feature Normalisation]]: z-scores, L2 norm, why scale matters for distance
+- [[Cosine Similarity]]: angle vs distance
+- [[kNN]]: brute force vs approximate (HNSW/IVF), complexity
+- [[Late Fusion of Feature Groups]]: how the toggles combine groups
+- [[Evaluating Recommenders]]: precision@k, genre consistency, the limits of offline metrics
+
+## Track 4: Backend engineering (Tasks 1, 3, 6, 7, 9)
+- [[HTTP and REST]] · [[FastAPI Internals]]: ASGI, async, dependency injection, Pydantic
+- [[Rate Limiting]]: token bucket, backoff with jitter
+- [[Idempotency]]: safe retries
+- [[Background Jobs and Schedulers]]: cron, GitHub Actions
+- [[Configuration and Secrets]]
+
+## Track 5: Databases (Tasks 2, 6, 8)
+- [[Relational Modelling]]: tables, keys, constraints, normalisation
+- [[SQLAlchemy ORM]] · [[Alembic Migrations]]
+- [[pgvector]]: vector columns, distance operators, indexes
+- [[Indexes and Query Plans]]: B-tree, EXPLAIN
+
+## Track 6: Shipping (Tasks 10–12)
+- [[Docker and Multi-stage Builds]]
+- [[Deploying on Hugging Face Spaces]]
+- [[CI with GitHub Actions]]
+
+## Recommended external resources
+- *Fundamentals of Music Processing*, Meinard Müller: the textbook for chroma, tempo and the STFT
+- librosa docs, "Tutorial" + "Feature extraction"
+- CLAP paper: Wu et al. 2023, *Large-scale Contrastive Language-Audio Pretraining*
+- CLIP paper: Radford et al. 2021 (the idea CLAP copies)
+- *Designing Data-Intensive Applications*, Kleppmann: backend and DB thinking
+- FastAPI docs, "Advanced User Guide"

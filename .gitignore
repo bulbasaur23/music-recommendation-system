@@ -1,0 +1,50 @@
+# ---- Secrets ----
+.env
+.env.*
+!.env.example
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# ---- Node / frontend ----
+node_modules/
+frontend/dist/
+
+# ---- Audio: NEVER commit audio (streaming / copyright rule) ----
+*.mp3
+*.m4a
+*.aac
+*.wav
+*.flac
+*.ogg
+*.opus
+*.aiff
+tmp_audio/
+
+# ---- ML model caches ----
+.cache/
+hf_cache/
+models/
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Obsidian app state (notes are committed, app config is not) ----
+.obsidian/
+
+# ---- Claude Code local settings ----
+.claude/settings.local.json
