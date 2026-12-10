@@ -19,8 +19,18 @@ Whenever anything in the project changes, update **every** affected markdown fil
 - Never store or commit audio. Previews and uploads go to temp files that are deleted in `finally`.
 - Secrets live only in `.env` (git-ignored) or in host secret stores.
 - The iTunes API is rate-limited (~20 req/min); always go through the rate-limited client.
+- CPU-heavy work (librosa, CLAP, numpy) never runs inside `async def`; use plain `def` endpoints or `run_in_threadpool`.
+- Don't write files with PowerShell 5.1 `Set-Content` (it adds a BOM that breaks TOML). Use the editor tools or bash.
+
+## Commands
+`docker compose up -d --wait db` · `cd backend && uv run uvicorn app.main:app --reload` · `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
 
 ## Layout (grows as tasks land)
-- `backend/`: FastAPI app, ML pipeline, worker (Python 3.11, uv)
+- `backend/`: FastAPI app, ML pipeline, worker (Python 3.11, uv project `musicrec`)
+  - `app/main.py`: `create_app(settings)` factory + lifespan; `app/core/config.py`: `Settings` (env prefix `MUSICREC_`)
+  - `app/core/logging.py`: JSON logs; `app/api/routes/`: one router per area (`/api/health`)
+  - `tests/`: pytest (`conftest.py` builds an isolated app per test with `_env_file=None`)
+- `docker-compose.yml`: local Postgres 16 + pgvector on **localhost:5435**
+- `.github/workflows/ci.yml`: ruff + pytest on push
 - `frontend/`: React + Vite + TS
 - `obsidian-vault/`: project notes (an Obsidian vault)

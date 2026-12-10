@@ -1,0 +1,24 @@
+# Local development services.
+#   docker compose up -d db      -> Postgres 16 + pgvector on localhost:5435
+#   docker compose down          -> stop (data kept in the named volume)
+#   docker compose down -v       -> stop AND delete the data
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: musicrec-db
+    environment:
+      POSTGRES_USER: musicrec
+      POSTGRES_PASSWORD: musicrec # local-only dev password; prod uses Supabase secrets
+      POSTGRES_DB: musicrec
+    ports:
+      - "5435:5432" # host 5435 (5432-5434 are taken by a local Postgres and other projects) -> container 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U musicrec -d musicrec"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
