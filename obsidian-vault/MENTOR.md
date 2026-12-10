@@ -3,6 +3,8 @@
 > A personal curriculum that follows the build. Every concept we use gets a note in `concepts/`. Unwritten notes show as faded links in Obsidian; they fill in as tasks land.
 > Related: [[STATUS]] · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]]
 
+✅ = note written (the concept is in the code). Faded links = upcoming.
+
 ## How to use this
 1. Before each task, skim the concept notes it lists.
 2. After each task, read the code alongside the note. Ask "why this and not the alternative?"
@@ -35,11 +37,11 @@
 - [[Evaluating Recommenders]]: precision@k, genre consistency, the limits of offline metrics
 
 ## Track 4: Backend engineering (Tasks 1, 3, 6, 7, 9)
-- [[HTTP and REST]] · [[FastAPI Internals]]: ASGI, async, dependency injection, Pydantic
+- [[HTTP and REST]] · [[FastAPI Internals]] ✅: ASGI, the event loop, dependency injection, Pydantic, lifespan, liveness/readiness
 - [[Rate Limiting]]: token bucket, backoff with jitter
 - [[Idempotency]]: safe retries
 - [[Background Jobs and Schedulers]]: cron, GitHub Actions
-- [[Configuration and Secrets]]
+- [[Configuration and Secrets]] ✅: 12-factor, pydantic-settings, fail fast
 
 ## Track 5: Databases (Tasks 2, 6, 8)
 - [[Relational Modelling]]: tables, keys, constraints, normalisation
@@ -48,6 +50,7 @@
 - [[Indexes and Query Plans]]: B-tree, EXPLAIN
 
 ## Track 6: Shipping (Tasks 10–12)
+- [[Docker Compose for Local Dev]] ✅: images, containers, ports, volumes, healthchecks
 - [[Docker and Multi-stage Builds]]
 - [[Deploying on Hugging Face Spaces]]
 - [[CI with GitHub Actions]]

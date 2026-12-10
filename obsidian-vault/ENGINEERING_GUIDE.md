@@ -16,6 +16,8 @@
 - **Cleanup in `finally`.** Temp audio files are deleted even when extraction throws, because that is a legal requirement here, not tidiness.
 - **Fail loudly at boundaries, gracefully for users.** Validate input at the API edge (size, type); return clear errors (`404 "Error: song not found"`) instead of stack traces.
 - **Structured logging.** Log events with context (`track_id`, `duration_ms`), not prose. Never log secrets.
+  In code: `logger.info("track_ingested", extra={"track_id": 42})` produces one JSON line (`app/core/logging.py`).
+- **Never block the event loop.** CPU-bound work (librosa, CLAP, numpy) goes in plain `def` endpoints or `run_in_threadpool`, never directly in `async def`. See [[FastAPI Internals]].
 
 ## 3. Testing strategy (test pyramid)
 - **Unit tests (most):** feature extractors on synthetic signals with known answers (a 120 BPM click track → tempo ≈ 120; a 440 Hz sine → chroma peak at A).

@@ -6,4 +6,13 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 
 > 🚧 Work in progress. See [`obsidian-vault/STATUS.md`](obsidian-vault/STATUS.md) for current progress and [`obsidian-vault/PROJECT_IDEA.md`](obsidian-vault/PROJECT_IDEA.md) for the idea.
 
+## Run locally
+```bash
+docker compose up -d --wait db                 # Postgres 16 + pgvector (localhost:5435)
+cd backend && uv sync
+uv run uvicorn app.main:app --reload           # http://127.0.0.1:8000/api/health · API docs at /docs
+uv run pytest                                  # tests
+```
+Requires Docker Desktop, Python 3.11 and [uv](https://docs.astral.sh/uv/).
+
 **Audio policy:** this project never stores, serves or commits audio. iTunes previews are analysed in temporary files and deleted immediately; only numerical features are kept.
