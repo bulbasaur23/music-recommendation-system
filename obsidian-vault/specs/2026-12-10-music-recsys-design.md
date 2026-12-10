@@ -1,0 +1,118 @@
+# Music Recommendation System — Design & Build Plan
+
+## Context
+A learning + portfolio project. A user either **uploads a song (any length)** or **searches for one by name**. The system analyses the audio and recommends songs with a similar musical character (timbre, rhythm, harmony, dynamics, genre, plus an overall "vibe" embedding). On/off filters choose which characteristics count. The catalog grows in two ways. A **scheduled worker** pulls iTunes 30-second previews, turns them into numbers and **deletes the audio**, so no music is stored or streamed from our side. A search that misses the catalog falls back to iTunes on demand; if iTunes doesn't have the song either, the user sees "Error".
+
+Success means: a **live, free demo link**; code a senior engineer would respect (layered, tested, documented); and notes that teach every concept along the way. User-mandated stack: **CLAP** (embeddings), **librosa** (features), **kNN** (similarity).
+
+Repo: https://github.com/bulbasaur23/music-recommendation-system.git (empty). The local folder is empty apart from `.claude/skills`, and git isn't set up yet.
+Tooling present: Python 3.11.9, uv 0.12, Node 24, Docker 29, ffmpeg 9.1, git. `gh` is not installed.
+Obsidian: the vault `E:\Projects\music-recommendation-system\obsidian-vault` is already registered (and open) in Obsidian, but the folder doesn't exist yet. Writing markdown there is the "connection", so no plugin is needed.
+
+User's process instructions: (1) split the project into tasks and do them one at a time; (2) explain every decision and concept before and after each task; (3) keep markdown files for status, the project idea, and a senior engineer / mentor; (4) connect them to Obsidian.
+
+## User decisions
+- **Pace**: Claude writes the code, explains before and after each task, then **stops and waits for the user's go-ahead** before starting the next task. **Extra depth on ML/DL, database and backend** explanations: the maths and intuition (e.g. what an MFCC is, how contrastive training makes CLAP embeddings, why cosine similarity, how pgvector stores vectors, how FastAPI handles requests), mirrored as Obsidian concept notes.
+- **Catalog**: US iTunes store (`country=US`), a global mix across ~15 genres.
+
+## Builder-check calls (mine, open to correction)
+- **Slow requests**: on-demand ingest and upload analysis run synchronously, with a loading state in the UI. Upload windows are capped at 4 on the CPU host. If the measured latency on the HF Space goes above ~60 s, switch to a background job with polling.
+- **On-demand ingests** become permanent catalog rows (per the spec), protected by a per-IP rate limit (~5 ingests/min) and a hard catalog cap.
+- **Production catalog target** is ~10k tracks (~5 KB/track ≈ 50 MB, well inside Supabase's 500 MB; the in-memory matrix is ~30 MB). The crawl adds ~300 tracks per 6-hour run.
+- **Account hand-offs**: GitHub push credentials (task 0), and Hugging Face + Supabase accounts and tokens (task 11), are steps the user does. I stop and give exact instructions at those points.
+
+## Goals / non-goals / anti-goals
+- Goals: search and upload → top-k similar tracks; per-characteristic toggles; a scheduled catalog crawl; on-demand ingestion; a free public deployment; teaching docs.
+- Non-goals (v1): user accounts, weighted sliders (on/off only), playlists, mobile app, sub-second cold starts.
+- Anti-goals: storing or serving audio files (a streaming violation); a black box nobody can explain; a "notebook demo" codebase.
+
+## Approaches considered (user picked A)
+- **A. FastAPI + React in one Hugging Face Space (chosen).** One deployment, a real API, a custom UI; the most portfolio value.
+- B. A single Gradio/Streamlit app. Fastest to build, but weak UI control and a weaker portfolio signal.
+- C. React on Vercel + API on an HF Space. Two deployments plus CORS setup, and the UI loads while the API is still asleep.
+
+## Architecture (free tier)
+```
+Browser (React+Vite+TS)  ──>  HF Space (Docker, free CPU ~2vCPU/16GB)
+                                FastAPI: /api/*  + serves built React
+                                ├─ iTunes client (search + preview download → temp file → deleted)
+                                ├─ Feature extractor (librosa) + CLAP embedder
+                                └─ Similarity engine (in-memory numpy kNN)
+                                         │
+                                Supabase Postgres (+pgvector) — tracks + feature vectors
+                                         ▲
+GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract → store → delete audio
+```
+- Local dev: docker-compose with the `pgvector/pgvector:pg16` image. In production, Supabase (same schema, Alembic migrations).
+- Free-tier limits (HF RAM and sleep, Supabase 500 MB, Actions minutes) get re-checked before deploying.
+
+## ML design
+- **Audio input**: decode to mono and resample (22.05 kHz for librosa, 48 kHz for CLAP). Catalog = 30-second previews. **Uploads of any length are cut into 30-second windows** (at most ~8, evenly spaced) and their features averaged, so a full track is compared fairly against previews.
+- **Feature groups** (each its own vector):
+  - timbre: MFCC(20) mean/std, spectral centroid/bandwidth/rolloff/contrast, ZCR
+  - rhythm: tempo, onset-strength stats, tempogram summary, beat regularity
+  - harmony: chroma_cqt (12) mean/std, tonnetz (6), estimated key/mode
+  - dynamics: RMS mean/std/percentiles, dynamic range (dB), loudness variation
+  - genre: CLAP zero-shot probabilities over ~15 genre text labels (this works for uploads, which have no iTunes metadata). The iTunes `primaryGenreName` is stored and shown as metadata.
+  - clap ("overall sound"): CLAP audio embedding (512-d; model `laion/larger_clap_music` via HF `transformers`, confirmed with Context7 at implementation time)
+- **Normalisation**: z-score each librosa feature using catalog statistics (stored in a `feature_stats` table and recomputed by the worker), then L2-normalise each group.
+- **kNN**: score = mean cosine similarity over the *enabled* groups. Brute-force numpy over an in-memory matrix loaded from the DB (refreshed after ingests). This is exact, simple, and fast for ≤ ~100k tracks; pgvector is used for storage. Results show the per-group similarity breakdown (for explainability).
+- **`feature_version`** column, so features can be re-extracted when the extractor changes.
+
+## Data model
+- `tracks`: id, itunes_track_id (unique), title, artist, album, itunes_genre, artwork_url, preview_url, track_view_url, source (`worker` or `on_demand`), created_at
+- `track_features`: track_id, feature_version, timbre/rhythm/harmony/dynamics/genre/clap `vector(n)`, raw JSON (key, tempo, …)
+- `feature_stats`: feature_version, group, mean[], std[]
+- `ingest_runs`: worker run log (started, finished, added, failed)
+
+## API
+- `GET /api/search?q=` → catalog matches + iTunes candidates (or a 404 "Error" when neither has it)
+- `POST /api/tracks/ingest {itunes_track_id}` → on-demand fetch, extract, store, delete audio
+- `GET /api/recommendations/{track_id}?groups=timbre,rhythm,...&k=10`
+- `POST /api/analyze` (multipart upload, size limit ~25 MB) → recommendations; the uploaded audio is deleted after analysis
+- `GET /api/health`
+- The UI plays previews straight from Apple's `previewUrl` and links to Apple Music (attribution). We never re-host audio.
+
+## Worker
+`python -m app.worker crawl --limit N`. Seeds come from Apple RSS top songs per genre plus a list of search terms. It dedupes on itunes_track_id, respects the iTunes rate limit (~20 req/min, token bucket + retry/backoff), and uses temp files deleted in `finally`. GitHub Actions cron runs it every 6 hours (with the CLAP model cached) and writes to Supabase via a repo secret.
+
+## Docs / Obsidian (the user's instruction 3 and 4)
+- `obsidian-vault/` (in the repo, already registered in Obsidian):
+  - `PROJECT_IDEA.md`: the idea, goals and scope
+  - `STATUS.md`: done, in progress, next, decisions log, how to run. **Updated after every task** so nothing is lost after context compaction.
+  - `ENGINEERING_GUIDE.md`: senior-engineer standards (layering, testing, error handling, commit rules, review checklist)
+  - `MENTOR.md`: learning roadmap and an index of concept notes
+  - `concepts/*.md`: one note per concept (MFCC, chroma, tempogram, CLAP/contrastive learning, cosine similarity, kNN, z-score normalisation, rate limiting, …), linked with `[[wikilinks]]` for Obsidian's graph view
+  - `specs/2026-12-10-music-recsys-design.md`: this design
+- Root `CLAUDE.md` tells future sessions to read `STATUS.md` first, and points to the other notes.
+
+## Repo layout
+```
+backend/app/{api,core(config,logging),db(models,session,migrations),itunes,audio(features,clap,windowing),similarity,ingest,worker}
+backend/tests/
+frontend/ (React+Vite+TS+Tailwind)
+.github/workflows/{ci.yml,crawl.yml}
+Dockerfile (multi-stage: build frontend → Python image), docker-compose.yml
+obsidian-vault/, CLAUDE.md, README.md
+```
+
+## Tasks (done one at a time; each one is explained before and after, then STATUS.md and concept notes are updated, then committed)
+0. **Docs + repo bootstrap**: git init, remote, .gitignore, CLAUDE.md, the obsidian-vault files and design spec, first commit and push.
+1. **Backend skeleton**: uv project, FastAPI app, pydantic-settings config, logging, `/api/health`, pytest and ruff, docker-compose Postgres+pgvector.
+2. **DB schema**: SQLAlchemy 2.0 models and Alembic migration with pgvector.
+3. **iTunes client**: search, lookup, RSS charts, preview download to a temp file; rate limiter and retries; tests with mocked HTTP (respx).
+4. **librosa feature extraction**: the four groups plus windowing for long audio; tests on synthetic audio (a 120 BPM click track, an A440 tone peaking on chroma A).
+5. **CLAP embedder + zero-shot genre**: lazy model load, batching; tests (mark slow).
+6. **Ingestion pipeline**: fetch → extract → store → delete audio, idempotent, with a test that the audio file is gone afterwards.
+7. **Worker + GitHub Actions cron**: seed a small local catalog (~300 tracks).
+8. **Similarity engine**: normalisation stats, in-memory index, toggle-aware kNN; tests (identical track ranks first, toggles change the ranking).
+9. **API endpoints**: search, ingest, recommendations, analyze/upload; the "Error" path; upload limits; API tests.
+10. **Frontend**: search, upload drop-zone, filter toggles, results with artwork, preview player, similarity breakdown.
+11. **Containerise + deploy**: Dockerfile, HF Space, Supabase, secrets, crawl workflow against production.
+12. **Evaluation + README**: genre-consistency precision@k by iTunes genre, architecture diagram, screenshots and demo.
+
+## Verification
+- `uv run pytest` and `ruff` green on every task; CI workflow runs on each push.
+- Local end-to-end: `docker compose up` → crawl ~300 tracks → search a known song → recommendations come back → toggles change the results → upload a full-length mp3 → results come back → confirm no audio files are left in the temp dir.
+- Search for a nonsense string → "Error" is shown.
+- After deploying: open the HF Space URL, repeat the checks above, and trigger the crawl workflow manually and confirm new rows appear in Supabase.

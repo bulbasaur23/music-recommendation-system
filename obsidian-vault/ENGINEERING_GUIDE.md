@@ -1,0 +1,48 @@
+# Engineering Guide: how a senior engineer would build this
+
+> The standards this codebase follows, and *why*. Related: [[STATUS]] · [[MENTOR]]
+
+## 1. Architecture principles
+- **Layered design.** `api` (HTTP in and out) → `services` (business logic: ingest, recommend) → `adapters` (iTunes, DB, ML models). Each layer only talks to the one below it.
+  *Why:* you can test the recommendation logic without HTTP and swap Supabase for local Postgres without touching logic.
+- **Pure functions for ML.** Feature extraction takes `(samples, sample_rate)` and returns numpy arrays, with no I/O inside.
+  *Why:* deterministic, easy to unit-test with synthetic audio.
+- **Configuration from the environment** (pydantic-settings). There are no hard-coded URLs, keys or limits. One codebase runs locally, in CI and in prod.
+- **Idempotency.** Ingesting the same iTunes track twice is a no-op (unique `itunes_track_id`). Workers can crash and re-run safely.
+- **Version your derived data.** `feature_version` on every feature row. When the extractor changes, you can re-compute without guessing which rows are stale.
+
+## 2. Reliability
+- **External calls fail.** Every iTunes call has a timeout, retries with exponential backoff + jitter, and passes through a rate limiter ([[Rate Limiting]]).
+- **Cleanup in `finally`.** Temp audio files are deleted even when extraction throws, because that is a legal requirement here, not tidiness.
+- **Fail loudly at boundaries, gracefully for users.** Validate input at the API edge (size, type); return clear errors (`404 "Error: song not found"`) instead of stack traces.
+- **Structured logging.** Log events with context (`track_id`, `duration_ms`), not prose. Never log secrets.
+
+## 3. Testing strategy (test pyramid)
+- **Unit tests (most):** feature extractors on synthetic signals with known answers (a 120 BPM click track → tempo ≈ 120; a 440 Hz sine → chroma peak at A).
+- **Integration tests:** DB repository against real Postgres (docker-compose); iTunes client against mocked HTTP (respx).
+- **API tests:** FastAPI `TestClient` with dependencies overridden.
+- **Slow tests** (CLAP model download) are marked `@pytest.mark.slow` and skipped by default.
+- Rule: **a bug fix starts with a failing test.**
+
+## 4. Code quality
+- Type hints everywhere; `ruff` for lint + format; small functions with one job.
+- Names say *what*, comments say *why*. No commented-out code.
+- No premature abstraction: three similar lines beat a wrong framework.
+
+## 5. Git workflow
+- Small commits, one logical change each, with messages written as `type: summary` (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
+- Never commit secrets or audio (enforced by `.gitignore`).
+- CI (GitHub Actions) runs lint + tests on every push.
+
+## 6. Security and compliance
+- Audio is never persisted, served or committed. Previews in the UI play from Apple's own `previewUrl`, with a link back to Apple Music.
+- Uploads: size limit, content-type check, decoded in a temp dir, deleted after analysis.
+- Public endpoints that cost money or quota (on-demand ingest) get per-IP rate limits.
+- Secrets live only in `.env` (local) or host secret stores (HF Space secrets, GitHub Actions secrets).
+
+## 7. Review checklist (run before every commit)
+- [ ] Tests added/updated and passing; lint clean
+- [ ] Errors handled at boundaries; temp files cleaned in `finally`
+- [ ] No secrets, no audio, no debug prints
+- [ ] Config via settings, not constants
+- [ ] [[STATUS]] updated; concept notes written for new ideas
