@@ -4,8 +4,13 @@ version = "0.1.0"
 description = "Music recommendation system: librosa features + CLAP embeddings + kNN"
 requires-python = ">=3.11"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.167.0",
+    "numpy>=2.4.6",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.2",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.0",
     "uvicorn[standard]>=0.56.0",
 ]
 

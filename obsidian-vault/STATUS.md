@@ -4,7 +4,7 @@
 > Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-11
-**Current task:** Task 1 done (backend skeleton). Waiting for the user's go-ahead on Task 2 (DB schema).
+**Current task:** Task 2 done (DB schema). Waiting for the user's go-ahead on Task 3 (iTunes client).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -12,8 +12,8 @@
 |---|---|---|
 | 0 | Docs + repo bootstrap (git, .gitignore, CLAUDE.md, vault, spec) | ✅ done (pushed) |
 | 1 | Backend skeleton: uv, FastAPI, config, logging, /api/health, pytest/ruff, docker-compose Postgres+pgvector | ✅ done |
-| 2 | DB schema: SQLAlchemy 2.0 models + Alembic + pgvector | ⏭ next |
-| 3 | iTunes client: search/lookup/RSS/preview download, rate limiter, retries, respx tests | ⬜ |
+| 2 | DB schema: SQLAlchemy 2.0 models + Alembic + pgvector | ✅ done |
+| 3 | iTunes client: search/lookup/RSS/preview download, rate limiter, retries, respx tests | ⏭ next |
 | 4 | librosa features: timbre/rhythm/harmony/dynamics + windowing; synthetic-audio tests | ⬜ |
 | 5 | CLAP embedder + zero-shot genre | ⬜ |
 | 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ⬜ |
@@ -43,6 +43,14 @@
 | 2026-12-11 | Local Postgres = `pgvector/pgvector:pg16` on **host port 5435** | 5432 local Postgres, 5433/5434 other projects' containers |
 | 2026-12-11 | TestClient backend = `httpx2` (Starlette now deprecates `httpx` for it) | removes deprecation warning; per FastAPI docs |
 | 2026-12-11 | CI: GitHub Actions runs `ruff` + `pytest` with `uv sync --locked` | catch breakage on every push; reproducible installs |
+| 2026-12-12 | Schema: `tracks` (surrogate `id` + UNIQUE `itunes_track_id`), `track_features` (PK `(track_id, feature_version)`, FK CASCADE, 6 `vector` cols + `raw jsonb`), `feature_stats`, `ingest_runs`; CHECK constraints | idempotent ingest via ON CONFLICT; versioned features; DB-enforced rules |
+| 2026-12-12 | Dimensionless `vector` columns; dims validated in app code | sizes decided in Tasks 4–5; kNN in numpy so no ANN index needed |
+| 2026-12-12 | `pg_trgm` + GIN expression index on `lower(title ' ' artist)` | typo-tolerant catalog search, no extra service |
+| 2026-12-12 | Sync SQLAlchemy 2.1 + psycopg 3; engine/pool created in lifespan; one session per request (`get_db`) | ML endpoints run in a thread pool anyway; simpler than async |
+| 2026-12-12 | Migration 0001 hand-written; names wrapped in `op.f()`; expression index excluded from autogenerate (`include_object`) and tested explicitly | autogenerate misses extensions/opclass indexes; avoid doubled names |
+| 2026-12-12 | `/api/ready` readiness probe (SELECT 1 → 200 / 503) | detects broken DB link on deploy |
+| 2026-12-12 | DB tests: separate `musicrec_test` DB, downgrade+upgrade once per run, transaction rollback per test; skip locally if no DB, FAIL in CI | isolated, fast, never silently green in CI |
+| 2026-12-12 | CI: pgvector service container + `alembic upgrade head && alembic check` | migrations and drift verified on every push |
 | 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
 
 ## Environment
@@ -50,6 +58,8 @@ Windows 11 · Python 3.11.9 · uv 0.12 · Node 24 · Docker 29 (Docker Desktop, 
 
 **Gotchas on this machine**
 - Windows PowerShell 5.1 `Set-Content -Encoding utf8` writes a **BOM**, which breaks `pyproject.toml`. Edit files with the editor tools or bash `sed`, not PowerShell `Set-Content`.
+- Docker Desktop does not stay running between sessions: start it (`"$LOCALAPPDATA/Programs/DockerDesktop/Docker Desktop.exe"`), then `docker compose up -d --wait db`.
+- pgvector-python returns `list[float]` (not numpy) from SQLAlchemy; values are float32-rounded.
 - Docker Desktop auto-starts other projects' containers on ports 5433/5434 (`mre-db`, `infra-db-1`). Leave them alone; ours is 5435.
 
 ## How to run
@@ -61,10 +71,12 @@ docker compose up -d --wait db            # Postgres 16 + pgvector on localhost:
 cd backend
 cp .env.example .env                      # optional; defaults work locally
 uv sync                                   # install exact locked deps into backend/.venv
-uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/api/health  ·  docs: /docs
+uv run alembic upgrade head               # create/upgrade the schema in the dev DB
+uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/api/health  ·  /api/ready  ·  docs: /docs
 
 # 3. Quality checks (same as CI)
-uv run pytest                             # fast tests (slow ones: uv run pytest -m slow)
+uv run pytest                             # unit + DB tests (DB tests auto-create musicrec_test; skipped if no Postgres)
+uv run alembic check                      # models vs DB drift check
 uv run ruff check . && uv run ruff format --check .
 ```
 

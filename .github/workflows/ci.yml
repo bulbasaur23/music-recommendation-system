@@ -11,6 +11,26 @@ jobs:
     defaults:
       run:
         working-directory: backend
+
+    # A throwaway Postgres + pgvector for DB integration tests (same image as local dev)
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: musicrec
+          POSTGRES_PASSWORD: musicrec
+          POSTGRES_DB: musicrec
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U musicrec -d musicrec"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+
+    env:
+      # GitHub sets CI=true, which makes DB tests FAIL (not skip) if Postgres is unreachable
+      MUSICREC_DATABASE_URL: postgresql+psycopg://musicrec:musicrec@localhost:5432/musicrec
+      MUSICREC_TEST_DATABASE_URL: postgresql+psycopg://musicrec:musicrec@localhost:5432/musicrec_test
+
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -20,5 +40,7 @@ jobs:
         run: uv sync --locked --python 3.11
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
+      - name: Migrations apply cleanly and match the models
+        run: uv run alembic upgrade head && uv run alembic check
       - name: Test
         run: uv run pytest

@@ -20,17 +20,20 @@ Whenever anything in the project changes, update **every** affected markdown fil
 - Secrets live only in `.env` (git-ignored) or in host secret stores.
 - The iTunes API is rate-limited (~20 req/min); always go through the rate-limited client.
 - CPU-heavy work (librosa, CLAP, numpy) never runs inside `async def`; use plain `def` endpoints or `run_in_threadpool`.
+- Schema changes only via new Alembic migrations (never edit an applied one); wrap constraint names in `op.f()`.
 - Don't write files with PowerShell 5.1 `Set-Content` (it adds a BOM that breaks TOML). Use the editor tools or bash.
 
 ## Commands
-`docker compose up -d --wait db` · `cd backend && uv run uvicorn app.main:app --reload` · `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
+`docker compose up -d --wait db` · `cd backend && uv run alembic upgrade head` · `uv run uvicorn app.main:app --reload` · `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
 
 ## Layout (grows as tasks land)
 - `backend/`: FastAPI app, ML pipeline, worker (Python 3.11, uv project `musicrec`)
   - `app/main.py`: `create_app(settings)` factory + lifespan; `app/core/config.py`: `Settings` (env prefix `MUSICREC_`)
-  - `app/core/logging.py`: JSON logs; `app/api/routes/`: one router per area (`/api/health`)
-  - `tests/`: pytest (`conftest.py` builds an isolated app per test with `_env_file=None`)
+  - `app/core/logging.py`: JSON logs; `app/api/routes/`: one router per area (`/api/health`, `/api/ready`); `app/api/deps.py`: `get_db`, `get_engine`
+  - `app/db/`: `base.py` (Base + naming convention + `include_object`), `models.py` (Track, TrackFeatures, FeatureStats, IngestRun), `session.py` (engine, `session_scope`)
+  - `migrations/`: Alembic (`env.py` reads URL from Settings; hand-written `versions/0001_initial_schema.py`)
+  - `tests/`: pytest. `conftest.py`: isolated app per test; `db_engine`/`db` fixtures (test DB `musicrec_test`, rollback per test)
 - `docker-compose.yml`: local Postgres 16 + pgvector on **localhost:5435**
-- `.github/workflows/ci.yml`: ruff + pytest on push
+- `.github/workflows/ci.yml`: ruff, `alembic upgrade head && alembic check`, pytest (pgvector service container) on push
 - `frontend/`: React + Vite + TS
 - `obsidian-vault/`: project notes (an Obsidian vault)

@@ -1,0 +1,177 @@
+"""Integration tests against a real Postgres + pgvector (the migrated test DB)."""
+
+import numpy as np
+import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+
+from app.db.base import Base, include_object
+from app.db.models import FEATURE_GROUPS, FeatureStats, Track, TrackFeatures
+
+
+def make_track(**overrides) -> Track:
+    fields = {
+        "itunes_track_id": 1440818839,
+        "title": "Blinding Lights",
+        "artist": "The Weeknd",
+        "preview_url": "https://audio-ssl.itunes.apple.com/preview.m4a",
+        "source": "worker",
+    }
+    return Track(**(fields | overrides))
+
+
+def make_features(track: Track, version: int = 1) -> TrackFeatures:
+    vectors = {group: [0.123456789012, 0.2, 0.3] for group in FEATURE_GROUPS}
+    return TrackFeatures(track=track, feature_version=version, raw={"tempo": 171.0}, **vectors)
+
+
+# ------------------------------------------------------------------ schema
+
+
+def test_migrations_match_orm_models(db_engine):
+    """Alembic's diff between the migrated DB and the models must be empty."""
+    with db_engine.connect() as conn:
+        ctx = MigrationContext.configure(conn, opts={"include_object": include_object})
+        diff = compare_metadata(ctx, Base.metadata)
+    assert diff == []
+
+
+def test_trigram_index_exists_with_gin_trgm_ops(db):
+    """Hand-managed index (excluded from the diff above), so check it explicitly."""
+    definition = db.scalar(
+        text("SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_tracks_search_trgm'")
+    )
+    assert definition is not None
+    assert "USING gin" in definition
+    assert "gin_trgm_ops" in definition
+
+
+def test_extensions_installed(db):
+    names = set(db.scalars(text("SELECT extname FROM pg_extension")))
+    assert {"vector", "pg_trgm"} <= names
+
+
+# ------------------------------------------------------------- constraints
+
+
+def test_track_and_features_round_trip(db):
+    track = make_track()
+    db.add_all([track, make_features(track)])
+    db.commit()
+    # Without this, the session's identity map hands back the SAME Python objects we
+    # added (still holding plain lists) and we'd never test what Postgres returns.
+    db.expire_all()
+
+    loaded = db.scalars(select(TrackFeatures)).one()
+    assert loaded.track.title == "Blinding Lights"
+    assert isinstance(loaded.timbre, list)  # pgvector-python returns list[float]
+    # pgvector stores float32 (~7 significant digits). Getting the ROUNDED value
+    # back proves this really came from Postgres, not from Python's memory.
+    assert loaded.timbre[0] != 0.123456789012
+    assert loaded.timbre[0] == pytest.approx(float(np.float32(0.123456789012)))
+    assert loaded.raw == {"tempo": 171.0}
+    assert loaded.created_at.tzinfo is not None  # timezone-aware
+
+
+def test_duplicate_itunes_track_id_is_rejected(db):
+    db.add(make_track())
+    db.commit()
+    db.add(make_track(title="Some other title"))
+    with pytest.raises(IntegrityError, match="uq_tracks_itunes_track_id"):
+        db.commit()
+    db.rollback()
+
+
+def test_upsert_on_conflict_do_nothing_is_idempotent(db):
+    """The pattern ingestion will use: inserting the same track twice is a no-op."""
+    row = {
+        "itunes_track_id": 42,
+        "title": "Song",
+        "artist": "Artist",
+        "preview_url": "https://example.com/p.m4a",
+        "source": "worker",
+    }
+    stmt = insert(Track).values(**row).on_conflict_do_nothing(index_elements=["itunes_track_id"])
+    first = db.execute(stmt.returning(Track.id)).scalar()
+    second = db.execute(stmt.returning(Track.id)).scalar()
+
+    assert first is not None
+    assert second is None  # conflict -> nothing inserted
+    assert db.scalar(select(func.count()).select_from(Track)) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        make_track(source="spotify"),  # CHECK source IN (...)
+        make_track(title=None),  # NOT NULL
+    ],
+    ids=["invalid_source", "null_title"],
+)
+def test_invalid_track_rows_are_rejected(db, bad):
+    db.add(bad)
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+
+
+def test_deleting_track_cascades_to_features(db):
+    track = make_track()
+    db.add_all([track, make_features(track, 1), make_features(track, 2)])
+    db.commit()
+    assert db.scalar(select(func.count()).select_from(TrackFeatures)) == 2
+
+    # Delete via SQL so the DATABASE's ON DELETE CASCADE does the work (not the ORM)
+    db.execute(text("DELETE FROM tracks WHERE id = :id"), {"id": track.id})
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(TrackFeatures)) == 0
+
+
+def test_feature_stats_mean_and_std_must_have_same_length(db):
+    db.add(
+        FeatureStats(
+            feature_version=1, group_name="timbre", mean=[0.0, 1.0], std=[1.0], n_tracks=10
+        )
+    )
+    with pytest.raises(IntegrityError, match="mean_std_same_len"):
+        db.commit()
+    db.rollback()
+
+
+# ------------------------------------------------------------ vector maths
+
+
+def test_pgvector_cosine_distance_matches_numpy(db):
+    a, b = np.array([1.0, 2.0, 3.0]), np.array([1.0, 2.0, 4.0])
+    expected = 1 - a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+
+    got = db.scalar(
+        text("SELECT CAST(:a AS vector) <=> CAST(:b AS vector)"),
+        {"a": str(a.tolist()), "b": str(b.tolist())},
+    )
+    assert got == pytest.approx(expected, rel=1e-6)
+
+
+# ------------------------------------------------------------- fuzzy search
+
+
+def test_trigram_search_finds_misspelled_query(db):
+    db.add_all(
+        [
+            make_track(itunes_track_id=1, title="Blinding Lights", artist="The Weeknd"),
+            make_track(itunes_track_id=2, title="Bohemian Rhapsody", artist="Queen"),
+            make_track(itunes_track_id=3, title="Shape of You", artist="Ed Sheeran"),
+        ]
+    )
+    db.commit()
+
+    query = "blinding lihgts weekend"  # typos on purpose
+    haystack = func.lower(Track.title + " " + Track.artist)
+    best = db.scalars(
+        select(Track).order_by(func.similarity(haystack, query).desc()).limit(1)
+    ).one()
+
+    assert best.title == "Blinding Lights"
