@@ -8,7 +8,8 @@
 - **Pure functions for ML.** Feature extraction takes `(samples, sample_rate)` and returns numpy arrays, with no I/O inside.
   *Why:* deterministic, easy to unit-test with synthetic audio.
 - **Configuration from the environment** (pydantic-settings). There are no hard-coded URLs, keys or limits. One codebase runs locally, in CI and in prod.
-- **Idempotency.** Ingesting the same iTunes track twice is a no-op (unique `itunes_track_id`). Workers can crash and re-run safely.
+- **Idempotency.** Ingesting the same iTunes track twice is a no-op (unique `itunes_track_id` + `INSERT … ON CONFLICT DO NOTHING`). Workers can crash and re-run safely. Never "check then insert" in Python: that's a race condition.
+- **Rules live in the database too.** NOT NULL, UNIQUE, CHECK and FK constraints guard every code path, including bugs and manual SQL. See [[Relational Modelling]].
 - **Version your derived data.** `feature_version` on every feature row. When the extractor changes, you can re-compute without guessing which rows are stale.
 
 ## 2. Reliability
@@ -21,7 +22,9 @@
 
 ## 3. Testing strategy (test pyramid)
 - **Unit tests (most):** feature extractors on synthetic signals with known answers (a 120 BPM click track → tempo ≈ 120; a 440 Hz sine → chroma peak at A).
-- **Integration tests:** DB repository against real Postgres (docker-compose); iTunes client against mocked HTTP (respx).
+- **Integration tests:** DB code against real Postgres (docker-compose; test DB `musicrec_test`, one transaction per test, rolled back); iTunes client against mocked HTTP (respx).
+- **Test what you claim.** A persistence test must read from the DB, not from the ORM's identity map (`session.expire_all()`). Task 2's first round-trip test passed for the wrong reason. See [[SQLAlchemy ORM]].
+- **Infra tests fail in CI, skip locally.** Missing Postgres skips DB tests on a laptop but fails the CI run, so it can never go silently green.
 - **API tests:** FastAPI `TestClient` with dependencies overridden.
 - **Slow tests** (CLAP model download) are marked `@pytest.mark.slow` and skipped by default.
 - Rule: **a bug fix starts with a failing test.**

@@ -60,10 +60,11 @@ GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract 
 - **`feature_version`** column, so features can be re-extracted when the extractor changes.
 
 ## Data model
-- `tracks`: id, itunes_track_id (unique), title, artist, album, itunes_genre, artwork_url, preview_url, track_view_url, source (`worker` or `on_demand`), created_at
-- `track_features`: track_id, feature_version, timbre/rhythm/harmony/dynamics/genre/clap `vector(n)`, raw JSON (key, tempo, …)
+- `tracks`: id, itunes_track_id (unique), title, artist, album, itunes_genre, duration_ms, artwork_url, preview_url, track_view_url, source (`worker` or `on_demand`, CHECK), created_at; pg_trgm GIN index on lower(title || ' ' || artist) for fuzzy search
+- `track_features`: PK (track_id, feature_version), FK → tracks ON DELETE CASCADE; timbre/rhythm/harmony/dynamics/genre/clap `vector` (dimensionless; dims validated in app code, decided in Tasks 4–5), raw JSONB (key, tempo, …)
 - `feature_stats`: feature_version, group, mean[], std[]
-- `ingest_runs`: worker run log (started, finished, added, failed)
+- `ingest_runs`: worker run log (trigger, status, started, finished, added, skipped, failed, error)
+- Readiness probe `GET /api/ready` (DB ping → 200/503)
 
 ## API
 - `GET /api/search?q=` → catalog matches + iTunes candidates (or a 404 "Error" when neither has it)

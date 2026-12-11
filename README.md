@@ -10,6 +10,7 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 ```bash
 docker compose up -d --wait db                 # Postgres 16 + pgvector (localhost:5435)
 cd backend && uv sync
+uv run alembic upgrade head                    # create the schema
 uv run uvicorn app.main:app --reload           # http://127.0.0.1:8000/api/health · API docs at /docs
 uv run pytest                                  # tests
 ```

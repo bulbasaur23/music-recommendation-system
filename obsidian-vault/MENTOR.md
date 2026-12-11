@@ -44,9 +44,11 @@
 - [[Configuration and Secrets]] ✅: 12-factor, pydantic-settings, fail fast
 
 ## Track 5: Databases (Tasks 2, 6, 8)
-- [[Relational Modelling]]: tables, keys, constraints, normalisation
-- [[SQLAlchemy ORM]] · [[Alembic Migrations]]
-- [[pgvector]]: vector columns, distance operators, indexes
+- [[Relational Modelling]] ✅: keys (surrogate vs natural, composite), constraints, ON CONFLICT idempotency, normalisation, types
+- [[SQLAlchemy ORM]] ✅: engine, pool, session, ACID, identity map, transaction-per-test
+- [[Alembic Migrations]] ✅: versioned schema, op.f naming, drift detection
+- [[pgvector]] ✅: float32 storage, distance operators (worked maths), fixed vs flexible dims, exact vs ANN
+- [[Fuzzy Search with pg_trgm]] ✅: trigrams, Jaccard similarity, GIN inverted index
 - [[Indexes and Query Plans]]: B-tree, EXPLAIN
 
 ## Track 6: Shipping (Tasks 10–12)

@@ -14,17 +14,22 @@ from app import __version__
 from app.api.routes import health
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.db.session import make_engine, make_session_factory
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # Startup: later tasks open the DB pool and load the CLAP model here, once.
+    # Startup: create the connection pool once (it connects lazily, on first use).
+    # Later tasks also load the CLAP model and similarity index here.
     settings: Settings = app.state.settings
+    app.state.engine = make_engine(settings.database_url)
+    app.state.session_factory = make_session_factory(app.state.engine)
     logger.info("app_startup", extra={"environment": settings.environment})
     yield
-    # Shutdown: release resources (DB pool, model memory).
+    # Shutdown: close pooled connections cleanly.
+    app.state.engine.dispose()
     logger.info("app_shutdown")
 
 
