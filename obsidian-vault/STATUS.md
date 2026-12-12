@@ -4,7 +4,7 @@
 > Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-11
-**Current task:** Task 2 done (DB schema). Waiting for the user's go-ahead on Task 3 (iTunes client).
+**Current task:** Task 3 done (iTunes client). Waiting for the user's go-ahead on Task 4 (librosa features).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -13,8 +13,8 @@
 | 0 | Docs + repo bootstrap (git, .gitignore, CLAUDE.md, vault, spec) | ✅ done (pushed) |
 | 1 | Backend skeleton: uv, FastAPI, config, logging, /api/health, pytest/ruff, docker-compose Postgres+pgvector | ✅ done |
 | 2 | DB schema: SQLAlchemy 2.0 models + Alembic + pgvector | ✅ done |
-| 3 | iTunes client: search/lookup/RSS/preview download, rate limiter, retries, respx tests | ⏭ next |
-| 4 | librosa features: timbre/rhythm/harmony/dynamics + windowing; synthetic-audio tests | ⬜ |
+| 3 | iTunes client: search/lookup/RSS/preview download, rate limiter, retries, respx tests | ✅ done |
+| 4 | librosa features: timbre/rhythm/harmony/dynamics + windowing; synthetic-audio tests | ⏭ next |
 | 5 | CLAP embedder + zero-shot genre | ⬜ |
 | 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ⬜ |
 | 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ⬜ |
@@ -51,6 +51,13 @@
 | 2026-12-12 | `/api/ready` readiness probe (SELECT 1 → 200 / 503) | detects broken DB link on deploy |
 | 2026-12-12 | DB tests: separate `musicrec_test` DB, downgrade+upgrade once per run, transaction rollback per test; skip locally if no DB, FAIL in CI | isolated, fast, never silently green in CI |
 | 2026-12-12 | CI: pgvector service container + `alembic upgrade head && alembic check` | migrations and drift verified on every push |
+| 2026-12-12 | iTunes client = sync `httpx.Client` (pooled, timeouts 5 s connect / 15 s read) in `app/itunes/`; respx for mocks | worker + plain-`def` endpoints are sync; keep-alive reuse |
+| 2026-12-12 | Token bucket 20/min, burst 3, thread-safe, injectable clock; applies to API calls only (not CDN downloads) | Apple Search API limit; CDN isn't subject to it |
+| 2026-12-12 | Retries: max 4 attempts, backoff `uniform(0, min(30, 0.5·2ⁿ))`, honour Retry-After; retry 403/429/5xx/transport errors only | avoid thundering herd; don't retry permanent errors |
+| 2026-12-12 | Seed source: per-genre Top Songs RSS (`/{cc}/rss/topsongs/limit=N/genre=G/json`) → IDs → batched `lookup` (150/call); 18 genres in `app/itunes/genres.py` (IDs verified via feed titles) | one parser, fewer API calls |
+| 2026-12-12 | `search()` over-fetches ≥10 then trims | Apple quirk found by live test: `limit=1` can return 0 matches |
+| 2026-12-12 | `download_preview()` context manager: mkstemp → stream with 10 MB cap → yield → unlink in `finally`; https Apple-host allowlist (SSRF) | never keep audio; resource and security limits |
+| 2026-12-12 | Live smoke tests marked `slow` (`uv run pytest -m slow`) | catch Apple API drift that mocks can't |
 | 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
 
 ## Environment
@@ -59,6 +66,7 @@ Windows 11 · Python 3.11.9 · uv 0.12 · Node 24 · Docker 29 (Docker Desktop, 
 **Gotchas on this machine**
 - Windows PowerShell 5.1 `Set-Content -Encoding utf8` writes a **BOM**, which breaks `pyproject.toml`. Edit files with the editor tools or bash `sed`, not PowerShell `Set-Content`.
 - Docker Desktop does not stay running between sessions: start it (`"$LOCALAPPDATA/Programs/DockerDesktop/Docker Desktop.exe"`), then `docker compose up -d --wait db`.
+- Apple's CDN downloads a 1 MB preview in ~2.5–10 s here (network-bound). The Task 7 worker should download in parallel (downloads aren't rate-limited; API calls are).
 - pgvector-python returns `list[float]` (not numpy) from SQLAlchemy; values are float32-rounded.
 - Docker Desktop auto-starts other projects' containers on ports 5433/5434 (`mre-db`, `infra-db-1`). Leave them alone; ours is 5435.
 
@@ -75,6 +83,7 @@ uv run alembic upgrade head               # create/upgrade the schema in the dev
 uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/api/health  ·  /api/ready  ·  docs: /docs
 
 # 3. Quality checks (same as CI)
+uv run pytest -m slow                     # live iTunes smoke tests (real network)
 uv run pytest                             # unit + DB tests (DB tests auto-create musicrec_test; skipped if no Postgres)
 uv run alembic check                      # models vs DB drift check
 uv run ruff check . && uv run ruff format --check .

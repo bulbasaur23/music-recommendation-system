@@ -26,7 +26,9 @@
 - **Test what you claim.** A persistence test must read from the DB, not from the ORM's identity map (`session.expire_all()`). Task 2's first round-trip test passed for the wrong reason. See [[SQLAlchemy ORM]].
 - **Infra tests fail in CI, skip locally.** Missing Postgres skips DB tests on a laptop but fails the CI run, so it can never go silently green.
 - **API tests:** FastAPI `TestClient` with dependencies overridden.
-- **Slow tests** (CLAP model download) are marked `@pytest.mark.slow` and skipped by default.
+- **Slow tests** (real network, CLAP model download) are marked `@pytest.mark.slow` and skipped by default (`uv run pytest -m slow` runs them).
+- **External APIs get a live smoke test.** Mocks encode our assumptions; a live test found that Apple returns 0 results for `limit=1`. Pattern: live test discovers → fix → mocked regression test. See [[Testing with Mocks]].
+- **Inject non-determinism** (clock, sleep, randomness, HTTP client) so time-based logic is tested in microseconds.
 - Rule: **a bug fix starts with a failing test.**
 
 ## 4. Code quality
@@ -42,6 +44,7 @@
 ## 6. Security and compliance
 - Audio is never persisted, served or committed. Previews in the UI play from Apple's own `previewUrl`, with a link back to Apple Music.
 - Uploads: size limit, content-type check, decoded in a temp dir, deleted after analysis.
+- Outbound fetches of data-derived URLs use an **allowlist** of parsed hostnames + https only (SSRF). See [[Safe Downloads and SSRF]].
 - Public endpoints that cost money or quota (on-demand ingest) get per-IP rate limits.
 - Secrets live only in `.env` (local) or host secret stores (HF Space secrets, GitHub Actions secrets).
 

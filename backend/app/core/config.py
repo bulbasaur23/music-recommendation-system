@@ -31,7 +31,13 @@ class Settings(BaseSettings):
 
     # iTunes
     itunes_country: str = Field(default="US", min_length=2, max_length=2)
+    itunes_api_base: str = "https://itunes.apple.com"
     itunes_requests_per_minute: int = Field(default=20, gt=0)
+    itunes_burst: int = Field(default=3, ge=1)  # token bucket capacity
+    itunes_max_attempts: int = Field(default=4, ge=1, le=10)  # incl. the first try
+    itunes_timeout_seconds: float = Field(default=15.0, gt=0)
+    itunes_connect_timeout_seconds: float = Field(default=5.0, gt=0)
+    max_preview_mb: int = Field(default=10, gt=0, le=50)
 
     # Uploads
     max_upload_mb: int = Field(default=25, gt=0, le=100)
