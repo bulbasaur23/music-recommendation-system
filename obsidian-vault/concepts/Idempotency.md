@@ -1,6 +1,12 @@
+---
+tags: [concept, track/backend]
+track: backend
+task: 3
+status: written
+---
 # Idempotency
 
-> Track 4: Backend · Back to [[MENTOR]] · Used in Tasks 2–3, central to Task 6
+> Track 4: Backend · Back to [[MENTOR]] · [[Concept Map]] · Used in Tasks 2–3, central to Task 6
 
 **Idempotent operation**: doing it once or many times leaves the system in the same state.
 `x = 5` is idempotent; `x += 1` is not.
@@ -22,6 +28,13 @@ if not exists(track_id):   # two workers both see "missing"…
     insert(track_id)       # …and both insert → duplicate
 ```
 Let the database decide atomically (unique constraint), or use an idempotency key.
+
+## Connects to
+- [[HTTP and REST]]
+- [[Relational Modelling]]
+- [[Rate Limiting]]
+- [[Background Jobs and Schedulers]]
+- [[Indexes and Query Plans]]
 
 ## Exercise
 Our upload endpoint (`POST /api/analyze`) isn't idempotent, but it doesn't change the catalog. Is retrying it on the client harmful? What would change if uploads were stored?

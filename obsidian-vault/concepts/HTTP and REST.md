@@ -1,6 +1,12 @@
+---
+tags: [concept, track/backend]
+track: backend
+task: 3
+status: written
+---
 # HTTP and REST
 
-> Track 4: Backend · Back to [[MENTOR]] · Used in Task 3 (`backend/app/itunes/client.py`), and by our own API
+> Track 4: Backend · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 3 (`backend/app/itunes/client.py`), and by our own API
 
 ## A request, from the wire up
 ```
@@ -45,6 +51,13 @@ No timeout = a hung server can block a thread **forever**. We set:
 
 ## REST in one paragraph
 REST = resources identified by URLs (`/api/tracks/42`), manipulated with standard methods, stateless requests, representations in JSON. Our own API (Task 9) follows it: `GET /api/search?q=`, `GET /api/recommendations/{track_id}`, `POST /api/analyze` (an upload is not idempotent, so it's a POST).
+
+## Connects to
+- [[Rate Limiting]]
+- [[Idempotency]]
+- [[Safe Downloads and SSRF]]
+- [[FastAPI Internals]]
+- [[Testing with Mocks]]
 
 ## Exercise
 Run `curl -v "https://itunes.apple.com/search?term=queen&limit=1"` and identify: the TLS handshake lines, the request headers, the status line, `Content-Type`. Why is Apple's content type `text/javascript` and not `application/json`? (Legacy JSONP support.)

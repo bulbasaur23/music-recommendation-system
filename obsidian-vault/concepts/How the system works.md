@@ -1,6 +1,12 @@
+---
+tags: [concept, track/foundations]
+track: foundations
+task: 0
+status: written
+---
 # How the system works
 
-> Back to [[MENTOR]] · [[PROJECT_IDEA]]
+> Back to [[MENTOR]] · [[Concept Map]] · [[PROJECT_IDEA]]
 
 ## The core idea: "similar" = "close in a vector space"
 A song is a long list of air-pressure samples, e.g. 30 s × 22,050 samples/s = **661,500 numbers**. Two recordings of the *same* song can have completely different samples, so comparing raw samples is useless.
@@ -41,6 +47,18 @@ READ PATH (a user query)
 
 ## Why we never keep audio
 Apple lets apps play previews from Apple's own URLs, but re-hosting or streaming them from our server isn't allowed. Numbers derived from the audio (features) can't be turned back into the song, so we keep only those.
+
+## Connects to
+- [[Digital Audio Basics]]
+- [[MFCC]]
+- [[Chroma]]
+- [[Tempo and Onsets]]
+- [[RMS Energy]]
+- [[CLAP]]
+- [[kNN]]
+- [[Late Fusion of Feature Groups]]
+- [[Background Jobs and Schedulers]]
+- [[Safe Downloads and SSRF]]
 
 ## Exercise
 Before Task 4: pick two songs you know well. Write down how *you* would say they're similar or different in timbre, rhythm, harmony and dynamics. Later, compare your intuition with what the features say.

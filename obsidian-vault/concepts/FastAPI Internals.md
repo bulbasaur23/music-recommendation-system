@@ -1,6 +1,12 @@
+---
+tags: [concept, track/backend]
+track: backend
+task: 1
+status: written
+---
 # FastAPI Internals
 
-> Track 4: Backend · Back to [[MENTOR]] · Used in Task 1 (`backend/app/main.py`)
+> Track 4: Backend · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 1 (`backend/app/main.py`)
 
 ## 1. The stack of layers
 ```
@@ -47,6 +53,14 @@ Why it matters: in tests we swap the real thing for a fake with `app.dependency_
 ## 6. Liveness vs readiness
 - **Liveness** (`/api/health`): is the process alive? If not, the platform restarts it.
 - **Readiness** (Task 2+): can it serve? (DB reachable, model loaded.) If not, the platform stops routing traffic but doesn't restart it.
+
+## Connects to
+- [[HTTP and REST]]
+- [[Configuration and Secrets]]
+- [[Structured Logging]]
+- [[SQLAlchemy ORM]]
+- [[Transformers and HTSAT]]
+- [[Deploying on Hugging Face Spaces]]
 
 ## Exercise
 Add `import time; time.sleep(5)` inside an **`async def`** test endpoint, then hit it from two browser tabs at once. The second waits ~10 s. Change it to a plain `def` and both finish in ~5 s. You've just seen the event loop block.

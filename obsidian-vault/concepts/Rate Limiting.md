@@ -1,6 +1,12 @@
+---
+tags: [concept, track/backend]
+track: backend
+task: 3
+status: written
+---
 # Rate Limiting (token bucket) and Retries (backoff + jitter)
 
-> Track 4: Backend · Back to [[MENTOR]] · Used in Task 3 (`app/itunes/rate_limiter.py`, `app/itunes/retry.py`)
+> Track 4: Backend · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 3 (`app/itunes/rate_limiter.py`, `app/itunes/retry.py`)
 
 ## Part 1: Token bucket (client-side rate limiting)
 Apple allows about **20 requests/minute** to the Search API. Exceed it and you get 403/429, possibly a temporary block.
@@ -51,6 +57,13 @@ $$\text{delay}(n) = \text{uniform}\big(0,\ \min(\text{cap},\ \text{base}\cdot 2^
 
 ### Testing it deterministically
 `RetryPolicy(rand=lambda lo, hi: hi)` pins the jitter to the maximum, so expected sleeps are exactly `[0.5, 1.0]`. The client takes `sleep=` too; tests record sleeps instead of waiting.
+
+## Connects to
+- [[HTTP and REST]]
+- [[Idempotency]]
+- [[Background Jobs and Schedulers]]
+- [[Structured Logging]]
+- [[Testing with Mocks]]
 
 ## Exercise
 1. Simulate 1,000 clients that all fail at t=0 and retry with (a) a fixed 1 s delay, (b) exponential backoff without jitter, (c) full jitter. Plot requests per 100 ms. Which flattens the spike?

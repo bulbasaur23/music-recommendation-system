@@ -1,6 +1,12 @@
+---
+tags: [concept, track/shipping]
+track: shipping
+task: 1
+status: written
+---
 # Docker Compose for Local Dev
 
-> Track 5/6: Databases and Shipping · Back to [[MENTOR]] · Used in Task 1 (`docker-compose.yml`)
+> Track 5/6: Databases and Shipping · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 1 (`docker-compose.yml`)
 
 ## Container vs image
 - **Image**: a read-only template (`pgvector/pgvector:pg16` = Postgres 16 with the pgvector extension compiled in).
@@ -30,3 +36,9 @@ docker compose down -v         # stop + delete data
 
 ## pgvector in one line
 `'[1,2,3]'::vector <=> '[1,2,4]'::vector` = **cosine distance** (1 − cosine similarity). More in [[pgvector]] (Task 2).
+
+## Connects to
+- [[pgvector]]
+- [[CI with GitHub Actions]]
+- [[Docker and Multi-stage Builds]]
+

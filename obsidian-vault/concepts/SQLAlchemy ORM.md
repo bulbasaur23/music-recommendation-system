@@ -1,6 +1,12 @@
+---
+tags: [concept, track/database]
+track: database
+task: 2
+status: written
+---
 # SQLAlchemy ORM
 
-> Track 5: Databases · Back to [[MENTOR]] · Used in Task 2 (`backend/app/db/`)
+> Track 5: Databases · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 2 (`backend/app/db/`)
 
 ## What an ORM does
 An **object-relational mapper** maps **tables ↔ classes** and **rows ↔ objects**:
@@ -66,6 +72,13 @@ session = Session(bind=connection, join_transaction_mode="create_savepoint")
 outer.rollback()   # everything the test did disappears
 ```
 `commit()` inside the test only releases a **SAVEPOINT** (a nested transaction). The outer transaction still rolls everything back. Tests are isolated and fast, and leave nothing behind.
+
+## Connects to
+- [[Relational Modelling]]
+- [[Alembic Migrations]]
+- [[FastAPI Internals]]
+- [[Testing with Mocks]]
+- [[HTTP and REST]]
 
 ## Exercise
 Set `echo=True` in `make_engine`, run `test_track_and_features_round_trip`, and read the SQL. How many statements does one `commit()` send? Where does `RETURNING id` appear, and why?

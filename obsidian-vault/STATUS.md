@@ -1,7 +1,10 @@
+---
+tags: [hub]
+---
 # STATUS: single source of truth
 
 > **Read this first in every session.** Updated after every task.
-> Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
+> Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-11
 **Current task:** Task 3 done (iTunes client). Waiting for the user's go-ahead on Task 4 (librosa features).
@@ -58,6 +61,7 @@
 | 2026-12-12 | `search()` over-fetches ≥10 then trims | Apple quirk found by live test: `limit=1` can return 0 matches |
 | 2026-12-12 | `download_preview()` context manager: mkstemp → stream with 10 MB cap → yield → unlink in `finally`; https Apple-host allowlist (SSRF) | never keep audio; resource and security limits |
 | 2026-12-12 | Live smoke tests marked `slow` (`uv run pytest -m slow`) | catch Apple API drift that mocks can't |
+| 2026-12-12 | Obsidian knowledge graph: all 41 concepts have notes (17 written, 24 planned stubs with summary + links); frontmatter `tags/track/task/status`; every note ends with "Connects to"; hub note `Concept Map` (Mermaid diagrams + generated index); graph colour groups per track in `obsidian-vault/.obsidian/graph.json` (local, git-ignored) | user: "add graph in Obsidian to show connections and note down all the concepts" |
 | 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
 
 ## Environment

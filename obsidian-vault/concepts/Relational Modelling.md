@@ -1,6 +1,12 @@
+---
+tags: [concept, track/database]
+track: database
+task: 2
+status: written
+---
 # Relational Modelling
 
-> Track 5: Databases · Back to [[MENTOR]] · Used in Task 2 (`backend/app/db/models.py`, `migrations/versions/0001_initial_schema.py`)
+> Track 5: Databases · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 2 (`backend/app/db/models.py`, `migrations/versions/0001_initial_schema.py`)
 
 ## Tables, rows, keys
 A relational database stores **facts** in **tables** (relations). Each **row** is one fact, and each **column** has one type. The design questions are always: *what is one row?* and *what makes a row unique?*
@@ -63,6 +69,14 @@ Merging them would give a wide table full of NULLs while a song is being process
 
 ## Naming conventions
 `base.py` sets a convention so every constraint gets a predictable name: `uq_tracks_itunes_track_id`, `fk_track_features_track_id_tracks`. Errors then name the rule that was broken (`IntegrityError … uq_tracks_itunes_track_id`), and migrations can drop constraints by name.
+
+## Connects to
+- [[SQLAlchemy ORM]]
+- [[Alembic Migrations]]
+- [[Indexes and Query Plans]]
+- [[Idempotency]]
+- [[pgvector]]
+- [[Feature Normalisation]]
 
 ## Exercise
 1. In `psql`, insert the same `itunes_track_id` twice and read the error message.
