@@ -1,6 +1,12 @@
+---
+tags: [concept, track/database]
+track: database
+task: 2
+status: written
+---
 # Fuzzy Search with pg_trgm
 
-> Track 5: Databases · Back to [[MENTOR]] · Used in Task 2 (index `ix_tracks_search_trgm`); used by search in Task 9
+> Track 5: Databases · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 2 (index `ix_tracks_search_trgm`); used by search in Task 9
 
 ## Problem
 A user types `blinding lihgts weekend`. `WHERE title = …` and even `ILIKE '%…%'` find nothing, because of the typos and the extra words.
@@ -28,6 +34,11 @@ Our index is an **expression index** on `lower(title || ' ' || artist)`. A query
 
 ## Why not a search engine (Elasticsearch, Meilisearch)?
 One more service to run and pay for. pg_trgm is built into Postgres and Supabase, and it's good enough for title/artist lookup. *Choose boring technology until it hurts.*
+
+## Connects to
+- [[Indexes and Query Plans]]
+- [[Relational Modelling]]
+- [[HTTP and REST]]
 
 ## Exercise
 `SELECT show_trgm('lights');` shows the trigram set. Then compare `similarity('queen bohemian', 'bohemian rhapsody queen')` with `word_similarity(...)`. Which is better for partial queries?

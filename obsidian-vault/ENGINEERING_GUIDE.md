@@ -1,3 +1,6 @@
+---
+tags: [hub]
+---
 # Engineering Guide: how a senior engineer would build this
 
 > The standards this codebase follows, and *why*. Related: [[STATUS]] · [[MENTOR]]

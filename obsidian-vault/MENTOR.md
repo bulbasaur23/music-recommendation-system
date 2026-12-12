@@ -1,9 +1,12 @@
+---
+tags: [hub]
+---
 # Mentor: learning roadmap
 
 > A personal curriculum that follows the build. Every concept we use gets a note in `concepts/`. Unwritten notes show as faded links in Obsidian; they fill in as tasks land.
-> Related: [[STATUS]] · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]]
+> Related: [[Concept Map]] (every concept + connection graph) · [[STATUS]] · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]]
 
-✅ = note written (the concept is in the code). Faded links = upcoming.
+✅ = written in depth (the concept is in the code). Unmarked = 📌 planned: the note exists with a summary and links, and gets written in depth when its task lands. See [[Concept Map]] for the full index and diagram.
 
 ## How to use this
 1. Before each task, skim the concept notes it lists.
@@ -22,11 +25,13 @@
 - [[Tempo and Onsets]] · [[Tempogram]]: rhythm
 - [[Chroma]] · [[Tonnetz]]: harmony, pitch classes, key
 - [[RMS Energy]]: dynamics and loudness
+- [[Audio Windowing and Aggregation]]: comparing full-length uploads with 30 s previews
 
 ## Track 2: Deep learning and embeddings (Task 5)
 - [[Embeddings]]: meaning as geometry
 - [[Contrastive Learning]]: how CLIP/CLAP learn by pulling matching pairs together
-- [[CLAP]]: audio + text in one shared space; zero-shot classification
+- [[CLAP]]: audio + text in one shared space
+- [[Zero-shot Classification]]: genre from text prompts, no training
 - [[Transformers and HTSAT]]: the audio encoder inside CLAP
 
 ## Track 3: Similarity search and ML evaluation (Tasks 8, 12)
@@ -45,6 +50,7 @@
 - [[Testing with Mocks]] ✅: respx, fakes for time/randomness, why live smoke tests still matter
 - [[Background Jobs and Schedulers]]: cron, GitHub Actions
 - [[Configuration and Secrets]] ✅: 12-factor, pydantic-settings, fail fast
+- [[Structured Logging]] ✅: event names + context, JSON lines, what to log
 
 ## Track 5: Databases (Tasks 2, 6, 8)
 - [[Relational Modelling]] ✅: keys (surrogate vs natural, composite), constraints, ON CONFLICT idempotency, normalisation, types
@@ -52,13 +58,13 @@
 - [[Alembic Migrations]] ✅: versioned schema, op.f naming, drift detection
 - [[pgvector]] ✅: float32 storage, distance operators (worked maths), fixed vs flexible dims, exact vs ANN
 - [[Fuzzy Search with pg_trgm]] ✅: trigrams, Jaccard similarity, GIN inverted index
-- [[Indexes and Query Plans]]: B-tree, EXPLAIN
+- [[Indexes and Query Plans]] ✅: B-tree vs GIN vs ANN, expression indexes, EXPLAIN ANALYZE
 
 ## Track 6: Shipping (Tasks 10–12)
 - [[Docker Compose for Local Dev]] ✅: images, containers, ports, volumes, healthchecks
 - [[Docker and Multi-stage Builds]]
 - [[Deploying on Hugging Face Spaces]]
-- [[CI with GitHub Actions]]
+- [[CI with GitHub Actions]] ✅: our workflow step by step, service containers, locked installs
 
 ## Recommended external resources
 - *Fundamentals of Music Processing*, Meinard Müller: the textbook for chroma, tempo and the STFT

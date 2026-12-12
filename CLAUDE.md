@@ -10,6 +10,7 @@
 - **Before** each task, explain what will be done and every decision and concept. **After** it, explain what was built and why, and what was learned.
 - Extra depth on ML/DL, database and backend concepts (maths + intuition).
 - After each task: update `STATUS.md`, add or extend notes in `obsidian-vault/concepts/`, commit, then **stop and wait for the user's go-ahead**.
+- Concept notes (Obsidian graph): every note has frontmatter `tags: [concept, track/<track>]`, `track`, `task`, `status: planned|written` and ends with a `## Connects to` list of `[[links]]`. When a task lands, flip its planned notes to `written` and deepen them; add new concepts to `obsidian-vault/Concept Map.md` (index table, diagram, counts). Tracks: foundations, audio, deep-learning, similarity, backend, database, shipping.
 
 ## Docs stay in sync (user rule, enforced by a hook)
 Whenever anything in the project changes, update **every** affected markdown file in the same change: `STATUS.md` (always), `CLAUDE.md`, `README.md`, `PROJECT_IDEA.md`, `ENGINEERING_GUIDE.md`, `MENTOR.md`, `concepts/*.md`, `specs/*`.

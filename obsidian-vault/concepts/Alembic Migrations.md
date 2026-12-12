@@ -1,6 +1,12 @@
+---
+tags: [concept, track/database]
+track: database
+task: 2
+status: written
+---
 # Alembic Migrations
 
-> Track 5: Databases · Back to [[MENTOR]] · Used in Task 2 (`backend/migrations/`, `backend/alembic.ini`)
+> Track 5: Databases · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 2 (`backend/migrations/`, `backend/alembic.ini`)
 
 ## The problem
 Your code changes over time, and so must the database schema. But production has **data** in it: you can't drop and recreate tables. You need *repeatable, ordered, reviewable* schema changes.
@@ -42,6 +48,13 @@ uv run alembic upgrade head --sql  # print the SQL without running it (review / 
 - Every `upgrade()` gets a working `downgrade()`. Our test fixture runs `downgrade base` then `upgrade head`, so both directions are exercised on every test run.
 - Destructive changes (dropping or renaming columns) happen in steps: add the new column → backfill → switch the code → drop the old column later.
 - Large tables: `CREATE INDEX CONCURRENTLY` avoids locking writes (not needed at our size).
+
+## Connects to
+- [[Relational Modelling]]
+- [[SQLAlchemy ORM]]
+- [[Indexes and Query Plans]]
+- [[CI with GitHub Actions]]
+- [[Configuration and Secrets]]
 
 ## Exercise
 Add a nullable column `explicit: bool | None` to `Track`, run `uv run alembic revision --autogenerate -m "add explicit flag"`, and read the generated file. Then `upgrade`, `downgrade`, delete the file. (Don't commit it.)

@@ -1,6 +1,12 @@
+---
+tags: [concept, track/backend]
+track: backend
+task: 3
+status: written
+---
 # Safe Downloads and SSRF
 
-> Track 4: Backend / Security · Back to [[MENTOR]] · Used in Task 3 (`ItunesClient.download_preview`)
+> Track 4: Backend / Security · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 3 (`ItunesClient.download_preview`)
 
 ## 1. Temp files that can't leak
 Project rule: **never keep audio**. The download is a *context manager*:
@@ -34,6 +40,12 @@ https only AND hostname ends with ".apple.com" or ".mzstatic.com"
 ```
 - An **allowlist** names what's permitted, so everything else is denied. A blocklist always misses something (IPv6, decimal IPs, DNS tricks).
 - Check the **parsed hostname**, never `"apple.com" in url`. Tested trick: `https://apple.com.evil.com/` is rejected because the hostname ends with `evil.com`.
+
+## Connects to
+- [[HTTP and REST]]
+- [[Background Jobs and Schedulers]]
+- [[Audio Windowing and Aggregation]]
+- [[Testing with Mocks]]
 
 ## Exercise
 Why would `if "apple.com" in url` be broken? Find three URLs that pass that check but aren't Apple's.

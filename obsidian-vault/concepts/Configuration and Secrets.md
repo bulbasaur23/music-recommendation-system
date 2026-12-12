@@ -1,6 +1,12 @@
+---
+tags: [concept, track/backend]
+track: backend
+task: 1
+status: written
+---
 # Configuration and Secrets
 
-> Track 4: Backend · Back to [[MENTOR]] · Used in Task 1 (`backend/app/core/config.py`)
+> Track 4: Backend · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 1 (`backend/app/core/config.py`)
 
 ## The 12-factor rule
 > Store config in the **environment**, not in code. (12factor.net, factor III)
@@ -31,6 +37,13 @@ class Settings(BaseSettings):
 
 ## `@lru_cache` on `get_settings()`
 Parsing env vars and `.env` on every request would be wasteful, so the result is cached once per process. Tests bypass the cache by building `Settings(...)` directly.
+
+## Connects to
+- [[FastAPI Internals]]
+- [[Alembic Migrations]]
+- [[CI with GitHub Actions]]
+- [[Deploying on Hugging Face Spaces]]
+- [[Structured Logging]]
 
 ## Exercise
 Run `MUSICREC_ENVIRONMENT=staging uv run uvicorn app.main:app` and read the error. Then add a new setting `default_k: int = 10` with a validator `ge=1, le=50`.

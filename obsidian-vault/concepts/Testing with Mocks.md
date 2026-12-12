@@ -1,6 +1,12 @@
+---
+tags: [concept, track/backend]
+track: backend
+task: 3
+status: written
+---
 # Testing with Mocks (and why live tests still matter)
 
-> Track 4: Backend · Back to [[MENTOR]] · Used in Task 3 (`tests/test_itunes_*.py`)
+> Track 4: Backend · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 3 (`tests/test_itunes_*.py`)
 
 ## Mocked HTTP with respx
 respx intercepts `httpx` and returns responses we define, with **no network**:
@@ -35,6 +41,12 @@ Apple applies `limit` before its own filtering. Fix: always fetch ≥ 10 and tri
      integration (13, real Postgres)          ← catches SQL/constraint bugs
   unit (48, mocks/fakes, milliseconds)        ← catches logic bugs fast
 ```
+
+## Connects to
+- [[Rate Limiting]]
+- [[HTTP and REST]]
+- [[SQLAlchemy ORM]]
+- [[CI with GitHub Actions]]
 
 ## Exercise
 Write a mocked test for: Apple returns 200 with `{"results": [...]}` where one track has `trackId: null`. What should `search()` do? Does it?

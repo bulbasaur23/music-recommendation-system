@@ -1,0 +1,162 @@
+---
+tags: [hub]
+---
+# Concept Map
+
+> Every concept in the project and how they connect. Related: [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
+> **41 concepts · 17 written ✅ · 24 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+
+## How to explore it
+- **Diagram below:** the big picture. Click a box to open its note.
+- **Obsidian Graph view** (`Ctrl+G`, or the graph icon in the left ribbon): every `[[link]]` is an edge, coloured by track (see legend). The **local graph** of a single note (`Ctrl+P` → "Open local graph") shows just its neighbours, the best way to study one topic.
+- Every concept note ends with **"Connects to"**: those links *are* the graph's edges.
+
+## Legend (graph colours)
+| Colour | Track | Tag |
+|---|---|---|
+| 🟣 purple | Start here / hubs | `#track/foundations`, `#hub` |
+| 🔵 blue | Audio & signal processing | `#track/audio` |
+| 🟢 green | Deep learning & embeddings | `#track/deep-learning` |
+| 🟡 yellow | Similarity search & evaluation | `#track/similarity` |
+| 🟠 orange | Backend engineering | `#track/backend` |
+| 🔴 red | Databases | `#track/database` |
+| 🩵 teal | Shipping | `#track/shipping` |
+
+## The big picture: how concepts build on each other
+Arrows read "is needed for / feeds into".
+
+```mermaid
+flowchart LR
+  subgraph AUDIO["🔵 Audio & signal (Task 4)"]
+    DAB[Digital Audio Basics] --> STFT[Fourier Transform and STFT]
+    DAB --> WIN[Audio Windowing and Aggregation]
+    STFT --> MEL[Mel Scale and Mel Spectrogram]
+    MEL --> MFCC[MFCC]
+    STFT --> SPEC[Spectral Features]
+    STFT --> ONS[Tempo and Onsets]
+    ONS --> TGM[Tempogram]
+    STFT --> CHR[Chroma]
+    CHR --> TON[Tonnetz]
+    DAB --> RMS[RMS Energy]
+  end
+
+  subgraph DL["🟢 Deep learning (Task 5)"]
+    EMB[Embeddings] --> CL[Contrastive Learning]
+    CL --> CLAP[CLAP]
+    TR[Transformers and HTSAT] --> CLAP
+    CLAP --> ZS[Zero-shot Classification]
+  end
+
+  subgraph SIM["🟡 Similarity & evaluation (Tasks 8, 12)"]
+    NORM[Feature Normalisation] --> COS[Cosine Similarity]
+    COS --> KNN[kNN]
+    KNN --> FUS[Late Fusion of Feature Groups]
+    FUS --> EVAL[Evaluating Recommenders]
+  end
+
+  subgraph BE["🟠 Backend (Tasks 1, 3, 7, 9)"]
+    HTTP[HTTP and REST] --> RL[Rate Limiting]
+    HTTP --> IDEM[Idempotency]
+    HTTP --> SSRF[Safe Downloads and SSRF]
+    FAPI[FastAPI Internals]
+    CFG[Configuration and Secrets]
+    LOG[Structured Logging]
+    MOCK[Testing with Mocks]
+    BG[Background Jobs and Schedulers]
+  end
+
+  subgraph DB["🔴 Databases (Task 2)"]
+    REL[Relational Modelling] --> ORM[SQLAlchemy ORM]
+    REL --> ALE[Alembic Migrations]
+    REL --> IDX[Indexes and Query Plans]
+    IDX --> TRGM[Fuzzy Search with pg_trgm]
+    PGV[pgvector]
+  end
+
+  subgraph SHIP["🩵 Shipping (Tasks 1, 11)"]
+    DCK[Docker Compose for Local Dev] --> MSB[Docker and Multi-stage Builds]
+    MSB --> HF[Deploying on Hugging Face Spaces]
+    CI[CI with GitHub Actions]
+  end
+
+  %% cross-track connections: the interesting part
+  MEL --> TR
+  MFCC & SPEC & ONS & TGM & CHR & TON & RMS --> NORM
+  WIN --> CLAP
+  CLAP --> COS
+  ZS --> FUS
+  EMB --> PGV
+  PGV --> KNN
+  REL --> IDEM
+  RL & IDEM & SSRF --> BG
+  BG --> CI
+  CFG --> HF
+  FAPI --> HF
+  ORM --> FAPI
+  MOCK --> CI
+  ALE --> CI
+  LOG --> BG
+
+  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,REL,ORM,ALE,IDX,TRGM,PGV,DCK,MSB,HF,CI internal-link;
+```
+
+## The data pipeline, mapped to concepts
+```mermaid
+flowchart LR
+  A[iTunes RSS / search] -->|HTTP and REST · Rate Limiting| B[Preview download]
+  B -->|Safe Downloads and SSRF| C[Temp audio file]
+  C -->|Digital Audio Basics · Audio Windowing and Aggregation| D[librosa features]
+  C -->|CLAP · Zero-shot Classification| E[CLAP embedding + genre]
+  D & E -->|Relational Modelling · pgvector · Idempotency| F[(Postgres)]
+  F -->|Feature Normalisation| G[In-memory matrix]
+  G -->|Cosine Similarity · kNN · Late Fusion of Feature Groups| H[Recommendations]
+  H -->|FastAPI Internals| I[API → React UI]
+```
+
+## All concepts (index)
+| Concept | Track | Task | Status | Links out |
+|---|---|---|---|---|
+| [[How the system works]] | Start here | 0 | ✅ written | 10 |
+| [[Audio Windowing and Aggregation]] | Audio & signal | 4 | 📌 planned | 4 |
+| [[Chroma]] | Audio & signal | 4 | 📌 planned | 3 |
+| [[Digital Audio Basics]] | Audio & signal | 4 | 📌 planned | 3 |
+| [[Fourier Transform and STFT]] | Audio & signal | 4 | 📌 planned | 5 |
+| [[MFCC]] | Audio & signal | 4 | 📌 planned | 4 |
+| [[Mel Scale and Mel Spectrogram]] | Audio & signal | 4 | 📌 planned | 4 |
+| [[RMS Energy]] | Audio & signal | 4 | 📌 planned | 2 |
+| [[Spectral Features]] | Audio & signal | 4 | 📌 planned | 3 |
+| [[Tempo and Onsets]] | Audio & signal | 4 | 📌 planned | 3 |
+| [[Tempogram]] | Audio & signal | 4 | 📌 planned | 2 |
+| [[Tonnetz]] | Audio & signal | 4 | 📌 planned | 2 |
+| [[CLAP]] | Deep learning | 5 | 📌 planned | 5 |
+| [[Contrastive Learning]] | Deep learning | 5 | 📌 planned | 4 |
+| [[Embeddings]] | Deep learning | 5 | 📌 planned | 4 |
+| [[Transformers and HTSAT]] | Deep learning | 5 | 📌 planned | 4 |
+| [[Zero-shot Classification]] | Deep learning | 5 | 📌 planned | 4 |
+| [[Cosine Similarity]] | Similarity & eval | 8 | 📌 planned | 5 |
+| [[Feature Normalisation]] | Similarity & eval | 8 | 📌 planned | 4 |
+| [[Late Fusion of Feature Groups]] | Similarity & eval | 8 | 📌 planned | 6 |
+| [[kNN]] | Similarity & eval | 8 | 📌 planned | 5 |
+| [[Evaluating Recommenders]] | Similarity & eval | 12 | 📌 planned | 3 |
+| [[Configuration and Secrets]] | Backend | 1 | ✅ written | 5 |
+| [[FastAPI Internals]] | Backend | 1 | ✅ written | 6 |
+| [[Structured Logging]] | Backend | 1 | ✅ written | 1 |
+| [[HTTP and REST]] | Backend | 3 | ✅ written | 5 |
+| [[Idempotency]] | Backend | 3 | ✅ written | 5 |
+| [[Rate Limiting]] | Backend | 3 | ✅ written | 5 |
+| [[Safe Downloads and SSRF]] | Backend | 3 | ✅ written | 4 |
+| [[Testing with Mocks]] | Backend | 3 | ✅ written | 4 |
+| [[Background Jobs and Schedulers]] | Backend | 7 | 📌 planned | 5 |
+| [[Alembic Migrations]] | Databases | 2 | ✅ written | 5 |
+| [[Fuzzy Search with pg_trgm]] | Databases | 2 | ✅ written | 3 |
+| [[Indexes and Query Plans]] | Databases | 2 | ✅ written | 1 |
+| [[Relational Modelling]] | Databases | 2 | ✅ written | 6 |
+| [[SQLAlchemy ORM]] | Databases | 2 | ✅ written | 5 |
+| [[pgvector]] | Databases | 2 | ✅ written | 5 |
+| [[CI with GitHub Actions]] | Shipping | 1 | ✅ written | 2 |
+| [[Docker Compose for Local Dev]] | Shipping | 1 | ✅ written | 3 |
+| [[Deploying on Hugging Face Spaces]] | Shipping | 11 | 📌 planned | 4 |
+| [[Docker and Multi-stage Builds]] | Shipping | 11 | 📌 planned | 3 |
+
+## Keeping this map current
+When a task lands: flip the note's frontmatter `status: planned` → `written`, write it in depth, and update the counts above. New concepts get frontmatter (`tags`, `track`, `task`, `status`), a **Connects to** section, a row in this table and a node in the diagram.

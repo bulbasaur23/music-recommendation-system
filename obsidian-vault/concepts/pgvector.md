@@ -1,6 +1,12 @@
+---
+tags: [concept, track/database]
+track: database
+task: 2
+status: written
+---
 # pgvector
 
-> Track 5: Databases · Back to [[MENTOR]] · Used in Task 2 (`track_features` columns); querying in Task 8
+> Track 5: Databases · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 2 (`track_features` columns); querying in Task 8
 
 ## What it is
 A Postgres **extension** that adds a `vector` column type plus distance operators. Embeddings live next to normal relational data, with transactions, backups and joins, so you don't need a separate vector database.
@@ -47,6 +53,13 @@ If the catalog ever outgrows memory (millions of tracks), a migration can fix di
 
 ## In Python
 `pgvector.sqlalchemy.VECTOR` maps the column. Values come back as `list[float]` (pgvector-python 0.5). We convert to numpy when building the in-memory index.
+
+## Connects to
+- [[Cosine Similarity]]
+- [[kNN]]
+- [[Embeddings]]
+- [[Indexes and Query Plans]]
+- [[Relational Modelling]]
 
 ## Exercise
 In `psql`: `SELECT '[3,4]'::vector <-> '[0,0]'::vector;` (expect 5: the 3-4-5 triangle). Then predict `SELECT '[1,0]'::vector <=> '[0,1]'::vector;` before running it. (Hint: perpendicular.)
