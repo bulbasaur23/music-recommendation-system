@@ -14,6 +14,6 @@ uv run alembic upgrade head                    # create the schema
 uv run uvicorn app.main:app --reload           # http://127.0.0.1:8000/api/health · API docs at /docs
 uv run pytest                                  # tests
 ```
-Requires Docker Desktop, Python 3.11 and [uv](https://docs.astral.sh/uv/).
+Requires Docker Desktop, Python 3.11, [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/) on PATH (decodes iTunes AAC previews and uploads). Slow live tests (real iTunes calls): `uv run pytest -m slow`.
 
 **Audio policy:** this project never stores, serves or commits audio. iTunes previews are analysed in temporary files and deleted immediately; only numerical features are kept.

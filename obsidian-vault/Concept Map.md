@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **41 concepts · 17 written ✅ · 24 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **42 concepts · 29 written ✅ · 13 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -36,7 +36,9 @@ flowchart LR
     STFT --> ONS[Tempo and Onsets]
     ONS --> TGM[Tempogram]
     STFT --> CHR[Chroma]
-    CHR --> TON[Tonnetz]
+    CHR --> KEY[Key Estimation]
+    KEY --> TON[Tonnetz]
+    CHR --> TON
     DAB --> RMS[RMS Energy]
   end
 
@@ -81,7 +83,7 @@ flowchart LR
 
   %% cross-track connections: the interesting part
   MEL --> TR
-  MFCC & SPEC & ONS & TGM & CHR & TON & RMS --> NORM
+  MFCC & SPEC & ONS & TGM & CHR & KEY & TON & RMS --> NORM
   WIN --> CLAP
   CLAP --> COS
   ZS --> FUS
@@ -97,7 +99,7 @@ flowchart LR
   ALE --> CI
   LOG --> BG
 
-  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,REL,ORM,ALE,IDX,TRGM,PGV,DCK,MSB,HF,CI internal-link;
+  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,REL,ORM,ALE,IDX,TRGM,PGV,DCK,MSB,HF,CI internal-link;
 ```
 
 ## The data pipeline, mapped to concepts
@@ -117,17 +119,18 @@ flowchart LR
 | Concept | Track | Task | Status | Links out |
 |---|---|---|---|---|
 | [[How the system works]] | Start here | 0 | ✅ written | 10 |
-| [[Audio Windowing and Aggregation]] | Audio & signal | 4 | 📌 planned | 4 |
-| [[Chroma]] | Audio & signal | 4 | 📌 planned | 3 |
-| [[Digital Audio Basics]] | Audio & signal | 4 | 📌 planned | 3 |
-| [[Fourier Transform and STFT]] | Audio & signal | 4 | 📌 planned | 5 |
-| [[MFCC]] | Audio & signal | 4 | 📌 planned | 4 |
-| [[Mel Scale and Mel Spectrogram]] | Audio & signal | 4 | 📌 planned | 4 |
-| [[RMS Energy]] | Audio & signal | 4 | 📌 planned | 2 |
-| [[Spectral Features]] | Audio & signal | 4 | 📌 planned | 3 |
-| [[Tempo and Onsets]] | Audio & signal | 4 | 📌 planned | 3 |
-| [[Tempogram]] | Audio & signal | 4 | 📌 planned | 2 |
-| [[Tonnetz]] | Audio & signal | 4 | 📌 planned | 2 |
+| [[Audio Windowing and Aggregation]] | Audio & signal | 4 | ✅ written | 4 |
+| [[Chroma]] | Audio & signal | 4 | ✅ written | 4 |
+| [[Digital Audio Basics]] | Audio & signal | 4 | ✅ written | 4 |
+| [[Fourier Transform and STFT]] | Audio & signal | 4 | ✅ written | 5 |
+| [[Key Estimation]] | Audio & signal | 4 | ✅ written | 3 |
+| [[MFCC]] | Audio & signal | 4 | ✅ written | 4 |
+| [[Mel Scale and Mel Spectrogram]] | Audio & signal | 4 | ✅ written | 5 |
+| [[RMS Energy]] | Audio & signal | 4 | ✅ written | 2 |
+| [[Spectral Features]] | Audio & signal | 4 | ✅ written | 3 |
+| [[Tempo and Onsets]] | Audio & signal | 4 | ✅ written | 4 |
+| [[Tempogram]] | Audio & signal | 4 | ✅ written | 2 |
+| [[Tonnetz]] | Audio & signal | 4 | ✅ written | 3 |
 | [[CLAP]] | Deep learning | 5 | 📌 planned | 5 |
 | [[Contrastive Learning]] | Deep learning | 5 | 📌 planned | 4 |
 | [[Embeddings]] | Deep learning | 5 | 📌 planned | 4 |

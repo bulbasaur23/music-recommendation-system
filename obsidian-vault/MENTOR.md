@@ -17,15 +17,16 @@ tags: [hub]
 - [[How the system works]]: the whole pipeline on one page
 
 ## Track 1: Audio and signal processing (Tasks 4–5)
-- [[Digital Audio Basics]]: sampling rate, amplitude, Nyquist, mono vs stereo
-- [[Fourier Transform and STFT]]: from waveform to spectrogram
-- [[Mel Scale and Mel Spectrogram]]: why we warp frequency to match human hearing
-- [[MFCC]]: compact timbre fingerprint (DCT of the log-mel spectrum)
-- [[Spectral Features]]: centroid, bandwidth, rolloff, contrast, ZCR
-- [[Tempo and Onsets]] · [[Tempogram]]: rhythm
-- [[Chroma]] · [[Tonnetz]]: harmony, pitch classes, key
-- [[RMS Energy]]: dynamics and loudness
-- [[Audio Windowing and Aggregation]]: comparing full-length uploads with 30 s previews
+- [[Digital Audio Basics]] ✅: sampling rate, Nyquist and aliasing, decibels, our +3 dB downmix bug
+- [[Fourier Transform and STFT]] ✅: DFT maths, windows and leakage, the time-frequency trade-off
+- [[Mel Scale and Mel Spectrogram]] ✅: why we warp frequency to match human hearing
+- [[MFCC]] ✅: compact timbre fingerprint (DCT of the log-mel spectrum)
+- [[Spectral Features]] ✅: centroid, bandwidth, rolloff, contrast, ZCR
+- [[Tempo and Onsets]] ✅ · [[Tempogram]] ✅: spectral flux, autocorrelation, octave errors, rhythm profile
+- [[Chroma]] ✅ · [[Tonnetz]] ✅: pitch classes, key-invariant harmony, harmonic relationships
+- [[Key Estimation]] ✅: Krumhansl-Schmuckler profiles + Pearson correlation
+- [[RMS Energy]] ✅: dynamics, dB statistics, dynamic range, crest factor
+- [[Audio Windowing and Aggregation]] ✅: comparing full-length uploads with 30 s previews
 
 ## Track 2: Deep learning and embeddings (Task 5)
 - [[Embeddings]]: meaning as geometry

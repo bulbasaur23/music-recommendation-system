@@ -47,12 +47,13 @@ GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract 
 - Free-tier limits (HF RAM and sleep, Supabase 500 MB, Actions minutes) get re-checked before deploying.
 
 ## ML design
-- **Audio input**: decode to mono and resample (22.05 kHz for librosa, 48 kHz for CLAP). Catalog = 30-second previews. **Uploads of any length are cut into 30-second windows** (at most ~8, evenly spaced) and their features averaged, so a full track is compared fairly against previews.
+- **Audio input**: decode to mono and resample (22.05 kHz for librosa, 48 kHz for CLAP). Catalog = 30-second previews. **Uploads of any length are cut into 30-second windows** (at most 4, evenly spaced inside the middle 80% of the track) and their features averaged, so a full track is compared fairly against previews. Decoding is done by ffmpeg (seeking straight to each window); stereo is downmixed by averaging channels.
 - **Feature groups** (each its own vector):
-  - timbre: MFCC(20) mean/std, spectral centroid/bandwidth/rolloff/contrast, ZCR
-  - rhythm: tempo, onset-strength stats, tempogram summary, beat regularity
-  - harmony: chroma_cqt (12) mean/std, tonnetz (6), estimated key/mode
-  - dynamics: RMS mean/std/percentiles, dynamic range (dB), loudness variation
+  - timbre (55): MFCC(20) mean/std, spectral centroid/bandwidth/rolloff mean/std, contrast (7 bands), ZCR mean/std
+  - rhythm (21): tempo, onset-strength mean/std, onset rate, beat-interval CV, tempogram pooled into 16 log-spaced BPM bands (30–300)
+  - harmony (38): chroma_cqt rotated to the estimated tonic (key-invariant) mean/std, tonnetz (6) mean/std, mode, key clarity (Krumhansl-Schmuckler)
+  - dynamics (8): RMS-dB mean/std/p10/p50/p90, dynamic range (p95-p5), loudness-change std, crest factor
+  - Implemented in `backend/app/audio/` (Task 4); raw values, every dimension named; `raw` JSON holds tempo, key, chroma, window offsets.
   - genre: CLAP zero-shot probabilities over ~15 genre text labels (this works for uploads, which have no iTunes metadata). The iTunes `primaryGenreName` is stored and shown as metadata.
   - clap ("overall sound"): CLAP audio embedding (512-d; model `laion/larger_clap_music` via HF `transformers`, confirmed with Context7 at implementation time)
 - **Normalisation**: z-score each librosa feature using catalog statistics (stored in a `feature_stats` table and recomputed by the worker), then L2-normalise each group.
