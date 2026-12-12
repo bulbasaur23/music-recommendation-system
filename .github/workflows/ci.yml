@@ -36,6 +36,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+      - name: Install ffmpeg (decodes AAC previews and uploads for librosa)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Install dependencies (exact versions from uv.lock)
         run: uv sync --locked --python 3.11
       - name: Lint
