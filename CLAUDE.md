@@ -22,6 +22,7 @@ Whenever anything in the project changes, update **every** affected markdown fil
 - The iTunes API is rate-limited (~20 req/min); always go through `ItunesClient` (token bucket + retries). Audio only via `with client.download_preview(url) as path:`.
 - Anything time/random/network-dependent takes injectable `clock`/`sleep`/`rand`/`http` so tests stay fast and deterministic.
 - CPU-heavy work (librosa, CLAP, numpy) never runs inside `async def`; use plain `def` endpoints or `run_in_threadpool`.
+- Audio is decoded only through `app/audio/loading.py` (ffmpeg, which must be on PATH). Downmix by averaging channels, never ffmpeg `-ac 1` (+3 dB bug). Changing any feature maths means bumping `FEATURE_VERSION`.
 - Schema changes only via new Alembic migrations (never edit an applied one); wrap constraint names in `op.f()`.
 - Don't write files with PowerShell 5.1 `Set-Content` (it adds a BOM that breaks TOML). Use the editor tools or bash.
 
@@ -35,7 +36,8 @@ Whenever anything in the project changes, update **every** affected markdown fil
   - `app/db/`: `base.py` (Base + naming convention + `include_object`), `models.py` (Track, TrackFeatures, FeatureStats, IngestRun), `session.py` (engine, `session_scope`)
   - `app/itunes/`: `client.py` (ItunesClient: search, lookup, top_song_ids, download_preview), `rate_limiter.py` (TokenBucket), `retry.py` (RetryPolicy), `models.py` (ItunesTrack), `genres.py` (SEED_GENRES)
   - `migrations/`: Alembic (`env.py` reads URL from Settings; hand-written `versions/0001_initial_schema.py`)
-  - `tests/`: pytest. `conftest.py`: isolated app per test; `db_engine`/`db` fixtures (test DB `musicrec_test`, rollback per test)
+  - `tests/`: pytest. `conftest.py`: isolated app per test; `db_engine`/`db` fixtures (test DB `musicrec_test`, rollback per test); `audio_signals.py`: synthetic tones/chords/click tracks with known answers; `-m slow` = live network tests
+  - `app/audio/`: `loading.py` (ffmpeg `probe`/`decode`, mono 22,050 Hz), `windowing.py` (`plan_windows`), `features.py` (`extract_features`, `FEATURE_NAMES`, `FEATURE_DIMS`, `FEATURE_VERSION`), `keys.py` (Krumhansl-Schmuckler), `analyze.py` (`analyze_file`), `errors.py`
 - `docker-compose.yml`: local Postgres 16 + pgvector on **localhost:5435**
 - `.github/workflows/ci.yml`: ruff, `alembic upgrade head && alembic check`, pytest (pgvector service container) on push
 - `frontend/`: React + Vite + TS

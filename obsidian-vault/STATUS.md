@@ -6,8 +6,8 @@ tags: [hub]
 > **Read this first in every session.** Updated after every task.
 > Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
-**Last updated:** 2026-12-11
-**Current task:** Task 3 done (iTunes client). Waiting for the user's go-ahead on Task 4 (librosa features).
+**Last updated:** 2026-12-12
+**Current task:** Task 4 done (librosa features). Waiting for the user's go-ahead on Task 5 (CLAP embedder + zero-shot genre).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -17,8 +17,8 @@ tags: [hub]
 | 1 | Backend skeleton: uv, FastAPI, config, logging, /api/health, pytest/ruff, docker-compose Postgres+pgvector | ✅ done |
 | 2 | DB schema: SQLAlchemy 2.0 models + Alembic + pgvector | ✅ done |
 | 3 | iTunes client: search/lookup/RSS/preview download, rate limiter, retries, respx tests | ✅ done |
-| 4 | librosa features: timbre/rhythm/harmony/dynamics + windowing; synthetic-audio tests | ⏭ next |
-| 5 | CLAP embedder + zero-shot genre | ⬜ |
+| 4 | librosa features: timbre/rhythm/harmony/dynamics + windowing; synthetic-audio tests | ✅ done |
+| 5 | CLAP embedder + zero-shot genre | ⏭ next |
 | 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ⬜ |
 | 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ⬜ |
 | 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ⬜ |
@@ -61,6 +61,14 @@ tags: [hub]
 | 2026-12-12 | `search()` over-fetches ≥10 then trims | Apple quirk found by live test: `limit=1` can return 0 matches |
 | 2026-12-12 | `download_preview()` context manager: mkstemp → stream with 10 MB cap → yield → unlink in `finally`; https Apple-host allowlist (SSRF) | never keep audio; resource and security limits |
 | 2026-12-12 | Live smoke tests marked `slow` (`uv run pytest -m slow`) | catch Apple API drift that mocks can't |
+| 2026-12-12 | Decode with **ffmpeg subprocess** (`-ss` seek, `f32le` to stdout), not `librosa.load` | AAC previews unsupported by libsndfile; audioread deprecated; seeking decodes only needed windows |
+| 2026-12-12 | Downmix = numpy mean of channels (decode at native channel count from `ffprobe`) | ffmpeg's `-ac 1` mixes at -3 dB/channel: stereo measured +3 dB vs mono (caught by a test) |
+| 2026-12-12 | 22,050 Hz, n_fft 2048, hop 512, 128 mels, 20 MFCC | librosa/MIR standard; features live below 11 kHz; half the compute of 44.1 kHz |
+| 2026-12-12 | Windows: ≤30 s → whole clip; longer → up to 4 × 30 s evenly spaced in the middle 80%; features averaged | fair comparison with 30 s previews; bounded CPU; intros/outros unrepresentative |
+| 2026-12-12 | Groups: timbre 55, rhythm 21, harmony 38, dynamics 8 (= 122), every dim named in `FEATURE_NAMES`; `FEATURE_VERSION = 1` | explainable similarity; versioned re-extraction |
+| 2026-12-12 | Harmony is **key-invariant**: chroma rotated to the Krumhansl-Schmuckler tonic before stats/tonnetz; key name kept in `raw` | same progression in C and D should match (test: cosine > 0.99 rotated vs < 0.8 raw) |
+| 2026-12-12 | Raw (un-normalised) features in Task 4; z-scoring needs catalog stats → Task 8 | extractor stays a pure function |
+| 2026-12-12 | NaN/inf guard + -100 dB floors; `AudioTooShortError` < 3 s; `AudioDecodeError` for bad files | one NaN poisons kNN; errors map to clean 400s later |
 | 2026-12-12 | Obsidian knowledge graph: all 41 concepts have notes (17 written, 24 planned stubs with summary + links); frontmatter `tags/track/task/status`; every note ends with "Connects to"; hub note `Concept Map` (Mermaid diagrams + generated index); graph colour groups per track in `obsidian-vault/.obsidian/graph.json` (local, git-ignored) | user: "add graph in Obsidian to show connections and note down all the concepts" |
 | 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
 
@@ -72,6 +80,9 @@ Windows 11 · Python 3.11.9 · uv 0.12 · Node 24 · Docker 29 (Docker Desktop, 
 - Docker Desktop does not stay running between sessions: start it (`"$LOCALAPPDATA/Programs/DockerDesktop/Docker Desktop.exe"`), then `docker compose up -d --wait db`.
 - Apple's CDN downloads a 1 MB preview in ~2.5–10 s here (network-bound). The Task 7 worker should download in parallel (downloads aren't rate-limited; API calls are).
 - pgvector-python returns `list[float]` (not numpy) from SQLAlchemy; values are float32-rounded.
+- librosa uses numba JIT: the **first** feature extraction in a fresh process takes ~3.5 s (≈30 s the very first time ever, while numba builds its cache); afterwards ≈0.35 s per 30 s window. Task 9 should warm up at app startup.
+- ffmpeg/ffprobe must be on PATH (installed here; CI installs it via apt; the Task 11 Docker image must include it).
+- Tempo octave errors are normal: the live test read "Bohemian Rhapsody" (ballad ≈72 BPM) as 143.6 BPM.
 - Docker Desktop auto-starts other projects' containers on ports 5433/5434 (`mre-db`, `infra-db-1`). Leave them alone; ours is 5435.
 
 ## How to run

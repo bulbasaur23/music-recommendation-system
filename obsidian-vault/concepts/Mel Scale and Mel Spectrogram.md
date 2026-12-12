@@ -2,20 +2,40 @@
 tags: [concept, track/audio]
 track: audio
 task: 4
-status: planned
+status: written
 ---
 # Mel Scale and Mel Spectrogram
 
-> Track 1: Audio & signal processing · Back to [[MENTOR]] · [[Concept Map]] · 📌 **Planned: written in depth in Task 4**
+> Track 1: Audio & signal processing · Back to [[MENTOR]] · [[Concept Map]] · ✅ **Written (Task 4)** · code: `app/audio/features.py` (`_analyse_window`)
 
-## In one paragraph
-Humans hear pitch roughly **logarithmically**: 100→200 Hz sounds as big a jump as 1000→2000 Hz. The **mel scale**, m = 2595·log₁₀(1 + f/700), warps frequency to match. A **mel spectrogram** pools STFT bins into ~128 triangular mel bands and usually takes log(power), approximating loudness perception.
+## Intuition
+We hear pitch **logarithmically**: 100→200 Hz sounds like the same step as 1,000→2,000 Hz (one octave each). A linear spectrogram spends most of its 1,025 bins on high frequencies where our ears are coarse. The **mel scale** warps frequency to match perception, and a **mel spectrogram** pools the linear bins into perceptually even bands.
 
-## Why it matters in this project
-Mel spectrograms feed MFCCs (timbre) and are what CLAP's audio encoder looks at.
+## The maths
+$$m = 2595 \cdot \log_{10}\!\left(1 + \frac{f}{700}\right)$$
+
+Roughly linear below ~700 Hz, logarithmic above. A **mel filterbank** is a set of overlapping triangular filters, evenly spaced in mel (so narrow at low Hz, wide at high Hz). Each band's value is a weighted sum of STFT power:
+
+$$M(b, t) = \sum_k F_b(k)\, |S(k, t)|^2$$
+
+Then **log power** (dB), because loudness perception is also logarithmic:
+
+$$\text{log-mel} = 10 \log_{10}(\max(M, \text{amin}))$$
+
+with `top_db = 80` clipping everything more than 80 dB below the peak. That prevents silence from dominating as -∞.
+
+## In our code
+`mel = melspectrogram(S=magnitude**2, n_mels=128)` → `power_to_db(..., top_db=80)`. 128 bands is the common choice for music. This log-mel matrix feeds both [[MFCC]] and the onset detector ([[Tempo and Onsets]]). CLAP (Task 5) also consumes log-mel spectrograms, which is why mel is the bridge between classic features and deep learning.
+
+## Pitfalls
+- `power_to_db` expects **power** (magnitude²), `amplitude_to_db` expects magnitude. Mixing them up halves or doubles every dB value.
+
+## Try it yourself
+Compute the mel value of 500, 1,000, 2,000 and 4,000 Hz. Notice that the gaps shrink as frequency doubles.
 
 ## Connects to
 - [[Fourier Transform and STFT]]
 - [[MFCC]]
 - [[CLAP]]
 - [[Transformers and HTSAT]]
+- [[Tempo and Onsets]]
