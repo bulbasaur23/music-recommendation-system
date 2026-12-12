@@ -75,7 +75,7 @@ GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract 
 - The UI plays previews straight from Apple's `previewUrl` and links to Apple Music (attribution). We never re-host audio.
 
 ## Worker
-`python -m app.worker crawl --limit N`. Seeds come from Apple RSS top songs per genre plus a list of search terms. It dedupes on itunes_track_id, respects the iTunes rate limit (~20 req/min, token bucket + retry/backoff), and uses temp files deleted in `finally`. GitHub Actions cron runs it every 6 hours (with the CLAP model cached) and writes to Supabase via a repo secret.
+`python -m app.worker crawl --limit N`. Seeds come from Apple's per-genre Top Songs RSS (18 genres, `app/itunes/genres.py`) → track IDs → batched `lookup` (150 IDs/call), plus optional search terms. Preview downloads are network-bound (~2.5–10 s each), so they run in parallel; API calls stay behind the shared token bucket. It dedupes on itunes_track_id, respects the iTunes rate limit (~20 req/min, token bucket + retry/backoff), and uses temp files deleted in `finally`. GitHub Actions cron runs it every 6 hours (with the CLAP model cached) and writes to Supabase via a repo secret.
 
 ## Docs / Obsidian (the user's instruction 3 and 4)
 - `obsidian-vault/` (in the repo, already registered in Obsidian):

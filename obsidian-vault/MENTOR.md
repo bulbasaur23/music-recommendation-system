@@ -37,9 +37,12 @@
 - [[Evaluating Recommenders]]: precision@k, genre consistency, the limits of offline metrics
 
 ## Track 4: Backend engineering (Tasks 1, 3, 6, 7, 9)
-- [[HTTP and REST]] · [[FastAPI Internals]] ✅: ASGI, the event loop, dependency injection, Pydantic, lifespan, liveness/readiness
-- [[Rate Limiting]]: token bucket, backoff with jitter
-- [[Idempotency]]: safe retries
+- [[HTTP and REST]] ✅: methods, safe vs idempotent, status codes, keep-alive pools, timeouts, streaming
+- [[FastAPI Internals]] ✅: ASGI, the event loop, dependency injection, Pydantic, lifespan, liveness/readiness
+- [[Rate Limiting]] ✅: token bucket maths, thread safety, injectable clocks, exponential backoff + full jitter, thundering herd
+- [[Idempotency]] ✅: safe retries across HTTP, DB and downloads; check-then-act races
+- [[Safe Downloads and SSRF]] ✅: finally-cleanup, size caps, SSRF allowlists
+- [[Testing with Mocks]] ✅: respx, fakes for time/randomness, why live smoke tests still matter
 - [[Background Jobs and Schedulers]]: cron, GitHub Actions
 - [[Configuration and Secrets]] ✅: 12-factor, pydantic-settings, fail fast
 
