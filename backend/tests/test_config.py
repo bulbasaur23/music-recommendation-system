@@ -29,3 +29,11 @@ def test_invalid_config_fails_fast(monkeypatch, var, value):
     monkeypatch.setenv(var, value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("revision", ["main", "a0b4534", "refs/pr/1"])
+def test_clap_revision_must_be_a_full_commit_hash(monkeypatch, revision):
+    """A branch name would let the (pickle-based) weights change under us."""
+    monkeypatch.setenv("MUSICREC_CLAP_MODEL_REVISION", revision)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

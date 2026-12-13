@@ -6,8 +6,8 @@ tags: [hub]
 > **Read this first in every session.** Updated after every task.
 > Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
-**Last updated:** 2026-12-12
-**Current task:** Task 4 done (librosa features). Waiting for the user's go-ahead on Task 5 (CLAP embedder + zero-shot genre).
+**Last updated:** 2026-12-13
+**Current task:** Task 5 done (CLAP embedder + zero-shot genre). Waiting for the user's go-ahead on Task 6 (ingestion pipeline).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -18,8 +18,8 @@ tags: [hub]
 | 2 | DB schema: SQLAlchemy 2.0 models + Alembic + pgvector | ✅ done |
 | 3 | iTunes client: search/lookup/RSS/preview download, rate limiter, retries, respx tests | ✅ done |
 | 4 | librosa features: timbre/rhythm/harmony/dynamics + windowing; synthetic-audio tests | ✅ done |
-| 5 | CLAP embedder + zero-shot genre | ⏭ next |
-| 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ⬜ |
+| 5 | CLAP embedder + zero-shot genre | ✅ done |
+| 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ⏭ next |
 | 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ⬜ |
 | 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ⬜ |
 | 9 | API endpoints: search, ingest, recommendations, analyze/upload, Error path | ⬜ |
@@ -34,7 +34,7 @@ tags: [hub]
 | 2026-12-10 | Approach A: FastAPI + React in one HF Space (Docker, free CPU) | most portfolio value; one deployment |
 | 2026-12-10 | Supabase Postgres + pgvector for data; GitHub Actions cron as worker | HF free disk is wiped on restart; the Space sleeps, so it can't run cron |
 | 2026-12-10 | Catalog: US iTunes store, global mix of ~15 genres | user |
-| 2026-12-10 | CLAP model `laion/larger_clap_music` via transformers (confirm in Task 5) | music-specific CLAP |
+| 2026-12-10 | CLAP model `laion/larger_clap_music` via transformers (confirm in Task 5) | music-specific CLAP. **Superseded 2026-12-13**: the checkpoint is broken, see below |
 | 2026-12-10 | Uploads analysed in 30 s windows (≤4 on CPU), averaged | fair comparison with 30 s previews |
 | 2026-12-10 | kNN = brute-force numpy cosine over enabled groups, in memory | exact; toggles change the vector each query; fast to ~100k |
 | 2026-12-10 | On-demand ingests are permanent; per-IP rate limit ~5/min; catalog cap | spec says "add to database"; protects iTunes quota |
@@ -69,11 +69,21 @@ tags: [hub]
 | 2026-12-12 | Harmony is **key-invariant**: chroma rotated to the Krumhansl-Schmuckler tonic before stats/tonnetz; key name kept in `raw` | same progression in C and D should match (test: cosine > 0.99 rotated vs < 0.8 raw) |
 | 2026-12-12 | Raw (un-normalised) features in Task 4; z-scoring needs catalog stats → Task 8 | extractor stays a pure function |
 | 2026-12-12 | NaN/inf guard + -100 dB floors; `AudioTooShortError` < 3 s; `AudioDecodeError` for bad files | one NaN poisons kNN; errors map to clean 400s later |
+| 2026-12-13 | **Replaced `laion/larger_clap_music` with `laion/clap-htsat-fused`** (user decision) | the music checkpoint on the Hub is effectively untrained: text cos 0.999 between any sentences, audio·text ≈ 0.018 for everything, temperature 1.03; identical under transformers 4.57 and 5.27; open model-page report since Dec 2023. clap-htsat-fused verified: temperature 27.85, tone/noise/clicks each match their own text |
+| 2026-12-13 | CLAP via HF `transformers` (`ClapModel`/`ClapProcessor`), `laion/clap-htsat-fused` (Apache-2.0) pinned to commit `365dea6…`, loaded from safetensors; `Settings` rejects non-hash revisions | weights can't change under us; safetensors can't run code on load; reproducible |
+| 2026-12-13 | `is_longer` forced all-False before the forward pass; `DISABLE_SAFETENSORS_CONVERSION=1` | fusion extractor flags a RANDOM clip as "longer" when none is (non-deterministic embeddings); transformers otherwise downloads a converter-bot PR copy of `.bin`-only models in a non-daemon thread |
+| 2026-12-13 | Pin **Python 3.11** with `backend/.python-version` (user decision) | the venv had silently been 3.14.7 (uv picked the newest); CI and the design use 3.11. Note: under 3.11 the lock resolves librosa **0.11.0** (1.0.x needs newer Python); all tests pass on it |
+| 2026-12-13 | CPU-only torch from the PyTorch CPU index (`[tool.uv.sources]`, explicit index) | PyPI Linux torch bundles ~3 GB CUDA; no GPU in CI/HF; lockfile has 0 NVIDIA packages |
+| 2026-12-13 | Each 30 s window → exact 10 s chunks at 48 kHz (tail < 5 s dropped unless it's all), embedded in batches of 8 | checkpoint input = 10 s, longer input is RANDOMLY cropped (`rand_trunc`); exact chunks are deterministic and use all audio |
+| 2026-12-13 | Song embedding = normalise chunks → mean → re-normalise | centre of mass on the unit sphere; cosine = dot product later |
+| 2026-12-13 | Zero-shot genre over the 18 seed genres, 3 prompts each (ensembled), softmax with the checkpoint's learned temperature; the `genre` group = all 18 probabilities, top-3 in `raw` | works for uploads without metadata; same labels as iTunes → measurable in Task 12 |
+| 2026-12-13 | `ClapBackend` protocol + lazy, thread-safe `ClapEmbedder` (double-checked lock); torch imported only in the factory | fast imports/tests; one model load per process; fake backend in unit tests |
+| 2026-12-13 | `analyze_file(path, embedder=...)` returns all six DB groups (`GROUP_DIMS`); windows decoded at 22,050 Hz and at 48 kHz | Task 6 stores the result as-is |
 | 2026-12-12 | Obsidian knowledge graph: all 41 concepts have notes (17 written, 24 planned stubs with summary + links); frontmatter `tags/track/task/status`; every note ends with "Connects to"; hub note `Concept Map` (Mermaid diagrams + generated index); graph colour groups per track in `obsidian-vault/.obsidian/graph.json` (local, git-ignored) | user: "add graph in Obsidian to show connections and note down all the concepts" |
 | 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
 
 ## Environment
-Windows 11 · Python 3.11.9 · uv 0.12 · Node 24 · Docker 29 (Docker Desktop, start it manually) · ffmpeg 9.1 · git (no `gh` CLI)
+Windows 11 · Python 3.11.9 (pinned in `backend/.python-version`; 3.14 is also installed and was picked by uv before the pin) · uv 0.12 · Node 24 · Docker 29 (Docker Desktop, start it manually) · ffmpeg 9.1 · git (no `gh` CLI)
 
 **Gotchas on this machine**
 - Windows PowerShell 5.1 `Set-Content -Encoding utf8` writes a **BOM**, which breaks `pyproject.toml`. Edit files with the editor tools or bash `sed`, not PowerShell `Set-Content`.
@@ -82,6 +92,8 @@ Windows 11 · Python 3.11.9 · uv 0.12 · Node 24 · Docker 29 (Docker Desktop, 
 - pgvector-python returns `list[float]` (not numpy) from SQLAlchemy; values are float32-rounded.
 - librosa uses numba JIT: the **first** feature extraction in a fresh process takes ~3.5 s (≈30 s the very first time ever, while numba builds its cache); afterwards ≈0.35 s per 30 s window. Task 9 should warm up at app startup.
 - ffmpeg/ffprobe must be on PATH (installed here; CI installs it via apt; the Task 11 Docker image must include it).
+- The CLAP model (614 MB safetensors) downloads on first use into `~/.cache/huggingface` (resumable); it took ~7 min here (network ~0.4–2 MB/s). Loaded: ~1.0 GB RAM, ~2–9 s; 30 s window ≈ 0.45 s; one preview end to end ≈ 0.9 s. Every load still calls the Hub API → production uses `HF_HUB_OFFLINE=1`. **Task 7** (GitHub Actions cron) must cache the HF directory (`actions/cache`), and **Task 11** must bake the model into the Docker image, never download it on Space start.
+- torch defaults to all cores (8 here); the HF Space has 2 vCPU → set `MUSICREC_CLAP_NUM_THREADS=2` there.
 - Tempo octave errors are normal: the live test read "Bohemian Rhapsody" (ballad ≈72 BPM) as 143.6 BPM.
 - Docker Desktop auto-starts other projects' containers on ports 5433/5434 (`mre-db`, `infra-db-1`). Leave them alone; ours is 5435.
 

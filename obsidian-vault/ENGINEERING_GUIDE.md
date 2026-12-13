@@ -13,6 +13,10 @@ tags: [hub]
 - **Configuration from the environment** (pydantic-settings). There are no hard-coded URLs, keys or limits. One codebase runs locally, in CI and in prod.
 - **Idempotency.** Ingesting the same iTunes track twice is a no-op (unique `itunes_track_id` + `INSERT … ON CONFLICT DO NOTHING`). Workers can crash and re-run safely. Never "check then insert" in Python: that's a race condition.
 - **Rules live in the database too.** NOT NULL, UNIQUE, CHECK and FK constraints guard every code path, including bugs and manual SQL. See [[Relational Modelling]].
+- **Heavy models behind a small interface, loaded lazily.** CLAP sits behind `ClapBackend` (`embed_audio`, `embed_text`, `logit_scale`); torch is imported only inside the factory, and the model loads once on first use behind a lock. Unit tests inject a fake backend, so the 0.6 GB model is needed only for `slow` tests.
+  *Why:* fast imports and tests, one load per process, swappable models.
+- **"It loads" ≠ "it works": sanity-check pretrained weights.** A published checkpoint (`laion/larger_clap_music`) loaded with zero missing keys yet was effectively untrained. Before building on a model, feed it inputs with known answers (a tone vs noise vs clicks against matching text) and check that the outputs actually differ and match. Keep that check as a slow test.
+- **Determinism is a feature.** If a library samples randomly (CLAP's `rand_trunc` crop), feed it inputs that never trigger the random path, and assert bit-identical repeats in a test.
 - **Version your derived data.** `feature_version` on every feature row. When the extractor changes, you can re-compute without guessing which rows are stale.
 
 ## 2. Reliability
@@ -47,6 +51,7 @@ tags: [hub]
 ## 6. Security and compliance
 - Audio is never persisted, served or committed. Previews in the UI play from Apple's own `previewUrl`, with a link back to Apple Music.
 - Uploads: size limit, content-type check, decoded in a temp dir, deleted after analysis.
+- **Pin third-party model weights to a commit hash** (`MUSICREC_CLAP_MODEL_REVISION`, validated as 40 hex chars) **and prefer safetensors.** A branch like `main` can change under us; pickle-based `.bin` weights can execute code on load.
 - Outbound fetches of data-derived URLs use an **allowlist** of parsed hostnames + https only (SSRF). See [[Safe Downloads and SSRF]].
 - Public endpoints that cost money or quota (on-demand ingest) get per-IP rate limits.
 - Secrets live only in `.env` (local) or host secret stores (HF Space secrets, GitHub Actions secrets).

@@ -29,11 +29,11 @@ tags: [hub]
 - [[Audio Windowing and Aggregation]] ✅: comparing full-length uploads with 30 s previews
 
 ## Track 2: Deep learning and embeddings (Task 5)
-- [[Embeddings]]: meaning as geometry
-- [[Contrastive Learning]]: how CLIP/CLAP learn by pulling matching pairs together
-- [[CLAP]]: audio + text in one shared space
-- [[Zero-shot Classification]]: genre from text prompts, no training
-- [[Transformers and HTSAT]]: the audio encoder inside CLAP
+- [[Embeddings]] ✅: meaning as geometry, unit sphere, averaging + re-normalising
+- [[Contrastive Learning]] ✅: InfoNCE loss, negatives, the learned temperature
+- [[CLAP]] ✅: audio + text in one shared space; our chunking, pinning and lazy loading
+- [[Zero-shot Classification]] ✅: genre from text prompts, prompt ensembling, softmax temperature
+- [[Transformers and HTSAT]] ✅: self-attention maths, windowed (Swin) attention, the audio encoder inside CLAP
 
 ## Track 3: Similarity search and ML evaluation (Tasks 8, 12)
 - [[Feature Normalisation]]: z-scores, L2 norm, why scale matters for distance

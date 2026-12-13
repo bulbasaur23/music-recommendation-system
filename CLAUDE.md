@@ -22,7 +22,8 @@ Whenever anything in the project changes, update **every** affected markdown fil
 - The iTunes API is rate-limited (~20 req/min); always go through `ItunesClient` (token bucket + retries). Audio only via `with client.download_preview(url) as path:`.
 - Anything time/random/network-dependent takes injectable `clock`/`sleep`/`rand`/`http` so tests stay fast and deterministic.
 - CPU-heavy work (librosa, CLAP, numpy) never runs inside `async def`; use plain `def` endpoints or `run_in_threadpool`.
-- Audio is decoded only through `app/audio/loading.py` (ffmpeg, which must be on PATH). Downmix by averaging channels, never ffmpeg `-ac 1` (+3 dB bug). Changing any feature maths means bumping `FEATURE_VERSION`.
+- Audio is decoded only through `app/audio/loading.py` (ffmpeg, which must be on PATH). Downmix by averaging channels, never ffmpeg `-ac 1` (+3 dB bug). Changing any feature maths (or the CLAP model/revision) means bumping `FEATURE_VERSION`.
+- CLAP: never import torch/transformers at module level outside `app/audio/clap_hf.py`; the model (`laion/clap-htsat-fused`, safetensors) revision stays a pinned commit hash; never use `laion/larger_clap_music` (broken on the Hub); before adopting any new checkpoint, run the semantic sanity test (`test_text_and_audio_share_one_space`); torch comes only from the PyTorch CPU index (`[tool.uv.sources]` in `pyproject.toml`).
 - Schema changes only via new Alembic migrations (never edit an applied one); wrap constraint names in `op.f()`.
 - Don't write files with PowerShell 5.1 `Set-Content` (it adds a BOM that breaks TOML). Use the editor tools or bash.
 
@@ -30,14 +31,14 @@ Whenever anything in the project changes, update **every** affected markdown fil
 `docker compose up -d --wait db` · `cd backend && uv run alembic upgrade head` · `uv run uvicorn app.main:app --reload` · `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
 
 ## Layout (grows as tasks land)
-- `backend/`: FastAPI app, ML pipeline, worker (Python 3.11, uv project `musicrec`)
+- `backend/`: FastAPI app, ML pipeline, worker (Python 3.11 pinned in `.python-version`, uv project `musicrec`)
   - `app/main.py`: `create_app(settings)` factory + lifespan; `app/core/config.py`: `Settings` (env prefix `MUSICREC_`)
   - `app/core/logging.py`: JSON logs; `app/api/routes/`: one router per area (`/api/health`, `/api/ready`); `app/api/deps.py`: `get_db`, `get_engine`
   - `app/db/`: `base.py` (Base + naming convention + `include_object`), `models.py` (Track, TrackFeatures, FeatureStats, IngestRun), `session.py` (engine, `session_scope`)
   - `app/itunes/`: `client.py` (ItunesClient: search, lookup, top_song_ids, download_preview), `rate_limiter.py` (TokenBucket), `retry.py` (RetryPolicy), `models.py` (ItunesTrack), `genres.py` (SEED_GENRES)
   - `migrations/`: Alembic (`env.py` reads URL from Settings; hand-written `versions/0001_initial_schema.py`)
   - `tests/`: pytest. `conftest.py`: isolated app per test; `db_engine`/`db` fixtures (test DB `musicrec_test`, rollback per test); `audio_signals.py`: synthetic tones/chords/click tracks with known answers; `-m slow` = live network tests
-  - `app/audio/`: `loading.py` (ffmpeg `probe`/`decode`, mono 22,050 Hz), `windowing.py` (`plan_windows`), `features.py` (`extract_features`, `FEATURE_NAMES`, `FEATURE_DIMS`, `FEATURE_VERSION`), `keys.py` (Krumhansl-Schmuckler), `analyze.py` (`analyze_file`), `errors.py`
+  - `app/audio/`: `loading.py` (ffmpeg `probe`/`decode`, mono 22,050 Hz), `windowing.py` (`plan_windows`), `features.py` (`extract_features`, `FEATURE_NAMES`, `FEATURE_DIMS`, `FEATURE_VERSION`), `keys.py` (Krumhansl-Schmuckler), `analyze.py` (`analyze_file(path, embedder=)`, `GROUP_DIMS`), `errors.py`, `clap.py` (`ClapEmbedder`, `ClapBackend` protocol, `chunk_audio`), `clap_hf.py` (real torch backend, imported lazily), `genre_prompts.py` (18 genres × 3 prompts)
 - `docker-compose.yml`: local Postgres 16 + pgvector on **localhost:5435**
 - `.github/workflows/ci.yml`: ruff, `alembic upgrade head && alembic check`, pytest (pgvector service container) on push
 - `frontend/`: React + Vite + TS
