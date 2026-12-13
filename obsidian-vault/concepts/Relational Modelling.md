@@ -77,6 +77,7 @@ Merging them would give a wide table full of NULLs while a song is being process
 - [[Idempotency]]
 - [[pgvector]]
 - [[Feature Normalisation]]
+- [[Upserts and ON CONFLICT]]
 
 ## Exercise
 1. In `psql`, insert the same `itunes_track_id` twice and read the error message.

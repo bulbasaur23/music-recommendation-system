@@ -25,6 +25,9 @@ tags: [hub]
 - **Fail loudly at boundaries, gracefully for users.** Validate input at the API edge (size, type); return clear errors (`404 "Error: song not found"`) instead of stack traces.
 - **Structured logging.** Log events with context (`track_id`, `duration_ms`), not prose. Never log secrets.
   In code: `logger.info("track_ingested", extra={"track_id": 42})` produces one JSON line (`app/core/logging.py`).
+- **Expected failures stay local; bugs stop the line.** Name the exceptions that belong to one item (`EXPECTED_FAILURES` in `app/ingest/pipeline.py`: iTunes errors, bad audio, invalid features); count and log them, and carry on with the batch. Anything else (DB down, `TypeError`) aborts the run, records it as `failed`, and re-raises. `except Exception: continue` turns bugs into silent "failures". See [[Ingestion Pipelines and Failure Handling]].
+- **Transactions are short and wrap one fact.** Never hold a DB connection or transaction across network or CPU work: read, close; compute; open, write, commit. Writes that must be true together (track + its features) share one transaction. See [[Transaction Design]].
+- **Check, then upsert.** A "does it exist?" check is an optimisation (skip expensive work); the `INSERT … ON CONFLICT` is the guarantee (correct even when the check is stale). See [[Upserts and ON CONFLICT]].
 - **Never block the event loop.** CPU-bound work (librosa, CLAP, numpy) goes in plain `def` endpoints or `run_in_threadpool`, never directly in `async def`. See [[FastAPI Internals]].
 
 ## 3. Testing strategy (test pyramid)
@@ -36,6 +39,8 @@ tags: [hub]
 - **Slow tests** (real network, CLAP model download) are marked `@pytest.mark.slow` and skipped by default (`uv run pytest -m slow` runs them).
 - **External APIs get a live smoke test.** Mocks encode our assumptions; a live test found that Apple returns 0 results for `limit=1`. Pattern: live test discovers → fix → mocked regression test. See [[Testing with Mocks]].
 - **Inject non-determinism** (clock, sleep, randomness, HTTP client) so time-based logic is tested in microseconds.
+- **Mutation-check important tests.** Delete the line the test is about and re-run it: if it still passes, it tests nothing. (Task 6: removing the `ON CONFLICT` clause failed 3 tests, as it should.)
+- **One code path, three levels of realism.** Inject dependencies (`Protocol`s, callables, `sessionmaker`) so the same `Ingestor` runs with fakes (fast logic tests), with real ffmpeg + mocked HTTP (end to end), and fully live (`-m slow`).
 - Rule: **a bug fix starts with a failing test.**
 
 ## 4. Code quality

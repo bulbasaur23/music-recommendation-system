@@ -24,6 +24,7 @@ Whenever anything in the project changes, update **every** affected markdown fil
 - CPU-heavy work (librosa, CLAP, numpy) never runs inside `async def`; use plain `def` endpoints or `run_in_threadpool`.
 - Audio is decoded only through `app/audio/loading.py` (ffmpeg, which must be on PATH). Downmix by averaging channels, never ffmpeg `-ac 1` (+3 dB bug). Changing any feature maths (or the CLAP model/revision) means bumping `FEATURE_VERSION`.
 - CLAP: never import torch/transformers at module level outside `app/audio/clap_hf.py`; the model (`laion/clap-htsat-fused`, safetensors) revision stays a pinned commit hash; never use `laion/larger_clap_music` (broken on the Hub); before adopting any new checkpoint, run the semantic sanity test (`test_text_and_audio_share_one_space`); torch comes only from the PyTorch CPU index (`[tool.uv.sources]` in `pyproject.toml`).
+- Catalog writes go through `Ingestor` (`app/ingest/pipeline.py`): upserts (`ON CONFLICT`), track + features in one transaction, no DB connection held during download/analysis. Only `EXPECTED_FAILURES` may be swallowed per track.
 - Schema changes only via new Alembic migrations (never edit an applied one); wrap constraint names in `op.f()`.
 - Don't write files with PowerShell 5.1 `Set-Content` (it adds a BOM that breaks TOML). Use the editor tools or bash.
 
@@ -39,6 +40,7 @@ Whenever anything in the project changes, update **every** affected markdown fil
   - `migrations/`: Alembic (`env.py` reads URL from Settings; hand-written `versions/0001_initial_schema.py`)
   - `tests/`: pytest. `conftest.py`: isolated app per test; `db_engine`/`db` fixtures (test DB `musicrec_test`, rollback per test); `audio_signals.py`: synthetic tones/chords/click tracks with known answers; `-m slow` = live network tests
   - `app/audio/`: `loading.py` (ffmpeg `probe`/`decode`, mono 22,050 Hz), `windowing.py` (`plan_windows`), `features.py` (`extract_features`, `FEATURE_NAMES`, `FEATURE_DIMS`, `FEATURE_VERSION`), `keys.py` (Krumhansl-Schmuckler), `analyze.py` (`analyze_file(path, embedder=)`, `GROUP_DIMS`), `errors.py`, `clap.py` (`ClapEmbedder`, `ClapBackend` protocol, `chunk_audio`), `clap_hf.py` (real torch backend, imported lazily), `genre_prompts.py` (18 genres × 3 prompts)
+  - `app/ingest/pipeline.py`: `Ingestor` (`ingest_track`, `ingest_by_id`, `ingest_many`), `Outcome`, `validate_features`, `make_analyzer(embedder)`, `EXPECTED_FAILURES`; tests: `test_ingest_pipeline.py` (fakes + test DB), `test_ingest_e2e.py` (real download/ffmpeg, mocked HTTP), `test_ingest_live.py` (slow); `conftest.db_session_factory` = sessionmaker joined to the rolled-back test transaction
 - `docker-compose.yml`: local Postgres 16 + pgvector on **localhost:5435**
 - `.github/workflows/ci.yml`: ruff, `alembic upgrade head && alembic check`, pytest (pgvector service container) on push
 - `frontend/`: React + Vite + TS
