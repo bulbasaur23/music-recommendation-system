@@ -92,3 +92,37 @@ def test_analyze_file_plans_windows_and_extracts(tmp_path):
     assert features.raw["n_windows"] == 2
     assert features.raw["seconds_analysed"] == pytest.approx(60.0, abs=0.1)
     assert features.raw["track_seconds"] == pytest.approx(100.0, abs=0.1)
+
+
+def test_analyze_file_with_clap_produces_all_six_db_groups(tmp_path):
+    """librosa windows at 22,050 Hz + CLAP windows at 48 kHz, from one probe."""
+    from app.audio.analyze import GROUP_DIMS
+    from app.db.models import FEATURE_GROUPS
+    from tests.test_audio_clap import FakeBackend
+
+    sr = 44_100
+    t = np.arange(40 * sr) / sr
+    path = tmp_path / "song.wav"
+    sf.write(path, 0.3 * np.sin(2 * np.pi * 440 * t), sr)
+
+    seen_rates = []
+
+    class RecordingBackend(FakeBackend):
+        def embed_audio(self, chunks):
+            seen_rates.append([c.size for c in chunks])
+            return np.tile(np.eye(512)[0], (len(chunks), 1))
+
+        def embed_text(self, texts):
+            return np.tile(np.eye(512)[1], (len(texts), 1))
+
+    from app.audio.clap import ClapEmbedder
+
+    features = analyze_file(path, embedder=ClapEmbedder(RecordingBackend))
+
+    assert set(features.groups) == set(FEATURE_GROUPS) == set(GROUP_DIMS)
+    for group, vector in features.groups.items():
+        assert vector.shape == (GROUP_DIMS[group],), group
+    # 40 s -> one centred 30 s window -> three 10 s chunks of 48 kHz audio
+    assert seen_rates == [[480_000, 480_000, 480_000]]
+    assert features.raw["clap_chunks"] == 3
+    assert len(features.raw["genre_top3"]) == 3

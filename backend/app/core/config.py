@@ -39,6 +39,14 @@ class Settings(BaseSettings):
     itunes_connect_timeout_seconds: float = Field(default=5.0, gt=0)
     max_preview_mb: int = Field(default=10, gt=0, le=50)
 
+    # CLAP (Task 5). Revision = a commit hash, pinned for reproducibility and supply-chain safety
+    clap_model_id: str = "laion/clap-htsat-fused"
+    clap_model_revision: str = Field(  # a full commit hash, never a branch like "main"
+        default="365dea6ef167def6676140ed93bbc43f84dabb28", pattern=r"^[0-9a-f]{40}$"
+    )
+    clap_batch_size: int = Field(default=8, ge=1, le=64)
+    clap_num_threads: int | None = Field(default=None, ge=1)  # None = torch default
+
     # Uploads
     max_upload_mb: int = Field(default=25, gt=0, le=100)
 
