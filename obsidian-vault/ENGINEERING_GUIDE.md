@@ -3,7 +3,7 @@ tags: [hub]
 ---
 # Engineering Guide: how a senior engineer would build this
 
-> The standards this codebase follows, and *why*. Related: [[STATUS]] · [[MENTOR]]
+> The standards this codebase follows, and *why*. Related: [[Home]] · [[STATUS]] · [[MENTOR]] · [[Task Log]] (where each rule was learned the hard way)
 
 ## 1. Architecture principles
 - **Layered design.** `api` (HTTP in and out) → `services` (business logic: ingest, recommend) → `adapters` (iTunes, DB, ML models). Each layer only talks to the one below it.
@@ -71,3 +71,5 @@ tags: [hub]
 
 ## 8. Docs as code
 Docs drift the moment they're optional. Here they're part of every change, and automation enforces it: a Claude Code hook (`.claude/hooks/docs_sync_check.py`) refuses commits that change code without a doc update. This is the same idea as CI refusing to merge without passing tests. *Make the right thing the default thing.*
+
+**Write down the errors, not just the outcome.** Every task note in `tasks/` records each problem as *symptom → root cause → fix → lesson*. A postmortem table is cheap to write while the details are fresh, and it's the most reusable thing a project produces: most of this guide's rules come from those tables ([[Task Log]]).

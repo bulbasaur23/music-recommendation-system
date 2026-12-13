@@ -3,8 +3,8 @@ tags: [hub]
 ---
 # Mentor: learning roadmap
 
-> A personal curriculum that follows the build. Every concept we use gets a note in `concepts/`. Unwritten notes show as faded links in Obsidian; they fill in as tasks land.
-> Related: [[Concept Map]] (every concept + connection graph) · [[STATUS]] · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]]
+> A personal curriculum that follows the build. Every concept we use gets a note in `concepts/`, grouped in one folder per track below (`01 Audio` … `06 Shipping`). Planned notes (📌) already have a summary; they're written in depth when their task lands. To see *how* a concept was used and what went wrong along the way, follow its 📒 link to the task note ([[Task Log]]).
+> Related: [[Home]] · [[Task Log]] · [[Concept Map]] (every concept + connection graph) · [[STATUS]] · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]]
 
 ✅ = written in depth (the concept is in the code). Unmarked = 📌 planned: the note exists with a summary and links, and gets written in depth when its task lands. See [[Concept Map]] for the full index and diagram.
 
