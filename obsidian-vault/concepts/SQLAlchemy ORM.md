@@ -79,6 +79,7 @@ outer.rollback()   # everything the test did disappears
 - [[FastAPI Internals]]
 - [[Testing with Mocks]]
 - [[HTTP and REST]]
+- [[Transaction Design]]
 
 ## Exercise
 Set `echo=True` in `make_engine`, run `test_track_and_features_round_trip`, and read the SQL. How many statements does one `commit()` send? Where does `RETURNING id` appear, and why?

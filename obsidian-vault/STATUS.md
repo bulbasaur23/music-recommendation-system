@@ -7,7 +7,7 @@ tags: [hub]
 > Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-13
-**Current task:** Task 5 done (CLAP embedder + zero-shot genre). Waiting for the user's go-ahead on Task 6 (ingestion pipeline).
+**Current task:** Task 6 done (ingestion pipeline). Waiting for the user's go-ahead on Task 7 (worker CLI + GitHub Actions cron).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -19,8 +19,8 @@ tags: [hub]
 | 3 | iTunes client: search/lookup/RSS/preview download, rate limiter, retries, respx tests | ✅ done |
 | 4 | librosa features: timbre/rhythm/harmony/dynamics + windowing; synthetic-audio tests | ✅ done |
 | 5 | CLAP embedder + zero-shot genre | ✅ done |
-| 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ⏭ next |
-| 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ⬜ |
+| 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ✅ done |
+| 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ⏭ next |
 | 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ⬜ |
 | 9 | API endpoints: search, ingest, recommendations, analyze/upload, Error path | ⬜ |
 | 10 | Frontend: search, upload, toggles, results, preview player, breakdown | ⬜ |
@@ -79,6 +79,13 @@ tags: [hub]
 | 2026-12-13 | Zero-shot genre over the 18 seed genres, 3 prompts each (ensembled), softmax with the checkpoint's learned temperature; the `genre` group = all 18 probabilities, top-3 in `raw` | works for uploads without metadata; same labels as iTunes → measurable in Task 12 |
 | 2026-12-13 | `ClapBackend` protocol + lazy, thread-safe `ClapEmbedder` (double-checked lock); torch imported only in the factory | fast imports/tests; one model load per process; fake backend in unit tests |
 | 2026-12-13 | `analyze_file(path, embedder=...)` returns all six DB groups (`GROUP_DIMS`); windows decoded at 22,050 Hz and at 48 kHz | Task 6 stores the result as-is |
+| 2026-12-13 | `app/ingest/pipeline.py`: `Ingestor(session_factory, itunes: PreviewSource, analyze: Analyzer)`; worker path `ingest_track`/`ingest_many`, on-demand path `ingest_by_id` (DB check before the iTunes lookup; `NOT_FOUND` → UI "Error") | one pipeline for both callers; injectable deps → fakes, mocked-HTTP e2e and live tests run the same code |
+| 2026-12-13 | Idempotency = skip if features exist at `FEATURE_VERSION` (optimisation) + upserts (guarantee): tracks `ON CONFLICT (itunes_track_id) DO UPDATE` metadata (not `source`/`created_at`) `RETURNING id, (xmax = 0)`; features `ON CONFLICT (track_id, feature_version) DO UPDATE` | re-runs are free; racing workers can't duplicate or crash; `DO NOTHING` would return no id on conflict; Apple changes preview URLs; version bump re-extracts naturally |
+| 2026-12-13 | Track + features in ONE transaction; no connection/transaction held during download + analysis (read → close → compute → write) | never a track without features; small pool (5+5) and Supabase limits; no locks/MVCC bloat across 1–10 s of work |
+| 2026-12-13 | `EXPECTED_FAILURES = (ItunesError, AudioError, FeatureValidationError)` fail one track (outcome `failed`, batch continues); anything else aborts the run → `ingest_runs.status='failed'` + error text, re-raised | bugs/outages must be loud; bad previews are normal |
+| 2026-12-13 | `validate_features` before writing: version, exact 6 groups, sizes from `GROUP_DIMS`, all finite | `vector` columns are dimensionless; one NaN poisons kNN |
+| 2026-12-13 | `ingest_runs`: row committed at run start, counters + status written at the end (`added` = ADDED + REEXTRACTED) | runs in progress are visible; a killed run stays `running` (stale, detectable) |
+| 2026-12-13 | Tests: `db_session_factory` fixture (sessionmaker on the test connection, `join_transaction_mode="create_savepoint"`); 16 pipeline tests with fakes, 2 e2e (real download path + ffmpeg + librosa, mocked HTTP, fake CLAP), 1 slow live; upsert tests mutation-checked | production code opens/commits its own sessions, tests still roll back; proves the tests catch a missing `ON CONFLICT` |
 | 2026-12-12 | Obsidian knowledge graph: all 41 concepts have notes (17 written, 24 planned stubs with summary + links); frontmatter `tags/track/task/status`; every note ends with "Connects to"; hub note `Concept Map` (Mermaid diagrams + generated index); graph colour groups per track in `obsidian-vault/.obsidian/graph.json` (local, git-ignored) | user: "add graph in Obsidian to show connections and note down all the concepts" |
 | 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
 
@@ -94,6 +101,8 @@ Windows 11 · Python 3.11.9 (pinned in `backend/.python-version`; 3.14 is also i
 - ffmpeg/ffprobe must be on PATH (installed here; CI installs it via apt; the Task 11 Docker image must include it).
 - The CLAP model (614 MB safetensors) downloads on first use into `~/.cache/huggingface` (resumable); it took ~7 min here (network ~0.4–2 MB/s). Loaded: ~1.0 GB RAM, ~2–9 s; 30 s window ≈ 0.45 s; one preview end to end ≈ 0.9 s. Every load still calls the Hub API → production uses `HF_HUB_OFFLINE=1`. **Task 7** (GitHub Actions cron) must cache the HF directory (`actions/cache`), and **Task 11** must bake the model into the Docker image, never download it on Space start.
 - torch defaults to all cores (8 here); the HF Space has 2 vCPU → set `MUSICREC_CLAP_NUM_THREADS=2` there.
+- Live ingest (Task 6): Metallica "Master of Puppets" stored as Metal 0.62, E minor, 143.6 BPM in 14.1 s for the FIRST track of a fresh process (includes CLAP load + numba warm-up); steady state should be ≈ download (2.5–10 s) + ~0.9 s analysis. The re-ingest was SKIPPED with no lookup or download.
+- Open for Task 7: tracks that always fail (e.g. preview < 3 s) are retried every crawl. Decide a policy (e.g. a `failed_ingests` table with retry-after) when building the worker.
 - Tempo octave errors are normal: the live test read "Bohemian Rhapsody" (ballad ≈72 BPM) as 143.6 BPM.
 - Docker Desktop auto-starts other projects' containers on ports 5433/5434 (`mre-db`, `infra-db-1`). Leave them alone; ours is 5435.
 
@@ -110,7 +119,7 @@ uv run alembic upgrade head               # create/upgrade the schema in the dev
 uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/api/health  ·  /api/ready  ·  docs: /docs
 
 # 3. Quality checks (same as CI)
-uv run pytest -m slow                     # live iTunes smoke tests (real network)
+uv run pytest -m slow                     # live tests: iTunes, CLAP model, full ingest (real network)
 uv run pytest                             # unit + DB tests (DB tests auto-create musicrec_test; skipped if no Postgres)
 uv run alembic check                      # models vs DB drift check
 uv run ruff check . && uv run ruff format --check .

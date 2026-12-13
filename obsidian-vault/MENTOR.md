@@ -49,6 +49,7 @@ tags: [hub]
 - [[Idempotency]] ✅: safe retries across HTTP, DB and downloads; check-then-act races
 - [[Safe Downloads and SSRF]] ✅: finally-cleanup, size caps, SSRF allowlists
 - [[Testing with Mocks]] ✅: respx, fakes for time/randomness, why live smoke tests still matter
+- [[Ingestion Pipelines and Failure Handling]] ✅: skip-before-work, expected failures vs bugs, validate at the boundary, run logs, dependency injection with Protocols
 - [[Background Jobs and Schedulers]]: cron, GitHub Actions
 - [[Configuration and Secrets]] ✅: 12-factor, pydantic-settings, fail fast
 - [[Structured Logging]] ✅: event names + context, JSON lines, what to log
@@ -60,6 +61,8 @@ tags: [hub]
 - [[pgvector]] ✅: float32 storage, distance operators (worked maths), fixed vs flexible dims, exact vs ANN
 - [[Fuzzy Search with pg_trgm]] ✅: trigrams, Jaccard similarity, GIN inverted index
 - [[Indexes and Query Plans]] ✅: B-tree vs GIN vs ANN, expression indexes, EXPLAIN ANALYZE
+- [[Upserts and ON CONFLICT]] ✅: arbiter index, `excluded`, DO NOTHING vs DO UPDATE + RETURNING, the MVCC `xmax` trick, mutation-checking tests
+- [[Transaction Design]] ✅: transaction boundaries = one fact, short transactions, isolation levels, races and deadlocks, savepoints in tests
 
 ## Track 6: Shipping (Tasks 10–12)
 - [[Docker Compose for Local Dev]] ✅: images, containers, ports, volumes, healthchecks

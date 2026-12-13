@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **42 concepts · 34 written ✅ · 8 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **45 concepts · 37 written ✅ · 8 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -56,7 +56,7 @@ flowchart LR
     FUS --> EVAL[Evaluating Recommenders]
   end
 
-  subgraph BE["🟠 Backend (Tasks 1, 3, 7, 9)"]
+  subgraph BE["🟠 Backend (Tasks 1, 3, 6, 7, 9)"]
     HTTP[HTTP and REST] --> RL[Rate Limiting]
     HTTP --> IDEM[Idempotency]
     HTTP --> SSRF[Safe Downloads and SSRF]
@@ -65,14 +65,17 @@ flowchart LR
     LOG[Structured Logging]
     MOCK[Testing with Mocks]
     BG[Background Jobs and Schedulers]
+    ING[Ingestion Pipelines and Failure Handling]
   end
 
-  subgraph DB["🔴 Databases (Task 2)"]
+  subgraph DB["🔴 Databases (Tasks 2, 6)"]
     REL[Relational Modelling] --> ORM[SQLAlchemy ORM]
     REL --> ALE[Alembic Migrations]
     REL --> IDX[Indexes and Query Plans]
     IDX --> TRGM[Fuzzy Search with pg_trgm]
     PGV[pgvector]
+    REL --> UPS[Upserts and ON CONFLICT]
+    ORM --> TXD[Transaction Design]
   end
 
   subgraph SHIP["🩵 Shipping (Tasks 1, 11)"]
@@ -98,8 +101,10 @@ flowchart LR
   MOCK --> CI
   ALE --> CI
   LOG --> BG
+  UPS & TXD & IDEM & SSRF --> ING
+  ING --> BG
 
-  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,REL,ORM,ALE,IDX,TRGM,PGV,DCK,MSB,HF,CI internal-link;
+  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,DCK,MSB,HF,CI internal-link;
 ```
 
 ## The data pipeline, mapped to concepts
@@ -109,7 +114,7 @@ flowchart LR
   B -->|Safe Downloads and SSRF| C[Temp audio file]
   C -->|Digital Audio Basics · Audio Windowing and Aggregation| D[librosa features]
   C -->|CLAP · Zero-shot Classification| E[CLAP embedding + genre]
-  D & E -->|Relational Modelling · pgvector · Idempotency| F[(Postgres)]
+  D & E -->|Ingestion Pipelines and Failure Handling · Upserts and ON CONFLICT · Transaction Design · pgvector| F[(Postgres)]
   F -->|Feature Normalisation| G[In-memory matrix]
   G -->|Cosine Similarity · kNN · Late Fusion of Feature Groups| H[Recommendations]
   H -->|FastAPI Internals| I[API → React UI]
@@ -145,17 +150,20 @@ flowchart LR
 | [[FastAPI Internals]] | Backend | 1 | ✅ written | 6 |
 | [[Structured Logging]] | Backend | 1 | ✅ written | 4 |
 | [[HTTP and REST]] | Backend | 3 | ✅ written | 5 |
-| [[Idempotency]] | Backend | 3 | ✅ written | 5 |
+| [[Idempotency]] | Backend | 3 | ✅ written | 8 |
 | [[Rate Limiting]] | Backend | 3 | ✅ written | 5 |
 | [[Safe Downloads and SSRF]] | Backend | 3 | ✅ written | 4 |
 | [[Testing with Mocks]] | Backend | 3 | ✅ written | 4 |
-| [[Background Jobs and Schedulers]] | Backend | 7 | 📌 planned | 5 |
+| [[Ingestion Pipelines and Failure Handling]] | Backend | 6 | ✅ written | 8 |
+| [[Background Jobs and Schedulers]] | Backend | 7 | 📌 planned | 6 |
 | [[Alembic Migrations]] | Databases | 2 | ✅ written | 5 |
 | [[Fuzzy Search with pg_trgm]] | Databases | 2 | ✅ written | 3 |
 | [[Indexes and Query Plans]] | Databases | 2 | ✅ written | 4 |
-| [[Relational Modelling]] | Databases | 2 | ✅ written | 6 |
-| [[SQLAlchemy ORM]] | Databases | 2 | ✅ written | 5 |
+| [[Relational Modelling]] | Databases | 2 | ✅ written | 7 |
+| [[SQLAlchemy ORM]] | Databases | 2 | ✅ written | 6 |
 | [[pgvector]] | Databases | 2 | ✅ written | 5 |
+| [[Transaction Design]] | Databases | 6 | ✅ written | 6 |
+| [[Upserts and ON CONFLICT]] | Databases | 6 | ✅ written | 6 |
 | [[CI with GitHub Actions]] | Shipping | 1 | ✅ written | 5 |
 | [[Docker Compose for Local Dev]] | Shipping | 1 | ✅ written | 3 |
 | [[Deploying on Hugging Face Spaces]] | Shipping | 11 | 📌 planned | 4 |

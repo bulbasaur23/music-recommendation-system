@@ -75,6 +75,14 @@ GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract 
 - `GET /api/health`
 - The UI plays previews straight from Apple's `previewUrl` and links to Apple Music (attribution). We never re-host audio.
 
+## Ingestion pipeline (Task 6, `app/ingest/pipeline.py`)
+`Ingestor(session_factory, itunes, analyze)`, used by the worker (`ingest_track` / `ingest_many`) and by the on-demand API (`ingest_by_id`):
+1. Skip if the track already has features at `FEATURE_VERSION` (one indexed SELECT; no download, no API call).
+2. `download_preview` → temp file → `analyze_file` (librosa + CLAP) → file deleted on block exit, success or failure.
+3. Validate: exactly the 6 groups, each the size in `GROUP_DIMS`, all finite.
+4. One transaction: `INSERT … ON CONFLICT (itunes_track_id) DO UPDATE` (metadata refreshed, `source`/`created_at` kept) `RETURNING id, (xmax = 0)`, then `INSERT … ON CONFLICT (track_id, feature_version) DO UPDATE` for the features.
+Outcomes: `added`, `reextracted` (known track, new version), `skipped`, `failed` (iTunes/audio/validation error; the batch continues), `not_found` (on-demand only → the UI's "Error"). Unexpected errors abort the batch; its `ingest_runs` row is marked `failed` with the error.
+
 ## Worker
 `python -m app.worker crawl --limit N`. Seeds come from Apple's per-genre Top Songs RSS (18 genres, `app/itunes/genres.py`) → track IDs → batched `lookup` (150 IDs/call), plus optional search terms. Preview downloads are network-bound (~2.5–10 s each), so they run in parallel; API calls stay behind the shared token bucket. It dedupes on itunes_track_id, respects the iTunes rate limit (~20 req/min, token bucket + retry/backoff), and uses temp files deleted in `finally`. GitHub Actions cron runs it every 6 hours (with the CLAP model cached) and writes to Supabase via a repo secret.
 

@@ -20,3 +20,4 @@ The catalog crawler: RSS → lookup → parallel downloads → features → DB �
 - [[CI with GitHub Actions]]
 - [[Structured Logging]]
 - [[Safe Downloads and SSRF]]
+- [[Ingestion Pipelines and Failure Handling]]
