@@ -7,7 +7,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.main import create_app
@@ -97,5 +97,24 @@ def db(db_engine) -> Session:
         yield session
     finally:
         session.close()
+        outer.rollback()
+        connection.close()
+
+
+@pytest.fixture
+def db_session_factory(db_engine) -> sessionmaker[Session]:
+    """A sessionmaker for code that opens its own sessions (e.g. the Ingestor).
+
+    Every session it makes joins one outer transaction (commits become savepoint
+    releases), and the whole thing is rolled back after the test.
+    """
+    connection = db_engine.connect()
+    outer = connection.begin()
+    factory = sessionmaker(
+        bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False
+    )
+    try:
+        yield factory
+    finally:
         outer.rollback()
         connection.close()

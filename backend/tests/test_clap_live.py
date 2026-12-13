@@ -1,4 +1,4 @@
-"""The real CLAP model (0.8 GB download on first run) + live iTunes previews.
+"""The real CLAP model (0.6 GB download on first run) + live iTunes previews.
 
 Deselected by default; run with ``uv run pytest -m slow``.
 """
