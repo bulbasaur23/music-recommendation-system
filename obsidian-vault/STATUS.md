@@ -4,7 +4,7 @@ tags: [hub]
 # STATUS: single source of truth
 
 > **Read this first in every session.** Updated after every task.
-> Related: [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
+> Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-13
 **Current task:** Task 6 done (ingestion pipeline). Waiting for the user's go-ahead on Task 7 (worker CLI + GitHub Actions cron).
@@ -86,6 +86,7 @@ tags: [hub]
 | 2026-12-13 | `validate_features` before writing: version, exact 6 groups, sizes from `GROUP_DIMS`, all finite | `vector` columns are dimensionless; one NaN poisons kNN |
 | 2026-12-13 | `ingest_runs`: row committed at run start, counters + status written at the end (`added` = ADDED + REEXTRACTED) | runs in progress are visible; a killed run stays `running` (stale, detectable) |
 | 2026-12-13 | Tests: `db_session_factory` fixture (sessionmaker on the test connection, `join_transaction_mode="create_savepoint"`); 16 pipeline tests with fakes, 2 e2e (real download path + ffmpeg + librosa, mocked HTTP, fake CLAP), 1 slow live; upsert tests mutation-checked | production code opens/commits its own sessions, tests still roll back; proves the tests catch a missing `ON CONFLICT` |
+| 2026-12-13 | Vault restructured (user: "load all concepts, decision logic and errors into Obsidian task-wise; make all notes structured"): `tasks/` with one note per task (00–12; Goal · Built · Concepts · Decisions + alternatives · Errors as symptom → cause → fix → lesson · Verification) and a [[Task Log]] hub; concepts moved into track folders `concepts/00 Start here` … `06 Shipping`; every concept header links its task note; every concept ends Exercise → Connects to; `templates/` (Task, Concept); [[Home]] entry note | one place per question: STATUS = where we are, Task Log = what happened and why, Concept Map = what to learn; wikilinks resolve by name, so moving files broke nothing |
 | 2026-12-12 | Obsidian knowledge graph: all 41 concepts have notes (17 written, 24 planned stubs with summary + links); frontmatter `tags/track/task/status`; every note ends with "Connects to"; hub note `Concept Map` (Mermaid diagrams + generated index); graph colour groups per track in `obsidian-vault/.obsidian/graph.json` (local, git-ignored) | user: "add graph in Obsidian to show connections and note down all the concepts" |
 | 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
 

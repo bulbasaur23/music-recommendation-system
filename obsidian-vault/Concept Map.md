@@ -3,7 +3,7 @@ tags: [hub]
 ---
 # Concept Map
 
-> Every concept in the project and how they connect. Related: [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
+> Every concept in the project and how they connect. Related: [[Home]] · [[Task Log]] (what happened in each task) · [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
 > **45 concepts · 37 written ✅ · 8 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
@@ -21,6 +21,7 @@ tags: [hub]
 | 🟠 orange | Backend engineering | `#track/backend` |
 | 🔴 red | Databases | `#track/database` |
 | 🩵 teal | Shipping | `#track/shipping` |
+| 🩷 pink | Task notes ([[Task Log]]) | `#task` |
 
 ## The big picture: how concepts build on each other
 Arrows read "is needed for / feeds into".
@@ -121,53 +122,53 @@ flowchart LR
 ```
 
 ## All concepts (index)
-| Concept | Track | Task | Status | Links out |
+| Concept | Track | Task note | Status | Links out |
 |---|---|---|---|---|
-| [[How the system works]] | Start here | 0 | ✅ written | 10 |
-| [[Audio Windowing and Aggregation]] | Audio & signal | 4 | ✅ written | 4 |
-| [[Chroma]] | Audio & signal | 4 | ✅ written | 4 |
-| [[Digital Audio Basics]] | Audio & signal | 4 | ✅ written | 4 |
-| [[Fourier Transform and STFT]] | Audio & signal | 4 | ✅ written | 5 |
-| [[Key Estimation]] | Audio & signal | 4 | ✅ written | 3 |
-| [[MFCC]] | Audio & signal | 4 | ✅ written | 4 |
-| [[Mel Scale and Mel Spectrogram]] | Audio & signal | 4 | ✅ written | 5 |
-| [[RMS Energy]] | Audio & signal | 4 | ✅ written | 2 |
-| [[Spectral Features]] | Audio & signal | 4 | ✅ written | 3 |
-| [[Tempo and Onsets]] | Audio & signal | 4 | ✅ written | 4 |
-| [[Tempogram]] | Audio & signal | 4 | ✅ written | 2 |
-| [[Tonnetz]] | Audio & signal | 4 | ✅ written | 3 |
-| [[CLAP]] | Deep learning | 5 | ✅ written | 6 |
-| [[Contrastive Learning]] | Deep learning | 5 | ✅ written | 5 |
-| [[Embeddings]] | Deep learning | 5 | ✅ written | 6 |
-| [[Transformers and HTSAT]] | Deep learning | 5 | ✅ written | 5 |
-| [[Zero-shot Classification]] | Deep learning | 5 | ✅ written | 6 |
-| [[Cosine Similarity]] | Similarity & eval | 8 | 📌 planned | 5 |
-| [[Feature Normalisation]] | Similarity & eval | 8 | 📌 planned | 4 |
-| [[Late Fusion of Feature Groups]] | Similarity & eval | 8 | 📌 planned | 6 |
-| [[kNN]] | Similarity & eval | 8 | 📌 planned | 5 |
-| [[Evaluating Recommenders]] | Similarity & eval | 12 | 📌 planned | 3 |
-| [[Configuration and Secrets]] | Backend | 1 | ✅ written | 5 |
-| [[FastAPI Internals]] | Backend | 1 | ✅ written | 6 |
-| [[Structured Logging]] | Backend | 1 | ✅ written | 4 |
-| [[HTTP and REST]] | Backend | 3 | ✅ written | 5 |
-| [[Idempotency]] | Backend | 3 | ✅ written | 8 |
-| [[Rate Limiting]] | Backend | 3 | ✅ written | 5 |
-| [[Safe Downloads and SSRF]] | Backend | 3 | ✅ written | 4 |
-| [[Testing with Mocks]] | Backend | 3 | ✅ written | 4 |
-| [[Ingestion Pipelines and Failure Handling]] | Backend | 6 | ✅ written | 8 |
-| [[Background Jobs and Schedulers]] | Backend | 7 | 📌 planned | 6 |
-| [[Alembic Migrations]] | Databases | 2 | ✅ written | 5 |
-| [[Fuzzy Search with pg_trgm]] | Databases | 2 | ✅ written | 3 |
-| [[Indexes and Query Plans]] | Databases | 2 | ✅ written | 4 |
-| [[Relational Modelling]] | Databases | 2 | ✅ written | 7 |
-| [[SQLAlchemy ORM]] | Databases | 2 | ✅ written | 6 |
-| [[pgvector]] | Databases | 2 | ✅ written | 5 |
-| [[Transaction Design]] | Databases | 6 | ✅ written | 6 |
-| [[Upserts and ON CONFLICT]] | Databases | 6 | ✅ written | 6 |
-| [[CI with GitHub Actions]] | Shipping | 1 | ✅ written | 5 |
-| [[Docker Compose for Local Dev]] | Shipping | 1 | ✅ written | 3 |
-| [[Deploying on Hugging Face Spaces]] | Shipping | 11 | 📌 planned | 4 |
-| [[Docker and Multi-stage Builds]] | Shipping | 11 | 📌 planned | 3 |
+| [[How the system works]] | Start here | [[Task 00 - Docs and repo bootstrap\|0]] | ✅ written | 10 |
+| [[Audio Windowing and Aggregation]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 4 |
+| [[Chroma]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 4 |
+| [[Digital Audio Basics]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 4 |
+| [[Fourier Transform and STFT]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 5 |
+| [[Key Estimation]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 3 |
+| [[MFCC]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 4 |
+| [[Mel Scale and Mel Spectrogram]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 5 |
+| [[RMS Energy]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 2 |
+| [[Spectral Features]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 3 |
+| [[Tempo and Onsets]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 4 |
+| [[Tempogram]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 2 |
+| [[Tonnetz]] | Audio & signal | [[Task 04 - librosa feature extraction\|4]] | ✅ written | 3 |
+| [[CLAP]] | Deep learning | [[Task 05 - CLAP embeddings and zero-shot genre\|5]] | ✅ written | 6 |
+| [[Contrastive Learning]] | Deep learning | [[Task 05 - CLAP embeddings and zero-shot genre\|5]] | ✅ written | 5 |
+| [[Embeddings]] | Deep learning | [[Task 05 - CLAP embeddings and zero-shot genre\|5]] | ✅ written | 6 |
+| [[Transformers and HTSAT]] | Deep learning | [[Task 05 - CLAP embeddings and zero-shot genre\|5]] | ✅ written | 5 |
+| [[Zero-shot Classification]] | Deep learning | [[Task 05 - CLAP embeddings and zero-shot genre\|5]] | ✅ written | 6 |
+| [[Cosine Similarity]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 5 |
+| [[Feature Normalisation]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 4 |
+| [[Late Fusion of Feature Groups]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 6 |
+| [[kNN]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 5 |
+| [[Evaluating Recommenders]] | Similarity & eval | [[Task 12 - Evaluation and README\|12]] | 📌 planned | 3 |
+| [[Configuration and Secrets]] | Backend | [[Task 01 - Backend skeleton\|1]] | ✅ written | 5 |
+| [[FastAPI Internals]] | Backend | [[Task 01 - Backend skeleton\|1]] | ✅ written | 6 |
+| [[Structured Logging]] | Backend | [[Task 01 - Backend skeleton\|1]] | ✅ written | 4 |
+| [[HTTP and REST]] | Backend | [[Task 03 - iTunes client\|3]] | ✅ written | 5 |
+| [[Idempotency]] | Backend | [[Task 03 - iTunes client\|3]] | ✅ written | 8 |
+| [[Rate Limiting]] | Backend | [[Task 03 - iTunes client\|3]] | ✅ written | 5 |
+| [[Safe Downloads and SSRF]] | Backend | [[Task 03 - iTunes client\|3]] | ✅ written | 4 |
+| [[Testing with Mocks]] | Backend | [[Task 03 - iTunes client\|3]] | ✅ written | 4 |
+| [[Ingestion Pipelines and Failure Handling]] | Backend | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 8 |
+| [[Background Jobs and Schedulers]] | Backend | [[Task 07 - Worker and cron\|7]] | 📌 planned | 6 |
+| [[Alembic Migrations]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
+| [[Fuzzy Search with pg_trgm]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 3 |
+| [[Indexes and Query Plans]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 4 |
+| [[Relational Modelling]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 7 |
+| [[SQLAlchemy ORM]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 6 |
+| [[pgvector]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
+| [[Transaction Design]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
+| [[Upserts and ON CONFLICT]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
+| [[CI with GitHub Actions]] | Shipping | [[Task 01 - Backend skeleton\|1]] | ✅ written | 5 |
+| [[Docker Compose for Local Dev]] | Shipping | [[Task 01 - Backend skeleton\|1]] | ✅ written | 3 |
+| [[Deploying on Hugging Face Spaces]] | Shipping | [[Task 11 - Containerise and deploy\|11]] | 📌 planned | 4 |
+| [[Docker and Multi-stage Builds]] | Shipping | [[Task 11 - Containerise and deploy\|11]] | 📌 planned | 3 |
 
 ## Keeping this map current
-When a task lands: flip the note's frontmatter `status: planned` → `written`, write it in depth, and update the counts above. New concepts get frontmatter (`tags`, `track`, `task`, `status`), a **Connects to** section, a row in this table and a node in the diagram.
+When a task lands: flip the note's frontmatter `status: planned` → `written`, write it in depth, change its header line from `📌 Planned for:` to `📒 Learned in:`, and update the counts above. New concepts start from `templates/Concept Template.md`, go in the track's folder under `concepts/` (`00 Start here` … `06 Shipping`), and get frontmatter (`tags`, `track`, `task`, `status`), an **Exercise**, a **Connects to** section (always last), a row in this table and a node in the diagram. The task's own story (decisions, errors) goes in its note in `tasks/` (see [[Task Log]]).

@@ -3,7 +3,7 @@ tags: [hub]
 ---
 # Project Idea: Music Recommendation System
 
-> Related: [[STATUS]] · [[MENTOR]] · [[Concept Map]] · [[ENGINEERING_GUIDE]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
+> Related: [[Home]] · [[STATUS]] · [[Task Log]] · [[MENTOR]] · [[Concept Map]] · [[ENGINEERING_GUIDE]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 ## One-liner
 Upload a song (any length) or search for one by name, and get songs that **sound** similar: similar timbre, rhythm, harmony, dynamics, genre and overall vibe. On/off filters choose which of those characteristics count.

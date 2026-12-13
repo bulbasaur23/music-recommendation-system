@@ -1,3 +1,8 @@
+---
+tags: [spec]
+status: approved
+date: 2026-12-10
+---
 # Music Recommendation System — Design & Build Plan
 
 ## Context
@@ -92,7 +97,9 @@ Outcomes: `added`, `reextracted` (known track, new version), `skipped`, `failed`
   - `STATUS.md`: done, in progress, next, decisions log, how to run. **Updated after every task** so nothing is lost after context compaction.
   - `ENGINEERING_GUIDE.md`: senior-engineer standards (layering, testing, error handling, commit rules, review checklist)
   - `MENTOR.md`: learning roadmap and an index of concept notes
-  - `concepts/*.md`: one note per concept (MFCC, chroma, tempogram, CLAP/contrastive learning, cosine similarity, kNN, z-score normalisation, rate limiting, …), linked with `[[wikilinks]]` for Obsidian's graph view
+  - `concepts/<NN track>/*.md`: one note per concept, in one folder per learning track (MFCC, chroma, tempogram, CLAP/contrastive learning, cosine similarity, kNN, z-score normalisation, rate limiting, …), linked with `[[wikilinks]]` for Obsidian's graph view
+  - `tasks/Task NN - <name>.md` + `Task Log.md` hub: per task, what was built, the concepts, the decisions with alternatives, and every error faced (symptom → root cause → fix → lesson)
+  - `Home.md` (entry note) and `templates/` (Task, Concept)
   - `specs/2026-12-10-music-recsys-design.md`: this design
 - Root `CLAUDE.md` tells future sessions to read `STATUS.md` first, and points to the other notes.
 

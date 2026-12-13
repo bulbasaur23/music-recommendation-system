@@ -1,7 +1,7 @@
 # CLAUDE.md — Music Recommendation System
 
 ## Start here (every session, especially after context compaction)
-1. Read `obsidian-vault/STATUS.md`: the current task, what's done, what's next, and the decisions log.
+1. Read `obsidian-vault/STATUS.md`: the current task, what's done, what's next, and the decisions log. The story of each finished task (decisions with alternatives, errors and fixes) is in `obsidian-vault/tasks/` (hub: `Task Log.md`).
 2. The approved design is `obsidian-vault/specs/2026-12-10-music-recsys-design.md`.
 3. Engineering standards are `obsidian-vault/ENGINEERING_GUIDE.md`. Follow them.
 
@@ -9,8 +9,8 @@
 - One task at a time from the task list in STATUS.md.
 - **Before** each task, explain what will be done and every decision and concept. **After** it, explain what was built and why, and what was learned.
 - Extra depth on ML/DL, database and backend concepts (maths + intuition).
-- After each task: update `STATUS.md`, add or extend notes in `obsidian-vault/concepts/`, commit, then **stop and wait for the user's go-ahead**.
-- Concept notes (Obsidian graph): every note has frontmatter `tags: [concept, track/<track>]`, `track`, `task`, `status: planned|written` and ends with a `## Connects to` list of `[[links]]`. When a task lands, flip its planned notes to `written` and deepen them; add new concepts to `obsidian-vault/Concept Map.md` (index table, diagram, counts). Tracks: foundations, audio, deep-learning, similarity, backend, database, shipping.
+- After each task: update `STATUS.md`, fill in the task's note `obsidian-vault/tasks/Task NN - <name>.md` (Goal · What was built · Concepts · Decisions and their logic (with alternatives) · Errors and problems faced (symptom → root cause → fix → lesson, including errors hit while running code) · Verification) and its row in `Task Log.md`, add or extend notes in `obsidian-vault/concepts/`, commit, then **stop and wait for the user's go-ahead**.
+- Concept notes (Obsidian graph): start from `obsidian-vault/templates/Concept Template.md`; put the note in its track folder (`concepts/00 Start here`, `01 Audio`, `02 Deep learning`, `03 Similarity`, `04 Backend`, `05 Databases`, `06 Shipping`); frontmatter `tags: [concept, track/<track>]`, `track`, `task`, `status: planned|written`; a header line linking its task note (`📒 Learned in:` / `📌 Planned for:`); sections end with `## Exercise` then `## Connects to` (always last). When a task lands, flip its planned notes to `written` (and the header to 📒) and deepen them; add new concepts to `obsidian-vault/Concept Map.md` (index table, diagram, counts). Tracks: foundations, audio, deep-learning, similarity, backend, database, shipping.
 
 ## Docs stay in sync (user rule, enforced by a hook)
 Whenever anything in the project changes, update **every** affected markdown file in the same change: `STATUS.md` (always), `CLAUDE.md`, `README.md`, `PROJECT_IDEA.md`, `ENGINEERING_GUIDE.md`, `MENTOR.md`, `concepts/*.md`, `specs/*`.
@@ -44,4 +44,4 @@ Whenever anything in the project changes, update **every** affected markdown fil
 - `docker-compose.yml`: local Postgres 16 + pgvector on **localhost:5435**
 - `.github/workflows/ci.yml`: ruff, `alembic upgrade head && alembic check`, pytest (pgvector service container) on push
 - `frontend/`: React + Vite + TS
-- `obsidian-vault/`: project notes (an Obsidian vault)
+- `obsidian-vault/`: project notes (an Obsidian vault). Hubs at the top (`Home`, `STATUS`, `Task Log`, `Concept Map`, `MENTOR`, `PROJECT_IDEA`, `ENGINEERING_GUIDE`); `tasks/` (Task 00–12); `concepts/<NN track>/`; `specs/`; `templates/` (Task, Concept). Wikilinks resolve by note name, so keep note names unique.

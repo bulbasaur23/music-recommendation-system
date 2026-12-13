@@ -1,0 +1,61 @@
+---
+tags: [hub]
+---
+# Task Log
+
+> Every task: what was built, the concepts behind it, the decisions with their reasoning, and **every error faced while running the code**, as symptom → root cause → fix → lesson.
+> Related: [[Home]] · [[STATUS]] (the live decisions log) · [[Concept Map]] · [[MENTOR]]
+
+## Timeline
+| Task | Status | Date | Commit(s) | Tests after | Concepts introduced | Errors logged |
+|---|---|---|---|---|---|---|
+| [[Task 00 - Docs and repo bootstrap\|00 · Docs and repo bootstrap]] | ✅ | 2026-12-11 | `afa865d` `4d17a8f` `f36d5f6` | n/a | 1 | 2 |
+| [[Task 01 - Backend skeleton\|01 · Backend skeleton]] | ✅ | 2026-12-11 | `f987dc4` | 8 | 5 | 3 |
+| [[Task 02 - Database schema\|02 · Database schema]] | ✅ | 2026-12-12 | `9d6d911` | 22 | 6 | 4 |
+| [[Task 03 - iTunes client\|03 · iTunes client]] | ✅ | 2026-12-12 | `4645358` `4c86df1` | 61 + 3 live | 5 | 3 |
+| [[Task 04 - librosa feature extraction\|04 · librosa feature extraction]] | ✅ | 2026-12-12 | `09d7e93` | 94 + 1 live | 12 | 6 |
+| [[Task 05 - CLAP embeddings and zero-shot genre\|05 · CLAP + zero-shot genre]] | ✅ | 2026-12-13 | `425848b` | 115 + 9 slow | 5 | 8 |
+| [[Task 06 - Ingestion pipeline\|06 · Ingestion pipeline]] | ✅ | 2026-12-13 | `f942ec2` | 133 + 10 slow | 3 | 4 |
+| [[Task 07 - Worker and cron\|07 · Worker and cron]] | ⏭ next | | | | 1 planned | |
+| [[Task 08 - Similarity engine\|08 · Similarity engine]] | ⬜ | | | | 4 planned | |
+| [[Task 09 - API endpoints\|09 · API endpoints]] | ⬜ | | | | | |
+| [[Task 10 - Frontend\|10 · Frontend]] | ⬜ | | | | | |
+| [[Task 11 - Containerise and deploy\|11 · Containerise and deploy]] | ⬜ | | | | 2 planned | |
+| [[Task 12 - Evaluation and README\|12 · Evaluation and README]] | ⬜ | | | | 1 planned | |
+
+Interludes, recorded inside the nearest task note:
+- **Docs-sync hook:** in Task 00.
+- **Obsidian knowledge graph:** in Task 03.
+- **Dependency audit:** in Task 05.
+
+## The biggest lessons so far (one per error class)
+| Lesson | Where it came from |
+|---|---|
+| **"It loads" ≠ "it works":** sanity-check pretrained weights with known answers | [[Task 05 - CLAP embeddings and zero-shot genre]] (the untrained `larger_clap_music`) |
+| **A test must exercise what it claims;** mutation-check the important ones | [[Task 02 - Database schema]] (identity map) · [[Task 06 - Ingestion pipeline]] (`ON CONFLICT` removed → 3 failures) |
+| **Live test discovers → fix → mocked test prevents a regression** | [[Task 03 - iTunes client]] (`limit=1` → 0 results) |
+| **Known-answer tests expose tool defaults** | [[Task 04 - librosa feature extraction]] (ffmpeg `-ac 1` = +3 dB) |
+| **Determinism must be protected:** read the preprocessing source | [[Task 05 - CLAP embeddings and zero-shot genre]] (random crop, random `is_longer`) |
+| **Pin everything:** interpreter, dependencies, model commit | [[Task 05 - CLAP embeddings and zero-shot genre]] (silent Python 3.14) · [[Task 01 - Backend skeleton]] (`uv.lock`) |
+| **Invisible bytes and platform quirks are real** | [[Task 01 - Backend skeleton]] (BOM) · [[Task 06 - Ingestion pipeline]] (cp1252 console) |
+| **Measure before optimising** | [[Task 03 - iTunes client]] (CDN time, not retries) · [[Task 04 - librosa feature extraction]] (numba cold start) |
+
+## How every task note is structured
+Use `templates/Task Template.md`:
+1. **Frontmatter:** `tags: [task]`, `task`, `status: done|planned`, `date`, `commits`, `tests`.
+2. **Navigation line:** Task Log · previous · next.
+3. **Goal**
+4. **What was built:** a diagram and/or file table.
+5. **Concepts:** links to concept notes, one line each.
+6. **Decisions and their logic:** Decision | Alternatives considered | Why this one.
+7. **Errors and problems faced:** # | Symptom | Root cause | Fix | Lesson.
+8. **Verification:** tests, live results, measured numbers.
+9. **Hand-offs** (optional) and **Connects to.**
+
+## Connects to
+- [[Home]]
+- [[STATUS]]
+- [[Concept Map]]
+- [[MENTOR]]
+- [[Task 00 - Docs and repo bootstrap]]
+- [[Task 06 - Ingestion pipeline]]
