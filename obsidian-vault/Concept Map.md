@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **42 concepts · 29 written ✅ · 13 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **42 concepts · 34 written ✅ · 8 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -131,11 +131,11 @@ flowchart LR
 | [[Tempo and Onsets]] | Audio & signal | 4 | ✅ written | 4 |
 | [[Tempogram]] | Audio & signal | 4 | ✅ written | 2 |
 | [[Tonnetz]] | Audio & signal | 4 | ✅ written | 3 |
-| [[CLAP]] | Deep learning | 5 | 📌 planned | 5 |
-| [[Contrastive Learning]] | Deep learning | 5 | 📌 planned | 4 |
-| [[Embeddings]] | Deep learning | 5 | 📌 planned | 4 |
-| [[Transformers and HTSAT]] | Deep learning | 5 | 📌 planned | 4 |
-| [[Zero-shot Classification]] | Deep learning | 5 | 📌 planned | 4 |
+| [[CLAP]] | Deep learning | 5 | ✅ written | 6 |
+| [[Contrastive Learning]] | Deep learning | 5 | ✅ written | 5 |
+| [[Embeddings]] | Deep learning | 5 | ✅ written | 6 |
+| [[Transformers and HTSAT]] | Deep learning | 5 | ✅ written | 5 |
+| [[Zero-shot Classification]] | Deep learning | 5 | ✅ written | 6 |
 | [[Cosine Similarity]] | Similarity & eval | 8 | 📌 planned | 5 |
 | [[Feature Normalisation]] | Similarity & eval | 8 | 📌 planned | 4 |
 | [[Late Fusion of Feature Groups]] | Similarity & eval | 8 | 📌 planned | 6 |
@@ -143,7 +143,7 @@ flowchart LR
 | [[Evaluating Recommenders]] | Similarity & eval | 12 | 📌 planned | 3 |
 | [[Configuration and Secrets]] | Backend | 1 | ✅ written | 5 |
 | [[FastAPI Internals]] | Backend | 1 | ✅ written | 6 |
-| [[Structured Logging]] | Backend | 1 | ✅ written | 1 |
+| [[Structured Logging]] | Backend | 1 | ✅ written | 4 |
 | [[HTTP and REST]] | Backend | 3 | ✅ written | 5 |
 | [[Idempotency]] | Backend | 3 | ✅ written | 5 |
 | [[Rate Limiting]] | Backend | 3 | ✅ written | 5 |
@@ -152,11 +152,11 @@ flowchart LR
 | [[Background Jobs and Schedulers]] | Backend | 7 | 📌 planned | 5 |
 | [[Alembic Migrations]] | Databases | 2 | ✅ written | 5 |
 | [[Fuzzy Search with pg_trgm]] | Databases | 2 | ✅ written | 3 |
-| [[Indexes and Query Plans]] | Databases | 2 | ✅ written | 1 |
+| [[Indexes and Query Plans]] | Databases | 2 | ✅ written | 4 |
 | [[Relational Modelling]] | Databases | 2 | ✅ written | 6 |
 | [[SQLAlchemy ORM]] | Databases | 2 | ✅ written | 5 |
 | [[pgvector]] | Databases | 2 | ✅ written | 5 |
-| [[CI with GitHub Actions]] | Shipping | 1 | ✅ written | 2 |
+| [[CI with GitHub Actions]] | Shipping | 1 | ✅ written | 5 |
 | [[Docker Compose for Local Dev]] | Shipping | 1 | ✅ written | 3 |
 | [[Deploying on Hugging Face Spaces]] | Shipping | 11 | 📌 planned | 4 |
 | [[Docker and Multi-stage Builds]] | Shipping | 11 | 📌 planned | 3 |

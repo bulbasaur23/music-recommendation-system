@@ -54,8 +54,8 @@ GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract 
   - harmony (38): chroma_cqt rotated to the estimated tonic (key-invariant) mean/std, tonnetz (6) mean/std, mode, key clarity (Krumhansl-Schmuckler)
   - dynamics (8): RMS-dB mean/std/p10/p50/p90, dynamic range (p95-p5), loudness-change std, crest factor
   - Implemented in `backend/app/audio/` (Task 4); raw values, every dimension named; `raw` JSON holds tempo, key, chroma, window offsets.
-  - genre: CLAP zero-shot probabilities over ~15 genre text labels (this works for uploads, which have no iTunes metadata). The iTunes `primaryGenreName` is stored and shown as metadata.
-  - clap ("overall sound"): CLAP audio embedding (512-d; model `laion/larger_clap_music` via HF `transformers`, confirmed with Context7 at implementation time)
+  - genre (18): CLAP zero-shot probabilities over the 18 iTunes seed genres, 3 prompts per genre (ensembled), softmax with the checkpoint's learned temperature (this works for uploads, which have no iTunes metadata). The iTunes `primaryGenreName` is stored and shown as metadata.
+  - clap ("overall sound", 512): CLAP audio embedding, model `laion/clap-htsat-fused` via HF `transformers`, safetensors, pinned to a commit hash (the originally planned `laion/larger_clap_music` is broken on the Hub: near-identical output for any input); 48 kHz, every window cut into exact 10 s chunks (the model's input length; longer input would be randomly cropped), chunk embeddings averaged and re-normalised. Implemented in `backend/app/audio/clap.py` + `clap_hf.py` (Task 5).
 - **Normalisation**: z-score each librosa feature using catalog statistics (stored in a `feature_stats` table and recomputed by the worker), then L2-normalise each group.
 - **kNN**: score = mean cosine similarity over the *enabled* groups. Brute-force numpy over an in-memory matrix loaded from the DB (refreshed after ingests). This is exact, simple, and fast for ≤ ~100k tracks; pgvector is used for storage. Results show the per-group similarity breakdown (for explainability).
 - **`feature_version`** column, so features can be re-extracted when the extractor changes.
