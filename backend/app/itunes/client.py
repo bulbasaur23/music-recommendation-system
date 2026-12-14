@@ -46,6 +46,15 @@ class ItunesError(Exception):
     """A request to iTunes failed permanently (or after all retries)."""
 
 
+class ItunesUnavailableError(ItunesError):
+    """Every retry hit a transient condition (DNS, connection, timeout, 429/5xx).
+
+    Only transient conditions are retried, so running out of retries means iTunes
+    can't be reached right now, not that this request is bad. Callers shouldn't
+    hold it against the track (Task 7: a 2-minute DNS outage once failed 230 tracks).
+    """
+
+
 class _RetryableError(Exception):
     def __init__(self, reason: str, retry_after: str | None = None) -> None:
         super().__init__(reason)
@@ -210,7 +219,9 @@ class ItunesClient:
             except (_RetryableError, httpx.TransportError) as exc:
                 retry_after = getattr(exc, "retry_after", None)
                 if attempt == attempts - 1:
-                    raise ItunesError(f"{what} failed after {attempts} attempts: {exc}") from exc
+                    raise ItunesUnavailableError(
+                        f"{what} failed after {attempts} attempts: {exc}"
+                    ) from exc
                 delay = self._retry.delay(attempt, retry_after)
                 logger.warning(
                     "itunes_retry",

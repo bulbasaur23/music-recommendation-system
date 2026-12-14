@@ -17,22 +17,27 @@ Design rules:
 - **Short transactions.** No connection or transaction is held during the slow part
   (download + analysis, 1-10 s): read briefly, compute outside, write briefly.
 - **Expected failures stay local.** A bad preview, an iTunes error or unusable
-  features fail that ONE track (logged, counted); the batch goes on. Anything else
+  features fail that ONE track (logged, counted, and remembered in
+  ``failed_ingests`` with exponential backoff); the batch goes on. Anything else
   (database down, a bug) aborts the run, which is marked ``failed`` and re-raised.
+- **Parallel where it helps.** ``ingest_many(workers=N)`` overlaps the network-bound
+  downloads; ``make_analyzer`` serialises the CPU-bound analysis (one at a time).
 """
 
 import logging
+import threading
 import time
 from collections.abc import Callable, Iterable
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -40,8 +45,8 @@ from app.audio.analyze import GROUP_DIMS, analyze_file
 from app.audio.clap import ClapEmbedder
 from app.audio.errors import AudioError
 from app.audio.features import FEATURE_VERSION, AudioFeatures
-from app.db.models import FEATURE_GROUPS, IngestRun, Track, TrackFeatures
-from app.itunes.client import ItunesError
+from app.db.models import FEATURE_GROUPS, FailedIngest, IngestRun, Track, TrackFeatures
+from app.itunes.client import ItunesError, ItunesUnavailableError
 from app.itunes.models import ItunesTrack
 
 logger = logging.getLogger(__name__)
@@ -93,6 +98,7 @@ class IngestResult:
     track_id: int | None = None  # our database id (None if nothing is stored)
     error: str | None = None
     seconds: float = 0.0
+    unavailable: bool = False  # failed because iTunes was unreachable, not the track
 
 
 @dataclass
@@ -102,6 +108,7 @@ class RunSummary:
     skipped: int = 0
     failed: int = 0
     results: list[IngestResult] = field(default_factory=list)
+    unavailable_streak: int = 0  # consecutive results that couldn't reach iTunes
 
     def record(self, result: IngestResult) -> None:
         self.results.append(result)
@@ -111,15 +118,32 @@ class RunSummary:
             self.skipped += 1
         else:
             self.failed += 1
+        self.unavailable_streak = self.unavailable_streak + 1 if result.unavailable else 0
+
+
+def serialized(analyze: Analyzer) -> Analyzer:
+    """Let only ONE call of `analyze` run at a time (per wrapped instance).
+
+    Analysis is CPU-bound and already uses every core (numpy/torch threads), so two
+    at once only fight over the same cores. Downloads (network-bound) still run in
+    parallel; they just queue here for the CPU.
+    """
+    lock = threading.Lock()
+
+    def run_alone(path: Path) -> AudioFeatures:
+        with lock:
+            return analyze(path)
+
+    return run_alone
 
 
 def make_analyzer(embedder: ClapEmbedder, max_windows: int = 4) -> Analyzer:
-    """The production analyser: librosa groups + CLAP groups."""
+    """The production analyser: librosa groups + CLAP groups, one call at a time."""
 
     def analyze(path: Path) -> AudioFeatures:
         return analyze_file(path, max_windows=max_windows, embedder=embedder)
 
-    return analyze
+    return serialized(analyze)
 
 
 def validate_features(features: AudioFeatures, expected_version: int) -> None:
@@ -150,12 +174,18 @@ class Ingestor:
         *,
         feature_version: int = FEATURE_VERSION,
         clock: Callable[[], float] = time.perf_counter,
+        failure_backoff: timedelta = timedelta(days=1),
+        failure_backoff_max: timedelta = timedelta(days=30),
+        max_consecutive_unavailable: int = 5,
     ) -> None:
         self._sessions = session_factory
         self._itunes = itunes
         self._analyze = analyze
         self.feature_version = feature_version
         self._clock = clock
+        self._backoff = failure_backoff
+        self._backoff_max = failure_backoff_max
+        self.max_consecutive_unavailable = max_consecutive_unavailable
 
     # ------------------------------------------------------------ one track
 
@@ -200,8 +230,15 @@ class Ingestor:
             with self._itunes.download_preview(str(track.preview_url)) as path:
                 features = self._analyze(path)
             validate_features(features, self.feature_version)
+        except ItunesUnavailableError as exc:
+            # The network's fault, not the track's: no backoff, it stays a candidate
+            return self._done(
+                track.itunes_track_id, Outcome.FAILED, start, error=_describe(exc), unavailable=True
+            )
         except EXPECTED_FAILURES as exc:
-            return self._done(track.itunes_track_id, Outcome.FAILED, start, error=_describe(exc))
+            error = _describe(exc)
+            self.record_failure(track.itunes_track_id, error)
+            return self._done(track.itunes_track_id, Outcome.FAILED, start, error=error)
 
         track_id, inserted = self._store(track, source, features)
         outcome = Outcome.ADDED if inserted else Outcome.REEXTRACTED
@@ -238,7 +275,41 @@ class Ingestor:
                 | {"created_at": func.now()},
             )
             session.execute(features_stmt)
+            # A success ends any backoff for this track (same transaction: all or nothing)
+            session.execute(
+                delete(FailedIngest).where(FailedIngest.itunes_track_id == track.itunes_track_id)
+            )
         return track_id, bool(inserted)
+
+    def record_failure(self, itunes_track_id: int, error: str) -> None:
+        """Remember a failure; each repeat doubles the wait before the next retry.
+
+        One atomic statement: the database increments `attempts` itself. Reading the
+        count into Python and writing it back would lose updates when two workers
+        fail the same track at once (a read-modify-write race).
+        """
+        stmt = text(
+            """
+            INSERT INTO failed_ingests (itunes_track_id, last_error, next_retry_at)
+            VALUES (:id, :error, now() + :base)
+            ON CONFLICT (itunes_track_id) DO UPDATE SET
+                attempts       = failed_ingests.attempts + 1,
+                last_error     = excluded.last_error,
+                last_failed_at = now(),
+                -- wait base * 2^(previous attempts), capped: 1, 2, 4, 8 ... days
+                next_retry_at  = now() + least(:cap, :base * power(2, failed_ingests.attempts))
+            """
+        )
+        with self._sessions.begin() as session:
+            session.execute(
+                stmt,
+                {
+                    "id": itunes_track_id,
+                    "error": error[:1000],
+                    "base": self._backoff,
+                    "cap": self._backoff_max,
+                },
+            )
 
     def _done(
         self,
@@ -248,6 +319,7 @@ class Ingestor:
         *,
         track_id: int | None = None,
         error: str | None = None,
+        unavailable: bool = False,
     ) -> IngestResult:
         result = IngestResult(
             itunes_track_id=itunes_track_id,
@@ -255,6 +327,7 @@ class Ingestor:
             track_id=track_id,
             error=error,
             seconds=round(self._clock() - start, 3),
+            unavailable=unavailable,
         )
         log = logger.warning if outcome is Outcome.FAILED else logger.info
         log(
@@ -277,16 +350,23 @@ class Ingestor:
         *,
         source: str = "worker",
         trigger: str = "manual",
+        workers: int = 1,
     ) -> RunSummary:
         """Ingest a batch, logged as one `ingest_runs` row.
+
+        `workers > 1` runs tracks on a thread pool so downloads overlap. Each thread
+        uses its own DB session; only this thread touches `summary`.
 
         Per-track failures are counted and the batch continues; an unexpected error
         (or Ctrl-C) marks the run `failed` with the error text and re-raises.
         """
         summary = RunSummary(run_id=self._start_run(trigger))
         try:
-            for track in tracks:
-                summary.record(self.ingest_track(track, source=source))
+            if workers <= 1:
+                for track in tracks:
+                    self._record(summary, self.ingest_track(track, source=source))
+            else:
+                self._ingest_parallel(tracks, source, workers, summary)
         except BaseException as exc:
             self._finish_run(summary, "failed", _describe(exc))
             raise
@@ -301,6 +381,35 @@ class Ingestor:
             },
         )
         return summary
+
+    def _ingest_parallel(
+        self, tracks: Iterable[ItunesTrack], source: str, workers: int, summary: RunSummary
+    ) -> None:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ingest") as pool:
+            futures: list[Future[IngestResult]] = [
+                pool.submit(self.ingest_track, track, source=source) for track in tracks
+            ]
+            try:
+                for future in as_completed(futures):
+                    self._record(summary, future.result())  # re-raises a worker's exception
+            except BaseException:
+                # Stop what hasn't started; the pool's exit waits for the few in flight.
+                for future in futures:
+                    future.cancel()
+                raise
+
+    def _record(self, summary: RunSummary, result: IngestResult) -> None:
+        """Count a result; trip the circuit breaker when iTunes is clearly down.
+
+        Without it, an outage burns through the whole batch in seconds (each track
+        fails its retries instantly) and the run "succeeds" with hundreds of failures.
+        """
+        summary.record(result)
+        if summary.unavailable_streak >= self.max_consecutive_unavailable:
+            raise ItunesUnavailableError(
+                f"aborted: {summary.unavailable_streak} tracks in a row could not reach "
+                f"iTunes (last: {result.error})"
+            )
 
     def _start_run(self, trigger: str) -> int:
         # Committed straight away, so a run in progress is visible to anyone looking

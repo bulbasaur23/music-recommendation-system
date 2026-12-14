@@ -28,6 +28,10 @@ tags: [hub]
 - **Expected failures stay local; bugs stop the line.** Name the exceptions that belong to one item (`EXPECTED_FAILURES` in `app/ingest/pipeline.py`: iTunes errors, bad audio, invalid features); count and log them, and carry on with the batch. Anything else (DB down, `TypeError`) aborts the run, records it as `failed`, and re-raises. `except Exception: continue` turns bugs into silent "failures". See [[Ingestion Pipelines and Failure Handling]].
 - **Transactions are short and wrap one fact.** Never hold a DB connection or transaction across network or CPU work: read, close; compute; open, write, commit. Writes that must be true together (track + its features) share one transaction. See [[Transaction Design]].
 - **Check, then upsert.** A "does it exist?" check is an optimisation (skip expensive work); the `INSERT … ON CONFLICT` is the guarantee (correct even when the check is stale). See [[Upserts and ON CONFLICT]].
+- **Match the parallelism to the bottleneck.** Parallelise what *waits* (network, disk), serialise what *computes* when it already uses every core. Steady-state time per item ≈ max(wait ÷ N, compute). More threads than that only add contention. See [[Threads, the GIL and Parallel IO]].
+- **Threads never share a connection.** One DB session per call, made by the `sessionmaker`; shared objects get a thread-safety audit (documented safe? own lock? or only touched by one thread?) before any pool is added.
+- **Blame the right party.** Separate "this item is bad" (record it, back off) from "the dependency is down" (don't punish the item; stop after N in a row with a circuit breaker and fail the run loudly). Rule of thumb: if it was worth retrying, it wasn't the item's fault.
+- **Locks for efficiency, constraints for correctness.** "Only one crawl at a time" is an advisory lock plus a CI `concurrency` group; correctness still rests on upserts, so a lock failure costs quota, never data. See [[Advisory Locks]].
 - **Never block the event loop.** CPU-bound work (librosa, CLAP, numpy) goes in plain `def` endpoints or `run_in_threadpool`, never directly in `async def`. See [[FastAPI Internals]].
 
 ## 3. Testing strategy (test pyramid)
@@ -41,6 +45,7 @@ tags: [hub]
 - **Inject non-determinism** (clock, sleep, randomness, HTTP client) so time-based logic is tested in microseconds.
 - **Mutation-check important tests.** Delete the line the test is about and re-run it: if it still passes, it tests nothing. (Task 6: removing the `ON CONFLICT` clause failed 3 tests, as it should.)
 - **One code path, three levels of realism.** Inject dependencies (`Protocol`s, callables, `sessionmaker`) so the same `Ingestor` runs with fakes (fast logic tests), with real ffmpeg + mocked HTTP (end to end), and fully live (`-m slow`).
+- **Untrusted text never becomes code.** Workflow inputs reach scripts through `env:` variables (`--limit "$CRAWL_LIMIT"`), never via `${{ inputs.x }}` pasted into `run:` (script injection).
 - Rule: **a bug fix starts with a failing test.**
 
 ## 4. Code quality

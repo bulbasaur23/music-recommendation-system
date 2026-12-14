@@ -50,7 +50,8 @@ tags: [hub]
 - [[Safe Downloads and SSRF]] ✅: finally-cleanup, size caps, SSRF allowlists
 - [[Testing with Mocks]] ✅: respx, fakes for time/randomness, why live smoke tests still matter
 - [[Ingestion Pipelines and Failure Handling]] ✅: skip-before-work, expected failures vs bugs, validate at the boundary, run logs, dependency injection with Protocols
-- [[Background Jobs and Schedulers]]: cron, GitHub Actions
+- [[Background Jobs and Schedulers]] ✅: web app vs worker, cron syntax, ephemeral runners, caches, concurrency groups, stale runs, failure backoff
+- [[Threads, the GIL and Parallel IO]] ✅: concurrency vs parallelism, the GIL, I/O- vs CPU-bound, max(D/N, A), oversubscription, thread pools and futures, thread-safety audits
 - [[Configuration and Secrets]] ✅: 12-factor, pydantic-settings, fail fast
 - [[Structured Logging]] ✅: event names + context, JSON lines, what to log
 
@@ -63,6 +64,7 @@ tags: [hub]
 - [[Indexes and Query Plans]] ✅: B-tree vs GIN vs ANN, expression indexes, EXPLAIN ANALYZE
 - [[Upserts and ON CONFLICT]] ✅: arbiter index, `excluded`, DO NOTHING vs DO UPDATE + RETURNING, the MVCC `xmax` trick, mutation-checking tests
 - [[Transaction Design]] ✅: transaction boundaries = one fact, short transactions, isolation levels, races and deadlocks, savepoints in tests
+- [[Advisory Locks]] ✅: a mutex inside Postgres, try vs blocking, session vs transaction scope, why not a lock row, AUTOCOMMIT, poolers
 
 ## Track 6: Shipping (Tasks 10–12)
 - [[Docker Compose for Local Dev]] ✅: images, containers, ports, volumes, healthchecks

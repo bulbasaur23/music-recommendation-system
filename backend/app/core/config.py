@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     clap_batch_size: int = Field(default=8, ge=1, le=64)
     clap_num_threads: int | None = Field(default=None, ge=1)  # None = torch default
 
+    # Worker / crawl (Task 7)
+    worker_concurrency: int = Field(default=4, ge=1, le=8)  # parallel downloads (<= DB pool)
+    crawl_chart_size: int = Field(default=100, ge=1, le=200)  # songs read per genre chart
+    failure_backoff_days: float = Field(default=1.0, gt=0)  # 1st retry wait; doubles each time
+    failure_backoff_max_days: float = Field(default=30.0, gt=0)
+    stale_run_hours: float = Field(default=2.0, gt=0)  # "running" longer than this = dead
+
     # Uploads
     max_upload_mb: int = Field(default=25, gt=0, le=100)
 

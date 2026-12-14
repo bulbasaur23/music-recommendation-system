@@ -1,0 +1,376 @@
+"""Worker: candidate selection, failure backoff, stale runs, the advisory lock, the
+crawl end to end (fakes for iTunes + analysis, real test DB) and parallel batches."""
+
+import threading
+import time
+from contextlib import contextmanager
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import sessionmaker
+
+from app.db.models import FailedIngest, IngestRun, Track
+from app.ingest.pipeline import Ingestor, Outcome, serialized
+from app.itunes.client import ItunesError, ItunesUnavailableError
+from app.worker.__main__ import build_parser, select_genres, summarise, write_github_summary
+from app.worker.crawl import (
+    CrawlReport,
+    advisory_lock,
+    close_stale_runs,
+    crawl,
+    excluded_ids,
+    round_robin,
+)
+from tests.ingest_fakes import FakeAnalyzer, FakeItunes, fake_features, itrack
+
+# ------------------------------------------------------------- selection
+
+
+def test_round_robin_takes_rank_one_of_every_chart_first():
+    charts = [[1, 2, 3], [10, 20], [100, 200, 300, 400]]
+    assert round_robin(charts, limit=5, exclude=set()) == [1, 10, 100, 2, 20]
+
+
+def test_round_robin_skips_excluded_and_duplicates_and_stops_when_charts_run_out():
+    charts = [[1, 2, 3], [2, 4], [1, 5]]  # 1 and 2 appear in two charts
+    assert round_robin(charts, limit=99, exclude={3}) == [1, 2, 4, 5]
+
+
+# -------------------------------------------------------- failure backoff
+
+
+def backoff_days(session, itunes_track_id: int) -> float:
+    row = session.get(FailedIngest, itunes_track_id)
+    return (row.next_retry_at - row.last_failed_at).total_seconds() / 86_400
+
+
+def test_each_failure_doubles_the_wait(db_session_factory, ingestor):
+    for _ in range(3):
+        ingestor.record_failure(42, "AudioTooShortError: 1.2 s")
+        with db_session_factory() as s:
+            row = s.get(FailedIngest, 42)
+            assert backoff_days(s, 42) == pytest.approx(2 ** (row.attempts - 1))
+    with db_session_factory() as s:
+        assert s.get(FailedIngest, 42).attempts == 3  # 1, 2, 4 days
+
+
+def test_backoff_is_capped(db_session_factory, itunes, analyzer):
+    ingestor = Ingestor(db_session_factory, itunes, analyzer, failure_backoff_max=timedelta(days=3))
+    for _ in range(4):  # would be 1, 2, 4, 8 days
+        ingestor.record_failure(42, "x")
+    with db_session_factory() as s:
+        assert backoff_days(s, 42) == pytest.approx(3)
+
+
+def test_a_failed_ingest_is_remembered_and_a_later_success_clears_it(
+    db_session_factory, itunes, ingestor
+):
+    itunes.fail["1.m4a"] = ItunesError("HTTP 404")
+    assert ingestor.ingest_track(itrack(1)).outcome is Outcome.FAILED
+    with db_session_factory() as s:
+        assert "HTTP 404" in s.get(FailedIngest, 900_001).last_error
+
+    del itunes.fail["1.m4a"]
+    assert ingestor.ingest_track(itrack(1)).outcome is Outcome.ADDED
+    with db_session_factory() as s:
+        assert s.get(FailedIngest, 900_001) is None
+
+
+def test_excluded_ids_are_stored_tracks_and_tracks_still_backing_off(db_session_factory, ingestor):
+    ingestor.ingest_track(itrack(1))  # stored -> excluded
+    ingestor.record_failure(900_002, "x")  # backing off -> excluded
+    ingestor.record_failure(900_003, "x")  # backoff expired -> eligible again
+    with db_session_factory.begin() as s:
+        s.execute(
+            text(
+                "UPDATE failed_ingests SET next_retry_at = now() - interval '1 hour' WHERE "
+                "itunes_track_id = 900003"
+            )
+        )
+
+    assert excluded_ids(db_session_factory, [900_001, 900_002, 900_003, 900_004], 1) == {
+        900_001,
+        900_002,
+    }
+
+
+# ------------------------------------------------- outages vs bad tracks
+
+
+def test_an_unreachable_itunes_is_not_held_against_the_track(db_session_factory, itunes, ingestor):
+    itunes.fail["1.m4a"] = ItunesUnavailableError("download failed after 4 attempts: DNS")
+    result = ingestor.ingest_track(itrack(1))
+
+    assert result.outcome is Outcome.FAILED and result.unavailable
+    with db_session_factory() as s:
+        assert s.get(FailedIngest, 900_001) is None  # no backoff: retried next run
+
+
+def test_an_outage_trips_the_breaker_and_fails_the_run(db_session_factory, itunes, ingestor):
+    for n in range(3, 40):  # tracks 1-2 work, then the network goes away
+        itunes.fail[f"{n}.m4a"] = ItunesUnavailableError("DNS")
+
+    with pytest.raises(ItunesUnavailableError, match="5 tracks in a row"):
+        ingestor.ingest_many([itrack(i) for i in range(1, 40)])
+
+    assert len(itunes.downloads) == 2 + 5  # stopped right after the 5th outage failure
+    with db_session_factory() as s:
+        run = s.scalars(select(IngestRun)).one()
+        assert run.status == "failed" and "in a row" in run.error
+        assert (run.tracks_added, run.tracks_failed) == (2, 5)
+
+
+def test_scattered_network_failures_do_not_trip_the_breaker(itunes, ingestor):
+    for n in (2, 3, 4, 5, 7, 8, 9, 10):  # 4 in a row, a success, 4 in a row
+        itunes.fail[f"{n}.m4a"] = ItunesUnavailableError("reset")
+
+    summary = ingestor.ingest_many([itrack(i) for i in range(1, 12)])
+
+    assert (summary.added, summary.failed) == (3, 8)
+
+
+# ----------------------------------------------------------- stale runs
+
+
+def test_stale_running_runs_are_closed_but_fresh_ones_are_left(db_session_factory):
+    with db_session_factory.begin() as s:
+        s.add_all(
+            [
+                IngestRun(trigger="cron"),  # just started: alive
+                IngestRun(trigger="cron", started_at=func.now() - timedelta(hours=3)),
+                IngestRun(
+                    trigger="cron", status="succeeded", started_at=func.now() - timedelta(hours=9)
+                ),
+            ]
+        )
+
+    assert close_stale_runs(db_session_factory, timedelta(hours=2)) == 1
+    with db_session_factory() as s:
+        statuses = sorted(s.scalars(select(IngestRun.status)))
+        assert statuses == ["failed", "running", "succeeded"]
+        failed = s.scalars(select(IngestRun).where(IngestRun.status == "failed")).one()
+        assert failed.error.startswith("stale:") and failed.finished_at is not None
+
+
+# ---------------------------------------------------------- advisory lock
+
+
+def test_only_one_holder_of_the_crawl_lock(db_engine):
+    with advisory_lock(db_engine) as first:
+        assert first is True
+        with advisory_lock(db_engine) as second:  # another connection = another crawl
+            assert second is False
+    with advisory_lock(db_engine) as again:  # released on exit
+        assert again is True
+
+
+# --------------------------------------------------------- crawl (fakes)
+
+
+class FakeCharts(FakeItunes):
+    """Charts per genre id, plus lookup over a catalog of ItunesTracks."""
+
+    def __init__(self, charts: dict[int, list[int]], catalog: dict[int, object]) -> None:
+        super().__init__(catalog)
+        self.charts = charts
+        self.chart_calls: list[int] = []
+
+    def top_song_ids(self, genre_id: int, limit: int = 100) -> list[int]:
+        self.chart_calls.append(genre_id)
+        if genre_id not in self.charts:
+            raise ItunesError("HTTP 500")
+        return self.charts[genre_id][:limit]
+
+    def lookup(self, track_ids):
+        return [self.catalog[i] for i in track_ids if i in self.catalog]
+
+
+GENRES = {14: "Pop", 21: "Rock", 99: "Broken"}
+
+
+@pytest.fixture
+def charts_itunes() -> FakeCharts:
+    pop = [900_001, 900_002, 900_003]
+    rock = [900_011, 900_012]
+    catalog = {i: itrack(i - 900_000) for i in pop + rock if i != 900_012}  # 12: no preview
+    return FakeCharts({14: pop, 21: rock}, catalog)
+
+
+def run_crawl(db_engine, db_session_factory, itunes, analyzer=None, **kwargs) -> CrawlReport:
+    ingestor = Ingestor(db_session_factory, itunes, analyzer or FakeAnalyzer())
+    return crawl(
+        engine=db_engine,
+        sessions=db_session_factory,
+        itunes=itunes,
+        ingestor=ingestor,
+        genres=GENRES,
+        **({"limit": 4} | kwargs),
+    )
+
+
+def test_crawl_ingests_round_robin_candidates_and_survives_a_broken_chart(
+    db_engine, db_session_factory, charts_itunes
+):
+    report = run_crawl(db_engine, db_session_factory, charts_itunes, trigger="cron")
+
+    assert report.charts_read == 2  # the "Broken" chart failed, the crawl went on
+    assert report.candidates == [900_001, 900_011, 900_002, 900_012]
+    assert report.no_preview == 1  # 900_012 isn't in the lookup results
+    assert (report.summary.added, report.summary.failed) == (3, 0)
+    with db_session_factory() as s:
+        assert s.scalar(select(func.count()).select_from(Track)) == 3
+        assert s.get(FailedIngest, 900_012) is not None  # backs off like any failure
+        assert s.get(IngestRun, report.summary.run_id).trigger == "cron"
+
+
+def test_the_next_crawl_continues_where_the_last_one_stopped(
+    db_engine, db_session_factory, charts_itunes
+):
+    run_crawl(db_engine, db_session_factory, charts_itunes)
+    second = run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    # stored songs and the no-preview song (backing off) are not candidates again
+    assert second.candidates == [900_003]
+    assert second.summary.added == 1
+
+
+def test_no_readable_chart_at_all_is_an_outage_not_an_empty_crawl(db_engine, db_session_factory):
+    down = FakeCharts(charts={}, catalog={})  # every chart request fails
+
+    with pytest.raises(ItunesError, match="none of the 3 genre charts"):
+        run_crawl(db_engine, db_session_factory, down)
+
+
+def test_dry_run_reads_charts_but_ingests_nothing(db_engine, db_session_factory, charts_itunes):
+    report = run_crawl(db_engine, db_session_factory, charts_itunes, dry_run=True)
+
+    assert len(report.candidates) == 4
+    assert report.summary is None
+    assert charts_itunes.downloads == []
+
+
+def test_a_second_crawl_is_locked_out(db_engine, db_session_factory, charts_itunes):
+    with advisory_lock(db_engine):  # a crawl is already running elsewhere
+        report = run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    assert report.locked_out is True
+    assert charts_itunes.chart_calls == []  # didn't even read the charts
+
+
+# ------------------------------------------------------ parallel batches
+
+
+@pytest.fixture
+def committing_sessions(db_engine):
+    """Real commits on separate connections: threads must never share one connection,
+    so the rolled-back single-connection fixture can't be used here."""
+
+    def wipe():
+        with db_engine.begin() as conn:
+            conn.execute(text("TRUNCATE tracks, ingest_runs, failed_ingests CASCADE"))
+
+    wipe()
+    yield sessionmaker(bind=db_engine, expire_on_commit=False)
+    wipe()
+
+
+class SlowItunes(FakeItunes):
+    """Downloads take 0.2 s and record how many overlap."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.active = 0
+        self.max_active = 0
+        self._lock = threading.Lock()
+
+    @contextmanager
+    def download_preview(self, url):
+        with self._lock:
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+        try:
+            time.sleep(0.2)
+            with super().download_preview(url) as path:
+                yield path
+        finally:
+            with self._lock:
+                self.active -= 1
+
+
+def test_parallel_batch_overlaps_downloads_but_analyses_one_at_a_time(committing_sessions):
+    itunes = SlowItunes()
+    itunes.fail["3.m4a"] = ItunesError("HTTP 404")
+    running = {"now": 0, "max": 0}
+
+    def analyze(path: Path):
+        running["now"] += 1
+        running["max"] = max(running["max"], running["now"])
+        time.sleep(0.02)
+        running["now"] -= 1
+        return fake_features(seed=int(path.stem))
+
+    ingestor = Ingestor(committing_sessions, itunes, serialized(analyze))
+    start = time.perf_counter()
+    summary = ingestor.ingest_many([itrack(i) for i in range(1, 9)], workers=4)
+    elapsed = time.perf_counter() - start
+
+    assert (summary.added, summary.failed) == (7, 1)
+    assert itunes.max_active == 4  # downloads overlapped
+    assert running["max"] == 1  # analysis never did
+    assert elapsed < 8 * 0.2  # faster than one at a time
+    with committing_sessions() as s:
+        run = s.get(IngestRun, summary.run_id)
+        assert (run.status, run.tracks_added, run.tracks_failed) == ("succeeded", 7, 1)
+
+
+def test_unexpected_error_in_a_worker_thread_aborts_the_parallel_run(committing_sessions):
+    analyzer = FakeAnalyzer()
+    analyzer.results["2.m4a"] = RuntimeError("bug")
+    ingestor = Ingestor(committing_sessions, FakeItunes(), analyzer)
+
+    with pytest.raises(RuntimeError, match="bug"):
+        ingestor.ingest_many([itrack(i) for i in range(1, 30)], workers=2)
+
+    with committing_sessions() as s:
+        run = s.scalars(select(IngestRun)).one()
+        assert run.status == "failed" and run.error == "RuntimeError: bug"
+        # pending tracks were cancelled: far fewer than 29 were ingested
+        assert s.scalar(select(func.count()).select_from(Track)) < 29
+
+
+# ------------------------------------------------------------------ CLI
+
+
+def test_cli_parses_crawl_options():
+    args = build_parser().parse_args(
+        ["crawl", "--limit", "300", "--workers", "4", "--genres", "Rock", "Metal", "--dry-run"]
+    )
+    assert (args.limit, args.workers, args.genres, args.dry_run) == (
+        300,
+        4,
+        ["Rock", "Metal"],
+        True,
+    )
+    assert select_genres(["rock", "METAL"]) == {21: "Rock", 1153: "Metal"}
+    with pytest.raises(SystemExit, match="unknown genre"):
+        select_genres(["Polka"])
+
+
+def test_summary_counts_error_kinds_and_is_written_for_github(tmp_path, monkeypatch):
+    from app.ingest.pipeline import IngestResult, RunSummary
+
+    run = RunSummary(run_id=7)
+    run.record(IngestResult(1, Outcome.ADDED, track_id=1, seconds=2.0))
+    run.record(IngestResult(2, Outcome.FAILED, error="AudioDecodeError: bad", seconds=1.0))
+    run.record(IngestResult(3, Outcome.FAILED, error="AudioDecodeError: worse", seconds=1.0))
+    result = summarise(CrawlReport(charts_read=18, candidates=[1, 2, 3], summary=run))
+
+    assert result["errors"] == {"AudioDecodeError": 2}
+    assert result["mean_seconds_per_track"] == pytest.approx(1.33)
+
+    target = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(target))
+    write_github_summary(result)
+    assert "| added | 1 |" in target.read_text(encoding="utf-8")

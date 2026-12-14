@@ -7,7 +7,7 @@ tags: [hub]
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-13
-**Current task:** Task 6 done (ingestion pipeline). Waiting for the user's go-ahead on Task 7 (worker CLI + GitHub Actions cron).
+**Current task:** Task 7 done (worker CLI + GitHub Actions cron; local catalog seeded). Waiting for the user's go-ahead on Task 8 (similarity engine).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -20,8 +20,8 @@ tags: [hub]
 | 4 | librosa features: timbre/rhythm/harmony/dynamics + windowing; synthetic-audio tests | ✅ done |
 | 5 | CLAP embedder + zero-shot genre | ✅ done |
 | 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ✅ done |
-| 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ⏭ next |
-| 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ⬜ |
+| 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ✅ done |
+| 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ⏭ next |
 | 9 | API endpoints: search, ingest, recommendations, analyze/upload, Error path | ⬜ |
 | 10 | Frontend: search, upload, toggles, results, preview player, breakdown | ⬜ |
 | 11 | Containerise + deploy: Dockerfile, HF Space, Supabase, secrets | ⬜ |
@@ -86,6 +86,14 @@ tags: [hub]
 | 2026-12-13 | `validate_features` before writing: version, exact 6 groups, sizes from `GROUP_DIMS`, all finite | `vector` columns are dimensionless; one NaN poisons kNN |
 | 2026-12-13 | `ingest_runs`: row committed at run start, counters + status written at the end (`added` = ADDED + REEXTRACTED) | runs in progress are visible; a killed run stays `running` (stale, detectable) |
 | 2026-12-13 | Tests: `db_session_factory` fixture (sessionmaker on the test connection, `join_transaction_mode="create_savepoint"`); 16 pipeline tests with fakes, 2 e2e (real download path + ffmpeg + librosa, mocked HTTP, fake CLAP), 1 slow live; upsert tests mutation-checked | production code opens/commits its own sessions, tests still roll back; proves the tests catch a missing `ON CONFLICT` |
+| 2026-12-13 | Worker = CLI `python -m app.worker crawl --limit N [--workers 4] [--genres …] [--dry-run] [--trigger cron]` in `app/worker/`; same `Ingestor` as the API | one pipeline, two entry points; easy to run by hand, from cron, or in tests |
+| 2026-12-13 | Crawl order: advisory lock → close stale runs (> 2 h `running` → `failed: stale…`) → 18 genre charts (a failing chart is logged and skipped) → exclude stored-at-version + backing-off ids → **round-robin** across genres up to `--limit` → batched lookup → `ingest_many` | resumable and fair: each run takes rank 1 of every genre before rank 2 of any, so the catalog stays genre-balanced at any size |
+| 2026-12-13 | `failed_ingests` table (migration 0002): attempts, last_error, `next_retry_at = now() + min(30 d, 1 d · 2^(attempts-1))`, computed in ONE upsert (`attempts = failed_ingests.attempts + 1`); a success deletes the row in the same transaction as the write; ids without a playable preview are recorded too | stops re-trying hopeless tracks every 6 h without giving up forever; SQL increment avoids a lost update between concurrent crawls |
+| 2026-12-13 | Parallelism: `ingest_many(workers=4)` = ThreadPoolExecutor; downloads overlap, analysis wrapped in `serialized()` (a lock); results recorded only on the main thread; unexpected error → cancel pending futures, run marked `failed` | downloads are network-bound (GIL released), analysis is CPU-bound and already multi-core (two at once = oversubscription); time/track ≈ max(D/N, A) |
+| 2026-12-13 | **Outage ≠ bad track:** retries exhausted → `ItunesUnavailableError(ItunesError)` → outcome `failed` but NO `failed_ingests` row; 5 such results in a row (`max_consecutive_unavailable`) trip a circuit breaker that fails the run (non-zero exit); zero readable genre charts raises instead of "nothing to do" | found by the real seed: a 2.5-min DNS outage failed 230 tracks in seconds and put them all on a 1-day backoff, while the run reported `succeeded`. The client only retries transient conditions, so "out of retries" = "unreachable" |
+| 2026-12-13 | One crawl at a time: `pg_try_advisory_lock` on a dedicated AUTOCOMMIT connection (key = "musicrec" bytes) + Actions `concurrency: catalog-crawl` | lock dies with its connection (no stuck locks), no idle-in-transaction for the whole crawl; correctness still rests on upserts |
+| 2026-12-13 | `.github/workflows/crawl.yml`: cron `17 */6 * * *` + manual (`limit` input), gated by repo variable `CRAWL_ENABLED == 'true'` (off until Task 11), `timeout-minutes: 60`, ffmpeg via apt, `uv sync --locked --no-dev`, `actions/cache` of `~/.cache/huggingface/hub` keyed by the CLAP revision (read via `Settings`), `HF_HUB_OFFLINE=1` on cache hit, `alembic upgrade head` before crawling; inputs passed via `env:` | free on a public repo; no failing runs before a production DB exists; model downloaded once; no script injection |
+| 2026-12-13 | Worker tests: `tests/ingest_fakes.py` (shared fakes) + fixtures in `conftest.py`; threaded tests use `committing_sessions` (real commits on separate connections + TRUNCATE), never the single rolled-back connection; backoff and analysis lock mutation-checked | threads must not share a connection; proves the tests catch a missing doubling or a missing lock |
 | 2026-12-13 | Vault restructured (user: "load all concepts, decision logic and errors into Obsidian task-wise; make all notes structured"): `tasks/` with one note per task (00–12; Goal · Built · Concepts · Decisions + alternatives · Errors as symptom → cause → fix → lesson · Verification) and a [[Task Log]] hub; concepts moved into track folders `concepts/00 Start here` … `06 Shipping`; every concept header links its task note; every concept ends Exercise → Connects to; `templates/` (Task, Concept); [[Home]] entry note | one place per question: STATUS = where we are, Task Log = what happened and why, Concept Map = what to learn; wikilinks resolve by name, so moving files broke nothing |
 | 2026-12-12 | Obsidian knowledge graph: all 41 concepts have notes (17 written, 24 planned stubs with summary + links); frontmatter `tags/track/task/status`; every note ends with "Connects to"; hub note `Concept Map` (Mermaid diagrams + generated index); graph colour groups per track in `obsidian-vault/.obsidian/graph.json` (local, git-ignored) | user: "add graph in Obsidian to show connections and note down all the concepts" |
 | 2026-12-11 | Docs-sync hook (`.claude/hooks/docs_sync_check.py`, wired in `.claude/settings.json`): blocks turn end / commits that change code without updating `.md` docs | user: "update every md file on any future change" |
@@ -103,9 +111,13 @@ Windows 11 · Python 3.11.9 (pinned in `backend/.python-version`; 3.14 is also i
 - The CLAP model (614 MB safetensors) downloads on first use into `~/.cache/huggingface` (resumable); it took ~7 min here (network ~0.4–2 MB/s). Loaded: ~1.0 GB RAM, ~2–9 s; 30 s window ≈ 0.45 s; one preview end to end ≈ 0.9 s. Every load still calls the Hub API → production uses `HF_HUB_OFFLINE=1`. **Task 7** (GitHub Actions cron) must cache the HF directory (`actions/cache`), and **Task 11** must bake the model into the Docker image, never download it on Space start.
 - torch defaults to all cores (8 here); the HF Space has 2 vCPU → set `MUSICREC_CLAP_NUM_THREADS=2` there.
 - Live ingest (Task 6): Metallica "Master of Puppets" stored as Metal 0.62, E minor, 143.6 BPM in 14.1 s for the FIRST track of a fresh process (includes CLAP load + numba warm-up); steady state should be ≈ download (2.5–10 s) + ~0.9 s analysis. The re-ingest was SKIPPED with no lookup or download.
-- Open for Task 7: tracks that always fail (e.g. preview < 3 s) are retried every crawl. Decide a policy (e.g. a `failed_ingests` table with retry-after) when building the worker.
+- Tracks that keep failing are kept in `failed_ingests` and retried after 1, 2, 4 … 30 days (Task 7). Inspect: `SELECT * FROM failed_ingests ORDER BY next_retry_at;`.
+- **Advisory lock + Supabase (Task 11):** the worker's `MUSICREC_DATABASE_URL` must be the **direct** or **session-mode** connection (port 5432), never the transaction-mode pooler (6543), or the session-level crawl lock breaks.
+- **Scheduled workflows** in a public repo are disabled by GitHub after ~60 days without repository activity; re-enable in the Actions tab. The crawl workflow does nothing until the repo variable `CRAWL_ENABLED=true` and the secret `MUSICREC_DATABASE_URL` are set (Task 11).
+- A crawl killed mid-run leaves its `ingest_runs` row `running` with zero counters (counters are written at the end); the next crawl closes it as `failed: stale…` once it is > 2 h old. Stored tracks are safe (each committed on its own).
 - Editor "Import 'fastapi' could not be resolved": the editor picked an empty root `.venv/` (made by the user with `python -m venv`; deleted 2026-12-13 at the user's request). Don't create a venv at the repo root. The project environment is **`backend/.venv`**. In VS Code: Ctrl+Shift+P → "Python: Select Interpreter" → `backend\.venv\Scripts\python.exe`. A local, git-ignored `.vscode/settings.json` sets it as the default and adds `backend` to `python.analysis.extraPaths` so `from app...` resolves.
 - Tempo octave errors are normal: the live test read "Bohemian Rhapsody" (ballad ≈72 BPM) as 143.6 BPM.
+- **Local catalog (Task 7 seed):** 288 tracks in the dev DB `musicrec` (11–21 per seed genre, 10 MB). Run 3 was stopped by Claude Code's low-memory guard (PC had 2 GB free of 15.7 GB) and is left `running`; the next crawl closes it as stale. Throughput on that run, 10 s/track, is not a clean measurement; re-measure later. Long crawls started from a Claude Code session die with the session: run big seeds from your own terminal.
 - Docker Desktop auto-starts other projects' containers on ports 5433/5434 (`mre-db`, `infra-db-1`). Leave them alone; ours is 5435.
 
 ## How to run
@@ -119,6 +131,8 @@ cp .env.example .env                      # optional; defaults work locally
 uv sync                                   # install exact locked deps into backend/.venv
 uv run alembic upgrade head               # create/upgrade the schema in the dev DB
 uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/api/health  ·  /api/ready  ·  docs: /docs
+uv run python -m app.worker crawl --limit 50 --dry-run   # which songs would be fetched
+uv run python -m app.worker crawl --limit 50             # grow the local catalog (4 parallel downloads)
 
 # 3. Quality checks (same as CI)
 uv run pytest -m slow                     # live tests: iTunes, CLAP model, full ingest (real network)
@@ -130,3 +144,4 @@ uv run ruff check . && uv run ruff format --check .
 ## Hand-offs waiting on the user
 - [x] `git push -u origin main` (done 2026-12-11)
 - [ ] (Task 11) Create Hugging Face + Supabase accounts and tokens
+- [ ] (Task 11) Repo secret `MUSICREC_DATABASE_URL` (Supabase direct/session connection) + repo variable `CRAWL_ENABLED=true` to switch on the 6-hourly crawl
