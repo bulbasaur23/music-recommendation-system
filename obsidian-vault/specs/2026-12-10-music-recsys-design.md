@@ -89,6 +89,8 @@ GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract 
 Outcomes: `added`, `reextracted` (known track, new version), `skipped`, `failed` (iTunes/audio/validation error; the batch continues), `not_found` (on-demand only → the UI's "Error"). Unexpected errors abort the batch; its `ingest_runs` row is marked `failed` with the error.
 
 ## Worker
+**Built in Task 7** (`app/worker/`): advisory lock (one crawl at a time) → close stale `running` runs (> 2 h) → read 18 genre charts → exclude ids stored at `FEATURE_VERSION` or in failure backoff (`failed_ingests`: 1, 2, 4 … 30 days) → round-robin across genres up to `--limit` → batched lookup (ids without a playable preview are recorded as failures) → `Ingestor.ingest_many(workers=4)`: parallel downloads, serialised analysis. `crawl.yml` runs it at :17 every 6 h and on demand, gated by `CRAWL_ENABLED` until Task 11.
+
 `python -m app.worker crawl --limit N`. Seeds come from Apple's per-genre Top Songs RSS (18 genres, `app/itunes/genres.py`) → track IDs → batched `lookup` (150 IDs/call), plus optional search terms. Preview downloads are network-bound (~2.5–10 s each), so they run in parallel; API calls stay behind the shared token bucket. It dedupes on itunes_track_id, respects the iTunes rate limit (~20 req/min, token bucket + retry/backoff), and uses temp files deleted in `finally`. GitHub Actions cron runs it every 6 hours (with the CLAP model cached) and writes to Supabase via a repo secret.
 
 ## Docs / Obsidian (the user's instruction 3 and 4)

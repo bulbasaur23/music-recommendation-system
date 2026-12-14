@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[Home]] · [[Task Log]] (what happened in each task) · [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **45 concepts · 37 written ✅ · 8 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **47 concepts · 40 written ✅ · 7 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -67,6 +67,7 @@ flowchart LR
     MOCK[Testing with Mocks]
     BG[Background Jobs and Schedulers]
     ING[Ingestion Pipelines and Failure Handling]
+    THR[Threads, the GIL and Parallel IO]
   end
 
   subgraph DB["🔴 Databases (Tasks 2, 6)"]
@@ -77,6 +78,7 @@ flowchart LR
     PGV[pgvector]
     REL --> UPS[Upserts and ON CONFLICT]
     ORM --> TXD[Transaction Design]
+    TXD --> ADV[Advisory Locks]
   end
 
   subgraph SHIP["🩵 Shipping (Tasks 1, 11)"]
@@ -104,8 +106,9 @@ flowchart LR
   LOG --> BG
   UPS & TXD & IDEM & SSRF --> ING
   ING --> BG
+  THR & ADV --> BG
 
-  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,DCK,MSB,HF,CI internal-link;
+  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,DCK,MSB,HF,CI internal-link;
 ```
 
 ## The data pipeline, mapped to concepts
@@ -156,7 +159,8 @@ flowchart LR
 | [[Safe Downloads and SSRF]] | Backend | [[Task 03 - iTunes client\|3]] | ✅ written | 4 |
 | [[Testing with Mocks]] | Backend | [[Task 03 - iTunes client\|3]] | ✅ written | 4 |
 | [[Ingestion Pipelines and Failure Handling]] | Backend | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 8 |
-| [[Background Jobs and Schedulers]] | Backend | [[Task 07 - Worker and cron\|7]] | 📌 planned | 6 |
+| [[Background Jobs and Schedulers]] | Backend | [[Task 07 - Worker and cron\|7]] | ✅ written | 6 |
+| [[Threads, the GIL and Parallel IO]] | Backend | [[Task 07 - Worker and cron\|7]] | ✅ written | 6 |
 | [[Alembic Migrations]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
 | [[Fuzzy Search with pg_trgm]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 3 |
 | [[Indexes and Query Plans]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 4 |
@@ -165,6 +169,7 @@ flowchart LR
 | [[pgvector]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
 | [[Transaction Design]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
 | [[Upserts and ON CONFLICT]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
+| [[Advisory Locks]] | Databases | [[Task 07 - Worker and cron\|7]] | ✅ written | 5 |
 | [[CI with GitHub Actions]] | Shipping | [[Task 01 - Backend skeleton\|1]] | ✅ written | 5 |
 | [[Docker Compose for Local Dev]] | Shipping | [[Task 01 - Backend skeleton\|1]] | ✅ written | 3 |
 | [[Deploying on Hugging Face Spaces]] | Shipping | [[Task 11 - Containerise and deploy\|11]] | 📌 planned | 4 |

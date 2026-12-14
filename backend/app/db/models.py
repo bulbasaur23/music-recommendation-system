@@ -3,6 +3,7 @@
     tracks (1) ───< track_features (one row per feature_version)
     feature_stats   catalog mean/std per (feature_version, group), used for z-scores
     ingest_runs     log of every crawl / ingest run
+    failed_ingests  tracks that failed, retried with exponential backoff (Task 7)
 
 The schema itself is created by Alembic migrations (``migrations/versions``);
 these classes must match it, which ``tests/test_db_schema.py`` checks.
@@ -123,6 +124,30 @@ class FeatureStats(Base):
         CheckConstraint(_in("group_name", FEATURE_GROUPS), name="group_valid"),
         CheckConstraint("cardinality(mean) = cardinality(std)", name="mean_std_same_len"),
     )
+
+
+class FailedIngest(Base):
+    """Memory of tracks that failed to ingest, so a crawl doesn't retry them every run.
+
+    Exponential backoff: each failure pushes `next_retry_at` further out (1, 2, 4 ...
+    days, capped). A later success deletes the row in the same transaction that
+    stores the features. Not a foreign key: a failed track has no `tracks` row.
+    """
+
+    __tablename__ = "failed_ingests"
+
+    itunes_track_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    last_error: Mapped[str] = mapped_column(Text)
+    first_failed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_failed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    next_retry_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (CheckConstraint("attempts > 0", name="attempts_positive"),)
 
 
 class IngestRun(Base):

@@ -1,0 +1,138 @@
+"""Worker CLI.
+
+    uv run python -m app.worker crawl --limit 300            # ingest up to 300 new songs
+    uv run python -m app.worker crawl --limit 50 --dry-run   # only list what it would do
+
+Exit code 0 = the crawl ran (per-track failures are normal and counted) or another
+crawl was already running; anything else (DB down, a bug) raises -> non-zero.
+"""
+
+import argparse
+import json
+import logging
+import os
+import sys
+from collections import Counter
+from datetime import timedelta
+
+from app.audio.clap import ClapEmbedder
+from app.core.config import get_settings
+from app.core.logging import configure_logging
+from app.db.session import make_engine, make_session_factory
+from app.ingest.pipeline import Ingestor, make_analyzer
+from app.itunes.client import ItunesClient
+from app.itunes.genres import SEED_GENRES
+from app.worker.crawl import CrawlReport, crawl
+
+logger = logging.getLogger("app.worker")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m app.worker", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    c = commands.add_parser("crawl", help="read genre charts and ingest new songs")
+    c.add_argument("--limit", type=int, default=50, help="max new songs this run (default 50)")
+    c.add_argument("--workers", type=int, help="parallel downloads (default from settings)")
+    c.add_argument("--chart-size", type=int, help="songs read per genre chart (1-200)")
+    choices = ", ".join(SEED_GENRES.values())
+    c.add_argument(
+        "--genres",
+        nargs="+",
+        metavar="NAME",
+        help=f"only these seed genres, e.g. --genres Rock Metal (choices: {choices})",
+    )
+    c.add_argument("--trigger", choices=["manual", "cron"], default="manual")
+    c.add_argument("--dry-run", action="store_true", help="list candidates, ingest nothing")
+    return parser
+
+
+def select_genres(names: list[str] | None) -> dict[int, str]:
+    if not names:
+        return SEED_GENRES
+    wanted = {n.lower() for n in names}
+    chosen = {gid: name for gid, name in SEED_GENRES.items() if name.lower() in wanted}
+    unknown = wanted - {name.lower() for name in chosen.values()}
+    if unknown:
+        raise SystemExit(f"unknown genre(s): {', '.join(sorted(unknown))}")
+    return chosen
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.limit < 1:
+        raise SystemExit("--limit must be at least 1")
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+    genres = select_genres(args.genres)
+
+    engine = make_engine(settings.database_url)
+    try:
+        with ItunesClient.from_settings(settings) as itunes:
+            ingestor = Ingestor(
+                make_session_factory(engine),
+                itunes,
+                make_analyzer(ClapEmbedder.from_settings(settings)),
+                failure_backoff=timedelta(days=settings.failure_backoff_days),
+                failure_backoff_max=timedelta(days=settings.failure_backoff_max_days),
+            )
+            report = crawl(
+                engine=engine,
+                sessions=make_session_factory(engine),
+                itunes=itunes,
+                ingestor=ingestor,
+                limit=args.limit,
+                workers=args.workers or settings.worker_concurrency,
+                chart_size=args.chart_size or settings.crawl_chart_size,
+                genres=genres,
+                trigger=args.trigger,
+                stale_after=timedelta(hours=settings.stale_run_hours),
+                dry_run=args.dry_run,
+            )
+    finally:
+        engine.dispose()
+
+    result = summarise(report)
+    print(json.dumps(result))
+    write_github_summary(result)
+    return 0
+
+
+def summarise(report: CrawlReport) -> dict[str, object]:
+    result: dict[str, object] = {
+        "locked_out": report.locked_out,
+        "stale_runs_closed": report.stale_runs_closed,
+        "charts_read": report.charts_read,
+        "candidates": len(report.candidates),
+        "no_preview": report.no_preview,
+    }
+    if report.summary:
+        s = report.summary
+        seconds = [r.seconds for r in s.results]
+        result |= {
+            "run_id": s.run_id,
+            "added": s.added,
+            "skipped": s.skipped,
+            "failed": s.failed,
+            "errors": dict(Counter(_error_kind(r.error) for r in s.results if r.error)),
+            "mean_seconds_per_track": round(sum(seconds) / len(seconds), 2) if seconds else None,
+        }
+    return result
+
+
+def _error_kind(error: str) -> str:
+    return error.split(":", 1)[0]
+
+
+def write_github_summary(result: dict[str, object]) -> None:
+    """On GitHub Actions, show the result on the run's page (Job summary)."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    rows = "\n".join(f"| {k} | {v} |" for k, v in result.items())
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"### Catalog crawl\n| | |\n|---|---|\n{rows}\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
