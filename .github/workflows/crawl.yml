@@ -1,0 +1,78 @@
+name: Catalog crawl
+
+# Grows the production catalog: genre charts -> new songs -> features -> Postgres.
+# Audio is downloaded to temp files and deleted right after analysis; nothing is kept.
+#
+# OFF until Task 11 (deploy): it only runs when the repository variable CRAWL_ENABLED
+# is "true" and the MUSICREC_DATABASE_URL secret points at Supabase (use a direct or
+# session-mode connection: the crawl's advisory lock doesn't work through a
+# transaction-mode pooler).
+
+on:
+  schedule:
+    - cron: "17 */6 * * *" # every 6 h, at :17 to avoid the top-of-hour rush on GitHub's scheduler
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max new songs this run"
+        default: "300"
+        required: true
+
+# Never two crawls at once (the advisory lock in the worker is the second line of defence)
+concurrency:
+  group: catalog-crawl
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    if: vars.CRAWL_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      MUSICREC_ENVIRONMENT: production
+      MUSICREC_LOG_JSON: "true"
+      MUSICREC_DATABASE_URL: ${{ secrets.MUSICREC_DATABASE_URL }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install ffmpeg (decodes AAC previews)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install runtime dependencies (exact versions from uv.lock, no dev tools)
+        run: uv sync --locked --no-dev --python 3.11
+
+      # The CLAP model (~0.6 GB) is downloaded once and reused; the key is the pinned
+      # revision, so changing the model in config.py starts a fresh cache.
+      - name: Read the pinned CLAP revision
+        id: clap
+        run: >-
+          echo "revision=$(uv run python -c
+          'from app.core.config import Settings; print(Settings().clap_model_revision)')"
+          >> "$GITHUB_OUTPUT"
+
+      - name: Cache the CLAP model
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: clap-${{ steps.clap.outputs.revision }}
+
+      - name: Apply database migrations
+        run: uv run alembic upgrade head
+
+      - name: Crawl
+        env:
+          # Cache hit: never contact the Hub (faster, no rate limits, no surprises)
+          HF_HUB_OFFLINE: ${{ steps.model-cache.outputs.cache-hit == 'true' && '1' || '0' }}
+          # Inputs go through env vars, never pasted into the script (injection hardening)
+          CRAWL_LIMIT: ${{ inputs.limit || '300' }}
+          CRAWL_TRIGGER: ${{ github.event_name == 'schedule' && 'cron' || 'manual' }}
+        run: uv run python -m app.worker crawl --trigger "$CRAWL_TRIGGER" --limit "$CRAWL_LIMIT"

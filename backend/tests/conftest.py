@@ -10,7 +10,9 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
+from app.ingest.pipeline import Ingestor
 from app.main import create_app
+from tests.ingest_fakes import FakeAnalyzer, FakeItunes
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 TEST_DATABASE_URL = os.environ.get(
@@ -118,3 +120,21 @@ def db_session_factory(db_engine) -> sessionmaker[Session]:
     finally:
         outer.rollback()
         connection.close()
+
+
+# ------------------------------------------------------------ ingestion fakes
+
+
+@pytest.fixture
+def itunes() -> FakeItunes:
+    return FakeItunes()
+
+
+@pytest.fixture
+def analyzer() -> FakeAnalyzer:
+    return FakeAnalyzer()
+
+
+@pytest.fixture
+def ingestor(db_session_factory, itunes, analyzer) -> Ingestor:
+    return Ingestor(db_session_factory, itunes, analyzer)

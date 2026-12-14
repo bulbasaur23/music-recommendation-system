@@ -7,7 +7,7 @@ import httpx
 import pytest
 import respx
 
-from app.itunes.client import ItunesClient, ItunesError
+from app.itunes.client import ItunesClient, ItunesError, ItunesUnavailableError
 from app.itunes.retry import RetryPolicy
 
 API = "https://itunes.apple.com"
@@ -221,9 +221,22 @@ def test_gives_up_after_max_attempts(client, sleeps):
 @pytest.mark.parametrize("status", [400, 404])
 def test_permanent_errors_are_not_retried(client, status):
     route = respx.get(f"{API}/search").mock(return_value=httpx.Response(status))
-    with pytest.raises(ItunesError, match=f"HTTP {status}"):
+    with pytest.raises(ItunesError, match=f"HTTP {status}") as excinfo:
         client.search("x")
     assert route.call_count == 1
+    assert not isinstance(excinfo.value, ItunesUnavailableError)  # the request's fault
+
+
+@respx.mock
+def test_exhausted_retries_mean_itunes_is_unavailable(client, sleeps):
+    """Retries only happen for transient conditions, so running out of them says
+    "can't reach iTunes right now", not "this request is bad" (DNS outage, Task 7)."""
+    respx.get(PREVIEW_URL).mock(side_effect=httpx.ConnectError("getaddrinfo failed"))
+    with (
+        pytest.raises(ItunesUnavailableError, match="getaddrinfo"),
+        client.download_preview(PREVIEW_URL),
+    ):
+        pass
 
 
 @respx.mock
