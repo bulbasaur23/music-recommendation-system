@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[Home]] · [[Task Log]] (what happened in each task) · [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **47 concepts · 40 written ✅ · 7 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **48 concepts · 41 written ✅ · 7 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -53,6 +53,7 @@ flowchart LR
   subgraph SIM["🟡 Similarity & evaluation (Tasks 8, 12)"]
     NORM[Feature Normalisation] --> COS[Cosine Similarity]
     COS --> KNN[kNN]
+    KNN --> ANN[Exact vs Approximate Nearest Neighbour Search]
     KNN --> FUS[Late Fusion of Feature Groups]
     FUS --> EVAL[Evaluating Recommenders]
   end
@@ -108,7 +109,7 @@ flowchart LR
   ING --> BG
   THR & ADV --> BG
 
-  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,DCK,MSB,HF,CI internal-link;
+  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,ANN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,DCK,MSB,HF,CI internal-link;
 ```
 
 ## The data pipeline, mapped to concepts
@@ -148,7 +149,8 @@ flowchart LR
 | [[Cosine Similarity]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 5 |
 | [[Feature Normalisation]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 4 |
 | [[Late Fusion of Feature Groups]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 6 |
-| [[kNN]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 5 |
+| [[kNN]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 6 |
+| [[Exact vs Approximate Nearest Neighbour Search]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | ✅ written | 8 |
 | [[Evaluating Recommenders]] | Similarity & eval | [[Task 12 - Evaluation and README\|12]] | 📌 planned | 3 |
 | [[Configuration and Secrets]] | Backend | [[Task 01 - Backend skeleton\|1]] | ✅ written | 5 |
 | [[FastAPI Internals]] | Backend | [[Task 01 - Backend skeleton\|1]] | ✅ written | 6 |
@@ -163,10 +165,10 @@ flowchart LR
 | [[Threads, the GIL and Parallel IO]] | Backend | [[Task 07 - Worker and cron\|7]] | ✅ written | 6 |
 | [[Alembic Migrations]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
 | [[Fuzzy Search with pg_trgm]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 3 |
-| [[Indexes and Query Plans]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 4 |
+| [[Indexes and Query Plans]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
 | [[Relational Modelling]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 7 |
 | [[SQLAlchemy ORM]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 6 |
-| [[pgvector]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
+| [[pgvector]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 6 |
 | [[Transaction Design]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
 | [[Upserts and ON CONFLICT]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
 | [[Advisory Locks]] | Databases | [[Task 07 - Worker and cron\|7]] | ✅ written | 5 |

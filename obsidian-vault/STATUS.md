@@ -6,7 +6,7 @@ tags: [hub]
 > **Read this first in every session.** Updated after every task.
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 **Current task:** Task 7 done (worker CLI + GitHub Actions cron; local catalog seeded; commit `c2fbf16`). Waiting for the user's go-ahead on Task 8 (similarity engine).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
@@ -37,6 +37,7 @@ tags: [hub]
 | 2026-12-10 | CLAP model `laion/larger_clap_music` via transformers (confirm in Task 5) | music-specific CLAP. **Superseded 2026-12-13**: the checkpoint is broken, see below |
 | 2026-12-10 | Uploads analysed in 30 s windows (≤4 on CPU), averaged | fair comparison with 30 s previews |
 | 2026-12-10 | kNN = brute-force numpy cosine over enabled groups, in memory | exact; toggles change the vector each query; fast to ~100k |
+| 2026-12-14 | Reconfirmed: no HNSW / FAISS (ANN) index; brute force stays | measured exact top-10 over 652 dims: 0.034 ms @ 308, 0.54 ms @ 10k, 7 ms @ 100k; ANN can't serve 63 toggle combinations or the per-group breakdown, and isn't exact. Switch at ~1M tracks to two-stage (HNSW on CLAP → exact re-rank). See [[Exact vs Approximate Nearest Neighbour Search]] |
 | 2026-12-10 | On-demand ingests are permanent; per-IP rate limit ~5/min; catalog cap | spec says "add to database"; protects iTunes quota |
 | 2026-12-10 | Sync ingest/upload with loading UI; switch to background jobs if >60 s | simplest first; measure, then decide |
 | 2026-12-11 | Audio file types git-ignored; LF line endings via .gitattributes | enforce the no-audio rule; Linux deployment targets |

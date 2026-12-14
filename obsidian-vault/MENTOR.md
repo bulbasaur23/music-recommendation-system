@@ -39,6 +39,7 @@ tags: [hub]
 - [[Feature Normalisation]]: z-scores, L2 norm, why scale matters for distance
 - [[Cosine Similarity]]: angle vs distance
 - [[kNN]]: brute force vs approximate (HNSW/IVF), complexity
+- [[Exact vs Approximate Nearest Neighbour Search]] ✅: HNSW and FAISS (IVF, PQ) mechanics, measured brute-force timings, why toggles rule out a single ANN index, when to go two-stage
 - [[Late Fusion of Feature Groups]]: how the toggles combine groups
 - [[Evaluating Recommenders]]: precision@k, genre consistency, the limits of offline metrics
 
