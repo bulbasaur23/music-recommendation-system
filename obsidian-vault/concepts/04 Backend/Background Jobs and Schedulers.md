@@ -43,7 +43,7 @@ Each run gets a **fresh, throwaway Linux machine**: checkout → install → cra
 | **Mutually exclusive** | Postgres advisory lock + Actions concurrency group ([[Advisory Locks]]) |
 | **Bounded** | `--limit`, `timeout-minutes: 60`, a 10 MB download cap |
 | **Observable** | one `ingest_runs` row per run, JSON logs, a Job summary on the run page ([[Structured Logging]]) |
-| **Self-healing** | runs left `running` by a dead process are closed as `failed: stale` by the next run |
+| **Self-healing** | runs left `running` by a dead process are closed as `failed: stale` by the next run; temp previews it left behind are deleted by the next run's sweep (`finally` never runs on a kill) |
 | **Polite to dependencies** | the token bucket for Apple's API ([[Rate Limiting]]); failures back off 1, 2, 4 … 30 days |
 | **Fails loudly on outages** | 5 "iTunes unreachable" results in a row trip a circuit breaker; the run goes red instead of "succeeding" with hundreds of false failures ([[Ingestion Pipelines and Failure Handling]]) |
 | **Efficient** | parallel downloads, serialised analysis ([[Threads, the GIL and Parallel IO]]) |

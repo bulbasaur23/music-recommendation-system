@@ -17,7 +17,7 @@ Whenever anything in the project changes, update **every** affected markdown fil
 `.claude/hooks/docs_sync_check.py` enforces it in two places. It blocks the end of a turn when code changed but no `.md` did, and it denies a `git commit` that stages code without any `.md`.
 
 ## Hard rules
-- Never store or commit audio. Previews and uploads go to temp files that are deleted in `finally`.
+- Never store or commit audio. Previews and uploads go to temp files (`musicrec-*.m4a`) that are deleted in `finally`; a hard-killed process can't run `finally`, so every crawl first runs `sweep_orphaned_previews()` (deletes ours older than 1 h).
 - Secrets live only in `.env` (git-ignored) or in host secret stores.
 - The iTunes API is rate-limited (~20 req/min); always go through `ItunesClient` (token bucket + retries). Audio only via `with client.download_preview(url) as path:`.
 - Anything time/random/network-dependent takes injectable `clock`/`sleep`/`rand`/`http` so tests stay fast and deterministic.

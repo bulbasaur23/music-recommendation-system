@@ -39,7 +39,34 @@ MIN_SEARCH_FETCH = 10
 LOOKUP_BATCH_SIZE = 150  # Apple accepts many comma-separated IDs per lookup call
 ALLOWED_DOWNLOAD_HOST_SUFFIXES = (".apple.com", ".mzstatic.com")
 DOWNLOAD_CHUNK_BYTES = 64 * 1024
+PREVIEW_PREFIX, PREVIEW_SUFFIX = "musicrec-", ".m4a"  # temp file names, see the sweep below
 USER_AGENT = "musicrec/0.1 (music recommendation research project)"
+
+
+def sweep_orphaned_previews(
+    directory: Path | str | None = None,
+    *,
+    older_than_s: float = 3600.0,
+    now: Callable[[], float] = time.time,
+) -> int:
+    """Delete our temp previews left behind by a killed process; returns how many.
+
+    `download_preview` deletes its file in `finally`, but a hard kill (out of memory,
+    a closed terminal, a CI timeout) never runs `finally`. A real download lives for
+    seconds, so a file older than `older_than_s` belongs to a dead process.
+    """
+    folder = Path(directory or tempfile.gettempdir())
+    removed = 0
+    for path in folder.glob(f"{PREVIEW_PREFIX}*{PREVIEW_SUFFIX}"):
+        try:
+            if now() - path.stat().st_mtime > older_than_s:
+                path.unlink()
+                removed += 1
+        except OSError:  # vanished meanwhile, or still open elsewhere: skip it
+            continue
+    if removed:
+        logger.warning("orphaned_previews_deleted", extra={"count": removed, "dir": str(folder)})
+    return removed
 
 
 class ItunesError(Exception):
@@ -172,7 +199,7 @@ class ItunesClient:
     def download_preview(self, url: str) -> Iterator[Path]:
         """Download a preview to a temp file; the file is deleted when the block exits."""
         _check_download_url(url)
-        fd, name = tempfile.mkstemp(prefix="musicrec-", suffix=".m4a")
+        fd, name = tempfile.mkstemp(prefix=PREVIEW_PREFIX, suffix=PREVIEW_SUFFIX)
         os.close(fd)
         path = Path(name)
         try:

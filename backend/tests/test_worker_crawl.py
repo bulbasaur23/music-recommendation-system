@@ -1,6 +1,8 @@
 """Worker: candidate selection, failure backoff, stale runs, the advisory lock, the
 crawl end to end (fakes for iTunes + analysis, real test DB) and parallel batches."""
 
+import os
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -206,7 +208,7 @@ def run_crawl(db_engine, db_session_factory, itunes, analyzer=None, **kwargs) ->
         itunes=itunes,
         ingestor=ingestor,
         genres=GENRES,
-        **({"limit": 4} | kwargs),
+        **({"limit": 4, "temp_dir": Path(tempfile.mkdtemp())} | kwargs),
     )
 
 
@@ -241,6 +243,18 @@ def test_no_readable_chart_at_all_is_an_outage_not_an_empty_crawl(db_engine, db_
 
     with pytest.raises(ItunesError, match="none of the 3 genre charts"):
         run_crawl(db_engine, db_session_factory, down)
+
+
+def test_crawl_deletes_audio_left_by_a_killed_crawl(
+    db_engine, db_session_factory, charts_itunes, tmp_path
+):
+    orphan = tmp_path / "musicrec-killed.m4a"
+    orphan.write_bytes(b"audio")
+    os.utime(orphan, (0, 0))  # ancient
+
+    report = run_crawl(db_engine, db_session_factory, charts_itunes, temp_dir=tmp_path)
+
+    assert report.orphaned_previews_deleted == 1 and not orphan.exists()
 
 
 def test_dry_run_reads_charts_but_ingests_nothing(db_engine, db_session_factory, charts_itunes):

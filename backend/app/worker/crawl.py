@@ -14,6 +14,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
+from pathlib import Path
 from typing import Protocol
 
 from sqlalchemy import Engine, func, select, text
@@ -21,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models import FailedIngest, Track, TrackFeatures
 from app.ingest.pipeline import Ingestor, RunSummary
-from app.itunes.client import ItunesError
+from app.itunes.client import ItunesError, sweep_orphaned_previews
 from app.itunes.genres import SEED_GENRES
 from app.itunes.models import ItunesTrack
 
@@ -44,6 +45,7 @@ class ChartSource(Protocol):
 class CrawlReport:
     locked_out: bool = False  # another crawl was running: we did nothing
     stale_runs_closed: int = 0
+    orphaned_previews_deleted: int = 0  # temp audio left by a killed crawl
     charts_read: int = 0
     candidates: list[int] = field(default_factory=list)
     no_preview: int = 0  # candidates whose lookup had no playable preview
@@ -140,6 +142,7 @@ def crawl(
     trigger: str = "manual",
     stale_after: timedelta = timedelta(hours=2),
     dry_run: bool = False,
+    temp_dir: Path | None = None,  # where previews are downloaded (None = system temp)
 ) -> CrawlReport:
     report = CrawlReport()
     with advisory_lock(engine) as acquired:
@@ -149,6 +152,7 @@ def crawl(
             return report
 
         report.stale_runs_closed = close_stale_runs(sessions, stale_after)
+        report.orphaned_previews_deleted = sweep_orphaned_previews(temp_dir)
 
         charts: list[list[int]] = []
         last_error: ItunesError | None = None
