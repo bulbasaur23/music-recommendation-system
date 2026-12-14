@@ -1,5 +1,6 @@
 """ItunesClient tests. All HTTP is mocked with respx: no real network calls."""
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -7,7 +8,12 @@ import httpx
 import pytest
 import respx
 
-from app.itunes.client import ItunesClient, ItunesError, ItunesUnavailableError
+from app.itunes.client import (
+    ItunesClient,
+    ItunesError,
+    ItunesUnavailableError,
+    sweep_orphaned_previews,
+)
 from app.itunes.retry import RetryPolicy
 
 API = "https://itunes.apple.com"
@@ -327,3 +333,23 @@ def test_empty_download_is_an_error(client):
     respx.get(PREVIEW_URL).mock(return_value=httpx.Response(200, content=b""))
     with pytest.raises(ItunesError, match="empty"), client.download_preview(PREVIEW_URL):
         pass
+
+
+def test_sweep_removes_only_old_preview_files(tmp_path):
+    """A hard-killed process can't run `finally`, so its temp previews stay behind
+    (found in Task 7: 4 files per killed crawl). The next crawl sweeps them."""
+    now = 1_000_000.0
+    old = [tmp_path / "musicrec-aaa.m4a", tmp_path / "musicrec-bbb.m4a"]
+    fresh = tmp_path / "musicrec-ccc.m4a"  # a download in progress right now
+    other = tmp_path / "someone-else.m4a"  # not ours
+    for f in [*old, fresh, other]:
+        f.write_bytes(b"audio")
+    for f in [*old, other]:
+        os.utime(f, (now - 7200, now - 7200))  # 2 h old
+    os.utime(fresh, (now - 10, now - 10))
+
+    removed = sweep_orphaned_previews(tmp_path, older_than_s=3600, now=lambda: now)
+
+    assert removed == 2
+    assert not any(f.exists() for f in old)
+    assert fresh.exists() and other.exists()

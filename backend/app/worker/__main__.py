@@ -102,6 +102,7 @@ def summarise(report: CrawlReport) -> dict[str, object]:
     result: dict[str, object] = {
         "locked_out": report.locked_out,
         "stale_runs_closed": report.stale_runs_closed,
+        "orphaned_previews_deleted": report.orphaned_previews_deleted,
         "charts_read": report.charts_read,
         "candidates": len(report.candidates),
         "no_preview": report.no_preview,

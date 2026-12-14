@@ -4,7 +4,7 @@ task: 7
 status: done
 date: 2026-12-13
 commits: [c2fbf16]
-tests: 154 passed + 10 slow
+tests: 156 passed + 10 slow
 ---
 # Task 07 · Worker and cron
 
@@ -99,9 +99,10 @@ crawl.yml (cron 17 */6 * * *, or manual)          python -m app.worker crawl --l
 | 8 | In seed run 1, many downloads were cut off ("peer closed connection … received 786432 of 1000331 bytes") and 2 tracks failed after 4 attempts | **investigated:** hypothesis "CPU/GIL starvation from analysis slows socket reads" was **rejected** by experiment (40 parallel downloads with CLAP + librosa looping beside them: 0 failures, median 0.23 s, same as idle). The truncations were spread evenly over the whole run, and the same URLs later took 0.2 s. Cause: the network path to Apple's CDN was degraded at the time | none needed for the code: retries saved 53 of 55; under the new rules (error 9) such tracks are not penalised | test a hypothesis with a minimal experiment before "fixing"; "environmental" is a valid conclusion only after the evidence rules out your code |
 | 9 | Seed run 2 "succeeded" with **230 of 250 failed** (`[Errno 11001] getaddrinfo failed`), and all 230 were put on a 1-day backoff | DNS on this PC failed for ~2.5 min (18:12:39–18:15:10 UTC). **Design flaw:** every `ItunesError` was treated as the track's fault. DNS fails instantly and the retry backoff is sub-second, so each track used up its retries at once and the run raced through its whole queue in the outage | `ItunesUnavailableError` (retries exhausted → no backoff) + circuit breaker (5 in a row → run `failed`, non-zero exit) + "no readable chart = outage"; tests written first and mutation-checked; the 232 wrongly benched rows deleted from the dev DB | **blame the right party**; fakes only test the failures you imagined, so a real run in a real environment is part of the test plan |
 | 10 | Repro script: `ModuleNotFoundError: No module named 'app'` | ran from the scratchpad, outside the project's import path | `PYTHONPATH=backend` | scripts outside the package need the path set explicitly |
+| 11 | After the task: **8 `musicrec-*.m4a` files left in `%TEMP%`** (found while checking before a verification crawl) | each hard-killed seed run left its 4 in-flight downloads; timestamps match the kills to the second. `finally` runs on exceptions and Ctrl-C, **not on a process kill** | `sweep_orphaned_previews()` at crawl start deletes our temp previews older than 1 h; tests (unit + crawl-level, temp dir injected) written first | cleanup in `finally` covers errors, not deaths; anything that must never persist needs a sweep by the next run too (same idea as the stale-run reaper) |
 
 ## Verification
-- **Tests:** 154 passed + 10 slow deselected; ruff clean; `alembic upgrade head` (0001 → 0002) and `alembic check` clean.
+- **Tests:** 156 passed + 10 slow deselected; ruff clean; `alembic upgrade head` (0001 → 0002) and `alembic check` clean.
 - **Mutation checks**, each restored afterwards:
   - removing the backoff doubling → 2 tests fail;
   - removing the analysis lock → the parallel test fails;
@@ -117,9 +118,10 @@ crawl.yml (cron 17 */6 * * *, or manual)          python -m app.worker crawl --l
 |---|---|---|---|---|
 | 1 | 300 | 53 | 2 | network to Apple's CDN degraded (many truncated downloads, retries saved most); process killed when the session ended → closed as **stale** by run 2 |
 | 2 | 250 (55 excluded) | 20 | 230 | 2.5-min DNS outage → found the "outage ≠ bad track" flaw (error 9); 232 wrongly benched rows removed after the fix |
-| 3 | 230 (73 excluded) | 215 | 0 | 0 retries; stopped at 215/230 by Claude Code because the PC was low on memory (2 GB free of 15.7 GB); left `running` → the next crawl closes it |
+| 3 | 230 (73 excluded) | 215 | 0 | 0 retries; stopped at 215/230 by Claude Code because the PC was low on memory (2 GB free of 15.7 GB); left `running` → closed by run 4 |
+| 4 (2026-12-14, verification on request) | 20 | 20 | 0 | closed run 3 as stale, **deleted the 8 orphaned previews**, 3 retries, 5.3 s/track on an otherwise idle PC; DB checked directly: 308 tracks = 308 feature rows, all 6 vector sizes correct |
 
-- **Catalog:** 288 tracks, 10 MB database (≈ 35 KB/track including indexes).
+- **Catalog:** 308 tracks after run 4 (288 after the seed), 10 MB database (≈ 35 KB/track including indexes).
 - **Genre balance** (round-robin): every seed genre has 11–21 tracks (Pop 21; Jazz, Metal, R&B/Soul, Electronic, Country 16; … Rock, K-Pop, Classical 11). iTunes' own `primaryGenreName` adds sub-genres (Hard Rock, Pop Latino, House …), 38 distinct values in all.
 - **Throughput:** run 3 managed 10.0 s/track (215 tracks in 36 min) with 4 workers. Per-track wall time (queue + download + analysis) was ~37 s, so throughput was far below the max(D/N, A) ≈ 1–2.5 s estimate. The machine was memory-starved, so this is **not** a clean measurement. Re-measure on the first production (Actions) run, and check the worker's own memory use then.
 - **No audio left behind:** every download is a temp file deleted in `finally` (asserted by the Task 6 e2e tests).
