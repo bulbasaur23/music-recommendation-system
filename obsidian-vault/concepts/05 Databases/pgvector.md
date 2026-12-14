@@ -64,3 +64,4 @@ In `psql`: `SELECT '[3,4]'::vector <-> '[0,0]'::vector;` (expect 5: the 3-4-5 tr
 - [[Embeddings]]
 - [[Indexes and Query Plans]]
 - [[Relational Modelling]]
+- [[Exact vs Approximate Nearest Neighbour Search]]

@@ -44,4 +44,5 @@ After Task 7 seeds about 300 tracks, run `EXPLAIN ANALYZE` on a `similarity(...)
 - [[Relational Modelling]]: constraints create indexes
 - [[Fuzzy Search with pg_trgm]]: GIN + `gin_trgm_ops`
 - [[pgvector]]: vector indexes (and why we skip them)
+- [[Exact vs Approximate Nearest Neighbour Search]]: HNSW in depth, measured brute-force timings
 - [[Alembic Migrations]]: indexes are created in migrations (`CREATE INDEX CONCURRENTLY` on big tables)
