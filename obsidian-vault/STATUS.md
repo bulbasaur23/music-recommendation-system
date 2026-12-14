@@ -7,7 +7,7 @@ tags: [hub]
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-13
-**Current task:** Task 7 done (worker CLI + GitHub Actions cron; local catalog seeded). Waiting for the user's go-ahead on Task 8 (similarity engine).
+**Current task:** Task 7 done (worker CLI + GitHub Actions cron; local catalog seeded; commit `c2fbf16`). Waiting for the user's go-ahead on Task 8 (similarity engine).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list

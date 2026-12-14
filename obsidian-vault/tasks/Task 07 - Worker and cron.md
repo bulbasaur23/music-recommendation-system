@@ -3,7 +3,7 @@ tags: [task]
 task: 7
 status: done
 date: 2026-12-13
-commits: [TBD]
+commits: [c2fbf16]
 tests: 154 passed + 10 slow
 ---
 # Task 07 · Worker and cron
