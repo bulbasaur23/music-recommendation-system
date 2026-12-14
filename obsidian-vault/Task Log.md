@@ -16,7 +16,7 @@ tags: [hub]
 | [[Task 04 - librosa feature extraction\|04 · librosa feature extraction]] | ✅ | 2026-12-12 | `09d7e93` | 94 + 1 live | 12 | 6 |
 | [[Task 05 - CLAP embeddings and zero-shot genre\|05 · CLAP + zero-shot genre]] | ✅ | 2026-12-13 | `425848b` | 115 + 9 slow | 5 | 8 |
 | [[Task 06 - Ingestion pipeline\|06 · Ingestion pipeline]] | ✅ | 2026-12-13 | `f942ec2` | 133 + 10 slow | 3 | 4 |
-| [[Task 07 - Worker and cron\|07 · Worker and cron]] | ✅ | 2026-12-13 | TBD | 154 + 10 slow | 3 | 10 |
+| [[Task 07 - Worker and cron\|07 · Worker and cron]] | ✅ | 2026-12-13 | `c2fbf16` | 154 + 10 slow | 3 | 10 |
 | [[Task 08 - Similarity engine\|08 · Similarity engine]] | ⏭ next | | | | 4 planned | |
 | [[Task 09 - API endpoints\|09 · API endpoints]] | ⬜ | | | | | |
 | [[Task 10 - Frontend\|10 · Frontend]] | ⬜ | | | | | |
