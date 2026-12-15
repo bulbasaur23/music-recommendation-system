@@ -14,7 +14,8 @@ import logging
 import os
 import sys
 from collections import Counter
-from datetime import timedelta
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 
 from app.audio.clap import ClapEmbedder
 from app.core.config import get_settings
@@ -24,7 +25,8 @@ from app.ingest.pipeline import Ingestor, make_analyzer
 from app.itunes.client import ItunesClient
 from app.itunes.genres import CHART_GENRES
 from app.similarity.stats import recompute_stats
-from app.worker.crawl import CrawlReport, crawl
+from app.worker.crawl import CrawlReport, advisory_lock, crawl
+from app.worker.evict import EvictSettings, evict
 from app.worker.planner import PlanSettings
 
 logger = logging.getLogger("app.worker")
@@ -49,6 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--dry-run", action="store_true", help="list candidates, ingest nothing")
 
     commands.add_parser("stats", help="recompute feature_stats (z-score mean/std) from the catalog")
+    e = commands.add_parser("evict", help="delete least recently used songs above the catalog cap")
+    e.add_argument("--dry-run", action="store_true", help="report what would go, delete nothing")
     return parser
 
 
@@ -80,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "stats":
         return run_stats()
+    if args.command == "evict":
+        return run_evict(dry_run=args.dry_run)
     if args.limit < 1:
         raise SystemExit("--limit must be at least 1")
     settings = get_settings()
@@ -120,6 +126,28 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def run_evict(*, dry_run: bool) -> int:
+    """Evict now, under the crawl lock so it never races a crawl's ingest."""
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+    engine = make_engine(settings.database_url)
+    try:
+        with advisory_lock(engine) as acquired:
+            if not acquired:
+                print(json.dumps({"locked_out": True}))
+                return 1
+            report = evict(
+                make_session_factory(engine),
+                now=datetime.now(UTC),
+                cfg=EvictSettings.from_settings(settings),
+                dry_run=dry_run,
+            )
+    finally:
+        engine.dispose()
+    print(json.dumps(asdict(report) | {"dry_run": dry_run}))
+    return 0
+
+
 def summarise(report: CrawlReport) -> dict[str, object]:
     result: dict[str, object] = {
         "locked_out": report.locked_out,
@@ -132,6 +160,7 @@ def summarise(report: CrawlReport) -> dict[str, object]:
         "new_artists": report.new_artists,
         "plan_api_calls": report.plan_api_calls,
         "no_preview": report.no_preview,
+        "evicted": report.evicted,
         "stats_tracks": report.stats_tracks,
     }
     if report.summary:
