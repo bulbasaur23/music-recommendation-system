@@ -19,11 +19,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
-from app.db.models import Artist
+from app.db.models import Artist, Track
 from app.itunes.client import ARTIST_BATCH_SIZE, ItunesError
 from app.itunes.models import ItunesAlbum, ItunesTrack
 from app.similarity.catalog import song_key
@@ -32,6 +32,10 @@ from app.worker.originals import album_is_original, is_by_artist, pick_originals
 logger = logging.getLogger(__name__)
 
 ALBUMS_PER_CHECK = 5  # newest albums/singles looked at per artist and check
+# Songs fetched per artist for the back catalog, as a multiple of the target: Apple's
+# artist lookup also returns features on other artists' songs (Kanye's top 6 held 5),
+# live versions and duplicate releases, which the filter drops.
+TOP_SONGS_FETCH_FACTOR = 3
 
 
 class CatalogSource(Protocol):
@@ -225,3 +229,164 @@ def _reschedule(
             if row is not None:
                 row.newest_release_date = latest
                 row.next_check_at = now + timedelta(days=days)
+
+
+# ---------------------------------------------------------------- back catalog
+
+
+@dataclass(frozen=True)
+class TopSong:
+    """One entry of an artist's top list: the song, and every iTunes id seen for it
+    (a song has several releases; the stored copy may be any of them)."""
+
+    key: str
+    itunes_ids: frozenset[int]
+
+
+def plan_catalog(
+    sessions: sessionmaker[Session],
+    itunes: CatalogSource,
+    *,
+    now: datetime,
+    cfg: PlanSettings,
+    catalog_keys: Collection[str],
+    excluded_ids: Collection[int],
+    budget: RequestBudget,
+) -> tuple[list[ItunesTrack], dict[int, list[TopSong]], Counter[str]]:
+    """Each due artist's top originals (50 for famous artists, 10 for others) that
+    the catalog lacks, in popularity order.
+
+    Due = never checked, or last checked over `backfill_recheck_days` ago; famous
+    artists first. Returns the tracks to ingest, every checked artist's top list
+    (for `apply_ranks` after ingest) and rejection counts. Songs in `excluded_ids`
+    (stored, backing off, recently evicted) keep their place in the top list but
+    are not planned.
+    """
+    recheck_before = now - timedelta(days=cfg.backfill_recheck_days)
+    with sessions() as session:
+        due = [
+            _Due(a.itunes_artist_id, a.name, a.famous, a.newest_release_date)
+            for a in session.scalars(
+                select(Artist)
+                .where(
+                    or_(
+                        Artist.backfill_checked_at.is_(None),
+                        Artist.backfill_checked_at < recheck_before,
+                    )
+                )
+                .order_by(Artist.famous.desc(), Artist.created_at, Artist.itunes_artist_id)
+            )
+        ]
+    # Apple's per-id limit applies to the whole request, so famous artists (top 50)
+    # and others (top 10) go in separate batches.
+    batches = [
+        (group, target)
+        for famous, target in ((True, cfg.famous_top_songs), (False, cfg.other_top_songs))
+        for group in _chunks([a for a in due if a.famous is famous], cfg.artist_batch_size)
+    ]
+
+    planned: list[ItunesTrack] = []
+    tops: dict[int, list[TopSong]] = {}
+    rejected: Counter[str] = Counter()
+    seen_keys = set(catalog_keys)
+    excluded = set(excluded_ids)
+    for i, (batch, target) in enumerate(batches):
+        if budget.remaining < 1:
+            rejected["budget_exhausted"] += sum(len(b) for b, _ in batches[i:])
+            break
+        try:
+            by_artist = itunes.artist_top_songs(
+                [a.artist_id for a in batch], per_artist=target * TOP_SONGS_FETCH_FACTOR
+            )
+        except ItunesError as exc:  # stop this source; finished batches stand
+            logger.warning("plan_source_failed", extra={"source": "catalog", "error": str(exc)})
+            rejected["itunes_error"] += 1
+            break
+        for artist in batch:
+            top, to_ingest = _top_list(
+                by_artist.get(artist.artist_id, []),
+                artist,
+                target,
+                cfg,
+                seen_keys,
+                excluded,
+                rejected,
+            )
+            tops[artist.artist_id] = top
+            planned.extend(to_ingest)
+        with sessions.begin() as session:
+            for artist in batch:
+                if (row := session.get(Artist, artist.artist_id)) is not None:
+                    row.backfill_checked_at = now
+    logger.info(
+        "plan_catalog",
+        extra={"due": len(due), "planned": len(planned), "rejected": dict(rejected)},
+    )
+    return planned, tops, rejected
+
+
+def _top_list(
+    tracks: list[ItunesTrack],
+    artist: _Due,
+    target: int,
+    cfg: PlanSettings,
+    seen_keys: set[str],
+    excluded: set[int],
+    rejected: Counter[str],
+) -> tuple[list[TopSong], list[ItunesTrack]]:
+    originals, why = pick_originals(
+        tracks,
+        artist_id=artist.artist_id,
+        artist_name=artist.name,
+        min_seconds=cfg.min_track_seconds,
+    )
+    rejected.update(why)
+    ids_by_key: dict[str, set[int]] = {}
+    for track in tracks:  # every release of each song, for matching the stored copy
+        ids_by_key.setdefault(song_key(track.artist, track.title), set()).add(track.itunes_track_id)
+    top: list[TopSong] = []
+    to_ingest: list[ItunesTrack] = []
+    for track in originals[:target]:
+        key = song_key(track.artist, track.title)
+        top.append(TopSong(key, frozenset(ids_by_key.get(key, {track.itunes_track_id}))))
+        if key in seen_keys:
+            rejected["duplicate"] += 1  # stored already (perhaps as another release)
+        elif track.itunes_track_id in excluded:
+            rejected["excluded"] += 1
+        else:
+            seen_keys.add(key)
+            to_ingest.append(track)
+    return top, to_ingest
+
+
+def apply_ranks(session: Session, artist_id: int, top: Sequence[TopSong]) -> int:
+    """Write the artist's top list onto stored songs: `artist_rank` = position (1 =
+    most popular) and `ranked_for_artist_id` = this artist. Ranks this artist gave
+    to songs no longer in the list are cleared; other artists' ranks are untouched.
+    Returns how many stored songs are ranked."""
+    rank_of_key = {entry.key: rank for rank, entry in enumerate(top, start=1)}
+    rank_of_id = {i: rank for rank, entry in enumerate(top, start=1) for i in entry.itunes_ids}
+    candidates = session.scalars(
+        select(Track).where(
+            or_(
+                Track.itunes_track_id.in_(list(rank_of_id) or [-1]),
+                Track.itunes_artist_id == artist_id,
+                Track.ranked_for_artist_id == artist_id,
+            )
+        )
+    )
+    ranked = 0
+    for track in candidates:
+        rank = rank_of_id.get(track.itunes_track_id) or rank_of_key.get(
+            song_key(track.artist, track.title)
+        )
+        if rank is not None:
+            track.artist_rank, track.ranked_for_artist_id = rank, artist_id
+            ranked += 1
+        elif track.ranked_for_artist_id == artist_id:
+            track.artist_rank, track.ranked_for_artist_id = None, None
+    return ranked
+
+
+def _chunks(items: Sequence[_Due], size: int) -> list[list[_Due]]:
+    return [list(items[i : i + size]) for i in range(0, len(items), size)]
