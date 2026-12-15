@@ -161,6 +161,9 @@ def summarise(report: CrawlReport) -> dict[str, object]:
         "plan_api_calls": report.plan_api_calls,
         "no_preview": report.no_preview,
         "evicted": report.evicted,
+        "catalog_tracks": report.catalog_tracks,
+        "db_mb": round(report.db_bytes / 1024**2, 1),
+        "db_size_warning": report.db_size_warning,
         "stats_tracks": report.stats_tracks,
     }
     if report.summary:
@@ -187,8 +190,14 @@ def write_github_summary(result: dict[str, object]) -> None:
     if not path:
         return
     rows = "\n".join(f"| {k} | {v} |" for k, v in result.items())
+    warning = (
+        f"\n> **Database size:** {result['db_mb']} MB, over 90% of the budget. "
+        "Lower the catalog cap or move to a bigger database.\n"
+        if result.get("db_size_warning")
+        else ""
+    )
     with open(path, "a", encoding="utf-8") as f:
-        f.write(f"### Catalog crawl\n| | |\n|---|---|\n{rows}\n")
+        f.write(f"### Catalog crawl\n| | |\n|---|---|\n{rows}\n{warning}")
 
 
 if __name__ == "__main__":

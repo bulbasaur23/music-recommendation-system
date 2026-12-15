@@ -44,6 +44,7 @@ class EvictSettings:
     protect_recent_release_days: int = 90
     protect_user_add_days: int = 30
     protect_famous_top_songs: int = 10
+    db_size_budget_mb: int = 500  # Supabase free tier; the crawl warns above 90%
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "EvictSettings":

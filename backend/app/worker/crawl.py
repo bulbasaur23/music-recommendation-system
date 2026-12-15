@@ -11,6 +11,7 @@
       ─► Ingestor.ingest_many(workers=N) ─► mark chart songs charted ─► write artist ranks
       ─► evict least recently used songs above 95% of the cap (app/worker/evict.py)
       ─► refresh feature_stats if stale (also after a failed run)
+      ─► report catalog size and database bytes (warn above 90% of the budget)
 
 Every step is safe to repeat: a crawl that dies half-way is simply run again, and the
 next run continues where it stopped (finished songs are excluded up front).
@@ -74,6 +75,9 @@ class CrawlReport:
     plan_api_calls: int = 0  # iTunes requests spent on release and back-catalog planning
     no_preview: int = 0  # chart songs whose lookup had no playable preview
     evicted: int = 0  # least recently used songs deleted to stay under the cap
+    catalog_tracks: int = 0  # songs at the current feature version, after this run
+    db_bytes: int = 0  # pg_database_size: what the free tier's 500 MB limit counts
+    db_size_warning: bool = False  # db_bytes above 90% of db_size_budget_mb
     summary: RunSummary | None = None  # None for a dry run or a locked-out run
     stats_tracks: int = 0  # songs the feature_stats were recomputed from (0 = already up to date)
 
@@ -176,6 +180,9 @@ def crawl(
     temp_dir: Path | None = None,  # where previews are downloaded (None = system temp)
 ) -> CrawlReport:
     report = CrawlReport()
+    settings = None if cfg and evict_cfg else get_settings()
+    cfg = cfg or PlanSettings.from_settings(settings)
+    evict_cfg = evict_cfg or EvictSettings.from_settings(settings)
     with advisory_lock(engine) as acquired:
         if not acquired:
             logger.warning("crawl_locked_out", extra={"reason": "another crawl is running"})
@@ -189,8 +196,8 @@ def crawl(
                 itunes=itunes,
                 ingestor=ingestor,
                 limit=limit,
-                cfg=cfg or PlanSettings.from_settings(get_settings()),
-                evict_cfg=evict_cfg or EvictSettings.from_settings(get_settings()),
+                cfg=cfg,
+                evict_cfg=evict_cfg,
                 famous=famous,
                 clock=clock,
                 workers=workers,
@@ -209,7 +216,32 @@ def crawl(
             raise
         if not dry_run:  # songs added now, or left by a crawl that died before refreshing
             report.stats_tracks = refresh_stats_if_stale(sessions, ingestor.feature_version)
+        _measure(report, sessions, ingestor.feature_version, evict_cfg.db_size_budget_mb)
     return report
+
+
+def database_size_bytes(session: Session) -> int:
+    """Bytes on disk of the whole database (tables, indexes, TOAST): what the
+    Supabase free tier's 500 MB limit is measured against."""
+    return int(session.scalar(text("SELECT pg_database_size(current_database())")))
+
+
+def _measure(
+    report: CrawlReport, sessions: sessionmaker[Session], feature_version: int, budget_mb: int
+) -> None:
+    with sessions() as session:
+        report.catalog_tracks = session.scalar(
+            select(func.count())
+            .select_from(TrackFeatures)
+            .where(TrackFeatures.feature_version == feature_version)
+        )
+        report.db_bytes = database_size_bytes(session)
+    report.db_size_warning = report.db_bytes > 0.9 * budget_mb * 1024 * 1024
+    if report.db_size_warning:
+        logger.warning(
+            "database_near_budget",
+            extra={"db_mb": round(report.db_bytes / 1024**2, 1), "budget_mb": budget_mb},
+        )
 
 
 def _refresh_stats_after_failure(sessions: sessionmaker[Session], feature_version: int) -> None:
