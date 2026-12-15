@@ -14,13 +14,14 @@ from collections.abc import Collection, Iterable
 from datetime import datetime
 from typing import Protocol
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models import Artist, Track
 from app.itunes.famous_artists import FamousArtist
 from app.itunes.models import ItunesTrack
+from app.similarity.catalog import song_key
 
 logger = logging.getLogger(__name__)
 
@@ -128,13 +129,38 @@ def backfill_track_artists(
     return updated
 
 
-def mark_charted(session: Session, itunes_track_ids: Collection[int], now: datetime) -> int:
-    """Record that these stored songs are on a chart now (eviction protection)."""
-    if not itunes_track_ids:
+def mark_charted(
+    session: Session,
+    itunes_track_ids: Collection[int],
+    now: datetime,
+    keys: Collection[str] = (),
+) -> int:
+    """Record that these stored songs are on a chart now (eviction protection).
+
+    Apple gives every release of a song its own id: the chart may list the single
+    while the album copy is stored. `keys` (song_key of the chart songs) marks the
+    stored copy too, so a charting song is protected whichever release we hold.
+    """
+    wanted = set(keys)
+    same_song = (
+        [
+            row.id
+            for row in session.execute(select(Track.id, Track.artist, Track.title))
+            if song_key(row.artist, row.title) in wanted
+        ]
+        if wanted
+        else []
+    )
+    if not itunes_track_ids and not same_song:
         return 0
     result = session.execute(
         update(Track)
-        .where(Track.itunes_track_id.in_(list(itunes_track_ids)))
+        .where(
+            or_(
+                Track.itunes_track_id.in_(list(itunes_track_ids) or [-1]),
+                Track.id.in_(same_song or [-1]),
+            )
+        )
         .values(last_charted_at=now)
     )
     return result.rowcount

@@ -744,3 +744,20 @@ def test_only_artists_of_chart_songs_that_pass_the_filter_are_registered(
     assert report.new_artists == 1  # Chart Act only
     with db_session_factory() as s:
         assert s.get(Artist, 7002) is None and s.get(Artist, 7003) is None
+
+
+def test_a_charting_song_stored_under_another_release_id_is_marked_charted(
+    db_engine, db_session_factory, planning_itunes
+):
+    # the album copy, stored earlier from the back catalog
+    Ingestor(db_session_factory, planning_itunes, FakeAnalyzer()).ingest_track(act(101, "Song 1"))
+    before = datetime.now(UTC)
+
+    report = run_crawl(
+        db_engine, db_session_factory, planning_itunes, genres={14: "Pop"}, dry_run=True
+    )
+
+    assert 900_001 not in report.candidates  # the chart's single is the same song
+    with db_session_factory() as s:
+        charted = s.scalar(select(Track.last_charted_at).where(Track.itunes_track_id == 900_101))
+    assert charted is not None and charted >= before  # protected from eviction while charting

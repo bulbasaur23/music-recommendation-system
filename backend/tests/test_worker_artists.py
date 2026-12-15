@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.db.models import Artist, Track
 from app.itunes.famous_artists import FAMOUS_ARTISTS, FamousArtist
 from app.itunes.genres import CHART_GENRES, SEED_GENRES
+from app.similarity.catalog import song_key
 from app.worker.artists import (
     backfill_track_artists,
     mark_charted,
@@ -134,6 +135,22 @@ def test_mark_charted_sets_last_charted_at(db_session_factory):
     with db_session_factory() as s:
         got = dict(s.execute(select(Track.itunes_track_id, Track.last_charted_at)).all())
     assert got == {900_001: NOW, 900_002: None}
+
+
+def test_mark_charted_also_marks_the_same_song_stored_under_another_release(db_session_factory):
+    with db_session_factory.begin() as s:  # the album copy is stored; the single charts
+        s.add_all(
+            [
+                stored_track(1, title="Hello", artist="Adele"),
+                stored_track(2, title="Hello (feat. Nobody)", artist="Adele"),  # same song_key
+                stored_track(3, title="Hello", artist="Lionel Richie"),  # another song
+            ]
+        )
+    with db_session_factory.begin() as s:
+        assert mark_charted(s, [900_099], NOW, keys={song_key("Adele", "Hello")}) == 2
+    with db_session_factory() as s:
+        got = dict(s.execute(select(Track.itunes_track_id, Track.last_charted_at)).all())
+    assert got == {900_001: NOW, 900_002: NOW, 900_003: None}
 
 
 def test_chart_genres_are_the_english_language_seed_genres():
