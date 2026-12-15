@@ -3,12 +3,21 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
+from sqlalchemy import select
+
 from app.core.config import Settings
-from app.db.models import Artist
+from app.db.models import Artist, Track
 from app.itunes.client import ItunesError
 from app.itunes.models import ItunesAlbum
 from app.similarity.catalog import song_key
-from app.worker.planner import PlanSettings, RequestBudget, plan_releases
+from app.worker.planner import (
+    PlanSettings,
+    RequestBudget,
+    TopSong,
+    apply_ranks,
+    plan_catalog,
+    plan_releases,
+)
 from tests.ingest_fakes import FakeItunes, itrack
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
@@ -232,3 +241,181 @@ def test_request_budget_counts_calls_since_it_started():
     budget = RequestBudget(itunes, 3)
     itunes.api_calls = 9
     assert budget.remaining == 1
+
+
+# ------------------------------------------------------- back catalog (part 2)
+
+
+def stored(sessions, n: int, title: str, artist="Ozzy Osbourne", artist_id=OZZY, **kw) -> int:
+    with sessions.begin() as s:
+        t = Track(
+            itunes_track_id=900_000 + n,
+            title=title,
+            artist=artist,
+            itunes_artist_id=artist_id,
+            preview_url=f"https://audio-ssl.itunes.apple.com/previews/{n}.m4a",
+            source="worker",
+            **kw,
+        )
+        s.add(t)
+        s.flush()
+        return t.id
+
+
+def top_songs(*titles: str, artist="Ozzy Osbourne", artist_id=OZZY, start=1):
+    return [
+        itrack(start + i, title=t, artist=artist, artist_id=artist_id) for i, t in enumerate(titles)
+    ]
+
+
+def plan_back(sessions, itunes, catalog_keys=(), excluded=(), max_requests=60, cfg=CFG):
+    return plan_catalog(
+        sessions,
+        itunes,
+        now=NOW,
+        cfg=cfg,
+        catalog_keys=set(catalog_keys),
+        excluded_ids=set(excluded),
+        budget=RequestBudget(itunes, max_requests),
+    )
+
+
+def ranks(sessions) -> dict[str, tuple[int | None, int | None]]:
+    with sessions() as s:
+        return {t.title: (t.artist_rank, t.ranked_for_artist_id) for t in s.scalars(select(Track))}
+
+
+def test_back_catalog_plans_the_top_10_missing_originals_in_popularity_order(db_session_factory):
+    add_artist(db_session_factory, ADELE, "Adele")
+    titles = [f"Song {i}" for i in range(1, 15)]
+    itunes = FakeItunes()
+    itunes.top_by_artist[ADELE] = top_songs(
+        "Song 1", "Song 1 (Live)", *titles[1:], artist="Adele", artist_id=ADELE
+    )
+
+    tracks, tops, rejected = plan_back(db_session_factory, itunes)
+
+    assert [t.title for t in tracks] == titles[:10]
+    assert [s.key for s in tops[ADELE]] == [song_key("Adele", t) for t in titles[:10]]
+    assert rejected["marker"] == 1
+    assert artist_row(db_session_factory, ADELE).backfill_checked_at == NOW
+
+
+def test_famous_artists_get_their_top_50(db_session_factory):
+    add_artist(db_session_factory, OZZY, famous=True)
+    add_artist(db_session_factory, ADELE, "Adele")
+    itunes = FakeItunes()
+    itunes.top_by_artist[OZZY] = top_songs(*[f"Ozzy {i}" for i in range(80)])
+    itunes.top_by_artist[ADELE] = top_songs(
+        *[f"Adele {i}" for i in range(80)], artist="Adele", artist_id=ADELE, start=500
+    )
+    asked = []
+    real = itunes.artist_top_songs
+    itunes.artist_top_songs = lambda ids, per_artist: (
+        asked.append((list(ids), per_artist)) or real(ids, per_artist)
+    )
+
+    tracks, tops, _ = plan_back(db_session_factory, itunes)
+
+    assert len(tops[OZZY]) == 50 and len(tops[ADELE]) == 10
+    assert asked == [([OZZY], 150), ([ADELE], 30)]  # famous batched apart, 3x the target
+    assert [t.title for t in tracks[:2]] == ["Ozzy 0", "Ozzy 1"]  # famous first
+
+
+def test_songs_already_stored_under_another_release_get_their_rank_not_a_second_copy(
+    db_session_factory,
+):
+    add_artist(db_session_factory)
+    stored(db_session_factory, 77, "Crazy Train (2002 Remaster)")
+    itunes = FakeItunes()
+    itunes.top_by_artist[OZZY] = top_songs("Crazy Train", "No More Tears")
+    catalog = {song_key("Ozzy Osbourne", "Crazy Train (2002 Remaster)")}
+
+    tracks, tops, _ = plan_back(db_session_factory, itunes, catalog_keys=catalog)
+    assert [t.title for t in tracks] == ["No More Tears"]
+
+    stored(db_session_factory, 2, "No More Tears")  # as if ingested
+    with db_session_factory.begin() as s:
+        assert apply_ranks(s, OZZY, tops[OZZY]) == 2
+    assert ranks(db_session_factory) == {
+        "Crazy Train (2002 Remaster)": (1, OZZY),
+        "No More Tears": (2, OZZY),
+    }
+
+
+def test_songs_in_eviction_cooldown_or_backoff_are_not_planned(db_session_factory):
+    add_artist(db_session_factory)
+    itunes = FakeItunes()
+    itunes.top_by_artist[OZZY] = top_songs("Evicted", "Backing Off", "Fresh")
+
+    tracks, tops, rejected = plan_back(db_session_factory, itunes, excluded={900_001, 900_002})
+
+    assert [t.title for t in tracks] == ["Fresh"]
+    assert len(tops[OZZY]) == 3  # still in the top list: ranks don't shift
+    assert rejected["excluded"] == 2
+
+
+def test_ranks_are_cleared_for_songs_that_left_the_top_list(db_session_factory):
+    stored(db_session_factory, 1, "Was Top", artist_rank=1, ranked_for_artist_id=OZZY)
+    stored(db_session_factory, 2, "Still Top", artist_rank=2, ranked_for_artist_id=OZZY)
+    stored(db_session_factory, 3, "Kanye's pick", artist_rank=4, ranked_for_artist_id=KANYE)
+    top = [TopSong(song_key("Ozzy Osbourne", "Still Top"), frozenset({900_002}))]
+
+    with db_session_factory.begin() as s:
+        apply_ranks(s, OZZY, top)
+
+    assert ranks(db_session_factory) == {
+        "Was Top": (None, None),
+        "Still Top": (1, OZZY),
+        "Kanye's pick": (4, KANYE),  # another artist's ranking is not touched
+    }
+
+
+def test_a_joint_song_filed_under_the_co_artist_is_ranked_for_this_artist(db_session_factory):
+    credit = "Eslabon Armado & Peso Pluma"
+    add_artist(db_session_factory, 1500139475, "Peso Pluma")
+    itunes = FakeItunes()
+    itunes.top_by_artist[1500139475] = top_songs(
+        "Ella Baila Sola", artist=credit, artist_id=1482429034
+    )
+
+    tracks, tops, _ = plan_back(db_session_factory, itunes)
+    assert [t.title for t in tracks] == ["Ella Baila Sola"]
+
+    stored(db_session_factory, 1, "Ella Baila Sola", artist=credit, artist_id=1482429034)
+    with db_session_factory.begin() as s:
+        apply_ranks(s, 1500139475, tops[1500139475])
+    assert ranks(db_session_factory) == {"Ella Baila Sola": (1, 1500139475)}
+
+
+def test_an_artist_is_rechecked_only_after_30_days(db_session_factory):
+    add_artist(db_session_factory, OZZY, backfill_checked_at=NOW - timedelta(days=29))
+    add_artist(db_session_factory, ADELE, "Adele", backfill_checked_at=NOW - timedelta(days=31))
+    itunes = FakeItunes()
+    asked = []
+    real = itunes.artist_top_songs
+    itunes.artist_top_songs = lambda ids, per_artist: (
+        asked.append(list(ids)) or real(ids, per_artist)
+    )
+
+    plan_back(db_session_factory, itunes)
+
+    assert asked == [[ADELE]]
+    assert artist_row(db_session_factory, OZZY).backfill_checked_at == NOW - timedelta(days=29)
+
+
+def test_back_catalog_stops_at_the_budget_and_on_itunes_errors(db_session_factory):
+    add_artist(db_session_factory, OZZY)
+    add_artist(db_session_factory, ADELE, "Adele")
+    one = replace(CFG, artist_batch_size=1)
+    itunes = FakeItunes()
+    itunes.top_by_artist[OZZY] = top_songs("A")
+
+    tracks, _, rejected = plan_back(db_session_factory, itunes, max_requests=1, cfg=one)
+    assert [t.title for t in tracks] == ["A"]
+    assert artist_row(db_session_factory, ADELE).backfill_checked_at is None
+
+    itunes.artist_errors = ItunesError("HTTP 503")
+    tracks, _, rejected = plan_back(db_session_factory, itunes, cfg=one)
+    assert tracks == [] and rejected["itunes_error"] == 1
+    assert artist_row(db_session_factory, ADELE).backfill_checked_at is None
