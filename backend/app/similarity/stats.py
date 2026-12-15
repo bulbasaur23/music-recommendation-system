@@ -105,21 +105,30 @@ def recompute_stats(sessions: sessionmaker[Session], feature_version: int = FEAT
 
 
 def stats_are_stale(session: Session, feature_version: int = FEATURE_VERSION) -> bool:
-    """True if the stored stats are missing or were computed over a different number of
-    songs than the catalog now holds.
+    """True if the stored stats no longer describe the catalog: they are missing,
+    were computed over a different number of songs, or any song's features were
+    stored after they were computed.
 
-    Counting is cheap and catches every way the catalog has changed so far (it only
-    grows). Swapping songs at a constant size (eviction, Task 8b) must recompute itself.
+    The last check catches a swap at constant size: once the catalog is at its cap,
+    eviction deletes about as many songs as a crawl adds, so the count alone would
+    stop changing exactly when the catalog changes most.
     """
     stats = load_stats(session, feature_version)
     if stats is None:
         return True
-    songs = session.scalar(
-        select(func.count())
-        .select_from(TrackFeatures)
-        .where(TrackFeatures.feature_version == feature_version)
+    songs, newest = session.execute(
+        select(func.count(), func.max(TrackFeatures.created_at)).where(
+            TrackFeatures.feature_version == feature_version
+        )
+    ).one()
+    if any(s.n_tracks != songs for s in stats.values()):
+        return True
+    computed = session.scalar(
+        select(func.min(FeatureStats.computed_at)).where(
+            FeatureStats.feature_version == feature_version
+        )
     )
-    return any(s.n_tracks != songs for s in stats.values())
+    return newest is not None and computed is not None and newest > computed
 
 
 def refresh_stats_if_stale(

@@ -37,3 +37,33 @@ def test_clap_revision_must_be_a_full_commit_hash(monkeypatch, revision):
     monkeypatch.setenv("MUSICREC_CLAP_MODEL_REVISION", revision)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_retention_defaults():
+    s = Settings(_env_file=None)
+    assert s.catalog_cap == 50_000
+    assert s.evict_start_fraction == 0.95
+    assert s.evict_target_fraction == 0.90
+    assert s.famous_top_songs == 50
+    assert s.other_top_songs == 10
+    assert s.plan_max_requests == 60
+    assert s.db_size_budget_mb == 500
+    assert s.chart_share == 0.25
+
+
+@pytest.mark.parametrize("share", ["-0.1", "1.5"])
+def test_chart_share_is_a_fraction(monkeypatch, share):
+    monkeypatch.setenv("MUSICREC_CHART_SHARE", share)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_evict_target_must_be_below_start(monkeypatch):
+    monkeypatch.setenv("MUSICREC_EVICT_START_FRACTION", "0.9")
+    monkeypatch.setenv("MUSICREC_EVICT_TARGET_FRACTION", "0.95")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_charts_are_read_from_the_us_and_uk_stores_by_default():
+    assert Settings(_env_file=None).chart_countries == ["US", "GB"]

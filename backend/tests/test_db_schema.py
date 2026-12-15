@@ -9,7 +9,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
 from app.db.base import Base, include_object
-from app.db.models import FEATURE_GROUPS, FeatureStats, Track, TrackFeatures
+from app.db.models import (
+    FEATURE_GROUPS,
+    Artist,
+    EvictedTrack,
+    FeatureStats,
+    Track,
+    TrackFeatures,
+)
 
 
 def make_track(**overrides) -> Track:
@@ -175,3 +182,41 @@ def test_trigram_search_finds_misspelled_query(db):
     ).one()
 
     assert best.title == "Blinding Lights"
+
+
+# ------------------------------------------------- Task 8b: artists, retention
+
+
+def test_artist_defaults(db):
+    artist = Artist(itunes_artist_id=1, name="A")
+    db.add(artist)
+    db.flush()
+    db.refresh(artist)
+    assert artist.famous is False
+    assert artist.next_check_at is not None  # new artists are due at once
+    assert artist.newest_release_date is None
+    assert artist.backfill_checked_at is None
+
+
+def test_artist_rank_must_be_positive(db):
+    db.add(make_track(artist_rank=0))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_evicted_track_round_trip(db):
+    db.add(EvictedTrack(itunes_track_id=42))
+    db.flush()
+    row = db.get(EvictedTrack, 42)
+    db.refresh(row)
+    assert row.evicted_at is not None
+
+
+def test_track_remembers_whose_top_list_ranked_it(db):
+    """A joint song is filed under the first-credited artist; the rank belongs to
+    the artist whose top list it is in."""
+    track = make_track(itunes_artist_id=1482429034, artist_rank=1, ranked_for_artist_id=1500139475)
+    db.add(track)
+    db.flush()
+    db.refresh(track)
+    assert (track.itunes_artist_id, track.ranked_for_artist_id) == (1482429034, 1500139475)

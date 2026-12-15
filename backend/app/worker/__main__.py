@@ -14,7 +14,10 @@ import logging
 import os
 import sys
 from collections import Counter
-from datetime import timedelta
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.audio.clap import ClapEmbedder
 from app.core.config import get_settings
@@ -22,9 +25,11 @@ from app.core.logging import configure_logging
 from app.db.session import make_engine, make_session_factory
 from app.ingest.pipeline import Ingestor, make_analyzer
 from app.itunes.client import ItunesClient
-from app.itunes.genres import SEED_GENRES
-from app.similarity.stats import recompute_stats
-from app.worker.crawl import CrawlReport, crawl
+from app.itunes.genres import CHART_GENRES
+from app.similarity.stats import recompute_stats, refresh_stats_if_stale
+from app.worker.crawl import CrawlReport, advisory_lock, crawl
+from app.worker.evict import EvictSettings, evict
+from app.worker.planner import PlanSettings
 
 logger = logging.getLogger("app.worker")
 
@@ -37,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--limit", type=int, default=50, help="max new songs this run (default 50)")
     c.add_argument("--workers", type=int, help="parallel downloads (default from settings)")
     c.add_argument("--chart-size", type=int, help="songs read per genre chart (1-200)")
-    choices = ", ".join(SEED_GENRES.values())
+    choices = ", ".join(CHART_GENRES.values())
     c.add_argument(
         "--genres",
         nargs="+",
@@ -48,6 +53,8 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--dry-run", action="store_true", help="list candidates, ingest nothing")
 
     commands.add_parser("stats", help="recompute feature_stats (z-score mean/std) from the catalog")
+    e = commands.add_parser("evict", help="delete least recently used songs above the catalog cap")
+    e.add_argument("--dry-run", action="store_true", help="report what would go, delete nothing")
     return parser
 
 
@@ -66,9 +73,9 @@ def run_stats() -> int:
 
 def select_genres(names: list[str] | None) -> dict[int, str]:
     if not names:
-        return SEED_GENRES
+        return CHART_GENRES
     wanted = {n.lower() for n in names}
-    chosen = {gid: name for gid, name in SEED_GENRES.items() if name.lower() in wanted}
+    chosen = {gid: name for gid, name in CHART_GENRES.items() if name.lower() in wanted}
     unknown = wanted - {name.lower() for name in chosen.values()}
     if unknown:
         raise SystemExit(f"unknown genre(s): {', '.join(sorted(unknown))}")
@@ -79,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "stats":
         return run_stats()
+    if args.command == "evict":
+        return run_evict(dry_run=args.dry_run)
     if args.limit < 1:
         raise SystemExit("--limit must be at least 1")
     settings = get_settings()
@@ -101,9 +110,11 @@ def main(argv: list[str] | None = None) -> int:
                 itunes=itunes,
                 ingestor=ingestor,
                 limit=args.limit,
+                cfg=PlanSettings.from_settings(settings),
                 workers=args.workers or settings.worker_concurrency,
                 chart_size=args.chart_size or settings.crawl_chart_size,
                 genres=genres,
+                countries=settings.chart_countries,
                 trigger=args.trigger,
                 stale_after=timedelta(hours=settings.stale_run_hours),
                 dry_run=args.dry_run,
@@ -117,6 +128,38 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def run_evict(*, dry_run: bool) -> int:
+    """Evict now, under the crawl lock so it never races a crawl's ingest."""
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+    engine = make_engine(settings.database_url)
+    try:
+        with advisory_lock(engine) as acquired:
+            if not acquired:
+                print(json.dumps({"locked_out": True}))
+                return 1
+            result = evict_now(
+                make_session_factory(engine),
+                now=datetime.now(UTC),
+                cfg=EvictSettings.from_settings(settings),
+                dry_run=dry_run,
+            )
+    finally:
+        engine.dispose()
+    print(json.dumps(result))
+    return 0
+
+
+def evict_now(
+    sessions: sessionmaker[Session], *, now: datetime, cfg: EvictSettings, dry_run: bool
+) -> dict[str, object]:
+    """Evict, then refresh the normalisation stats if they are stale (a real run
+    only), so search never ranks with stats from a catalog that no longer exists."""
+    report = evict(sessions, now=now, cfg=cfg, dry_run=dry_run)
+    stats_tracks = 0 if dry_run else refresh_stats_if_stale(sessions)
+    return asdict(report) | {"dry_run": dry_run, "stats_tracks": stats_tracks}
+
+
 def summarise(report: CrawlReport) -> dict[str, object]:
     result: dict[str, object] = {
         "locked_out": report.locked_out,
@@ -124,7 +167,15 @@ def summarise(report: CrawlReport) -> dict[str, object]:
         "orphaned_previews_deleted": report.orphaned_previews_deleted,
         "charts_read": report.charts_read,
         "candidates": len(report.candidates),
+        "candidates_by_reason": report.candidates_by_reason,
+        "rejected": report.rejected,
+        "new_artists": report.new_artists,
+        "plan_api_calls": report.plan_api_calls,
         "no_preview": report.no_preview,
+        "evicted": report.evicted,
+        "catalog_tracks": report.catalog_tracks,
+        "db_mb": round(report.db_bytes / 1024**2, 1),
+        "db_size_warning": report.db_size_warning,
         "stats_tracks": report.stats_tracks,
     }
     if report.summary:
@@ -151,8 +202,14 @@ def write_github_summary(result: dict[str, object]) -> None:
     if not path:
         return
     rows = "\n".join(f"| {k} | {v} |" for k, v in result.items())
+    warning = (
+        f"\n> **Database size:** {result['db_mb']} MB, over 90% of the budget. "
+        "Lower the catalog cap or move to a bigger database.\n"
+        if result.get("db_size_warning")
+        else ""
+    )
     with open(path, "a", encoding="utf-8") as f:
-        f.write(f"### Catalog crawl\n| | |\n|---|---|\n{rows}\n")
+        f.write(f"### Catalog crawl\n| | |\n|---|---|\n{rows}\n{warning}")
 
 
 if __name__ == "__main__":

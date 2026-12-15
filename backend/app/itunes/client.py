@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.core.config import Settings
-from app.itunes.models import ItunesTrack
+from app.itunes.models import ItunesAlbum, ItunesTrack
 from app.itunes.rate_limiter import TokenBucket
 from app.itunes.retry import RETRYABLE_STATUS, RetryPolicy
 
@@ -37,6 +37,14 @@ T = TypeVar("T")
 # to apply the limit before its own filtering, so we over-fetch and trim.
 MIN_SEARCH_FETCH = 10
 LOOKUP_BATCH_SIZE = 150  # Apple accepts many comma-separated IDs per lookup call
+# Artist/album lookups return many rows per id (the limit applies per id). Measured
+# live 2026-12-15: no truncation at 100 artists x 20 songs (2,100 rows) or 25 x 100
+# (2,438 rows); 100 album tracklists answered 100/100. Guarded by test_itunes_live.py.
+# Planners keep ids x per-id limit within MAX_LOOKUP_ROWS: beyond what was measured,
+# Apple might silently drop artists (a famous batch of 50 x 150 would be ~7,500 rows).
+ARTIST_BATCH_SIZE = 50
+ALBUM_BATCH_SIZE = 100
+MAX_LOOKUP_ROWS = 2_400
 ALLOWED_DOWNLOAD_HOST_SUFFIXES = (".apple.com", ".mzstatic.com")
 DOWNLOAD_CHUNK_BYTES = 64 * 1024
 PREVIEW_PREFIX, PREVIEW_SUFFIX = "musicrec-", ".m4a"  # temp file names, see the sweep below
@@ -113,6 +121,7 @@ class ItunesClient:
         self._limiter = limiter or TokenBucket.per_minute(20, burst=3)
         self._retry = retry or RetryPolicy()
         self._max_preview_bytes = max_preview_bytes
+        self.api_calls = 0  # HTTP requests made (the crawl planner budgets these)
         self._sleep = sleep
 
     @classmethod
@@ -175,13 +184,59 @@ class ItunesClient:
             tracks.extend(_parse_results(data))
         return tracks
 
+    def artist_albums(
+        self, artist_ids: Iterable[int], per_artist: int = 5
+    ) -> dict[int, list[ItunesAlbum]]:
+        """Each artist's newest albums and singles (``sort=recent``), keyed by the
+        artist that was asked for (see ``_group_by_requested_artist``)."""
+        grouped: dict[int, list[ItunesAlbum]] = {}
+        for data in self._lookup_batches(
+            artist_ids,
+            ARTIST_BATCH_SIZE,
+            entity="album",
+            sort="recent",
+            limit=_clamp(per_artist),
+        ):
+            for owner, raw in _group_by_requested_artist(data):
+                if (album := ItunesAlbum.from_api(raw)) is not None:
+                    grouped.setdefault(owner, []).append(album)
+        return grouped
+
+    def album_tracks(self, collection_ids: Iterable[int]) -> list[ItunesTrack]:
+        """The full tracklists of these albums (playable songs only)."""
+        tracks: list[ItunesTrack] = []
+        for data in self._lookup_batches(
+            collection_ids, ALBUM_BATCH_SIZE, entity="song", limit=200
+        ):
+            tracks.extend(_parse_results(data))
+        return tracks
+
+    def artist_top_songs(
+        self, artist_ids: Iterable[int], per_artist: int
+    ) -> dict[int, list[ItunesTrack]]:
+        """Each artist's songs in Apple's default order (popularity), keyed by the
+        artist that was asked for. Includes joint songs filed under a co-artist's id
+        and features on other artists' songs; the caller decides what counts."""
+        grouped: dict[int, list[ItunesTrack]] = {}
+        for data in self._lookup_batches(
+            artist_ids, ARTIST_BATCH_SIZE, entity="song", limit=_clamp(per_artist)
+        ):
+            for owner, raw in _group_by_requested_artist(data):
+                if (track := ItunesTrack.from_api(raw)) is not None:
+                    grouped.setdefault(owner, []).append(track)
+        return grouped
+
     def lookup_one(self, track_id: int) -> ItunesTrack | None:
         found = self.lookup([track_id])
         return found[0] if found else None
 
-    def top_song_ids(self, genre_id: int, limit: int = 100) -> list[int]:
+    def top_song_ids(
+        self, genre_id: int, limit: int = 100, country: str | None = None
+    ) -> list[int]:
+        """A genre's Top Songs chart in one store (default: the client's country)."""
+        store = (country or self.country).lower()
         url = (
-            f"{self.api_base}/{self.country.lower()}/rss/topsongs/"
+            f"{self.api_base}/{store}/rss/topsongs/"
             f"limit={max(1, min(limit, 200))}/genre={genre_id}/json"
         )
         entries = self._get_json(url).get("feed", {}).get("entry", [])
@@ -210,7 +265,20 @@ class ItunesClient:
 
     # ------------------------------------------------------------ internals
 
+    def _lookup_batches(
+        self, ids: Iterable[int], batch_size: int, **params: object
+    ) -> Iterator[dict[str, Any]]:
+        unique = list(dict.fromkeys(int(i) for i in ids))  # dedupe, keep order
+        for start in range(0, len(unique), batch_size):
+            batch = unique[start : start + batch_size]
+            yield self._get_json(
+                f"{self.api_base}/lookup",
+                params={"id": ",".join(map(str, batch)), "country": self.country, **params},
+            )
+
     def _get_json(self, url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        self.api_calls += 1  # one per request we make; retries don't count
+
         def call() -> dict[str, Any]:
             self._limiter.acquire()
             response = self._http.get(url, params=params)
@@ -269,6 +337,26 @@ def _raise_for_status(response: httpx.Response) -> None:
         raise _RetryableError(f"HTTP {status}", response.headers.get("Retry-After"))
     if status >= 400:
         raise ItunesError(f"HTTP {status} from {response.request.url}")
+
+
+def _clamp(limit: int) -> int:
+    return max(1, min(int(limit), 200))  # Apple's per-id result limit
+
+
+def _group_by_requested_artist(data: dict[str, Any]) -> Iterator[tuple[int, dict[str, Any]]]:
+    """Pair each result with the requested artist it was returned for.
+
+    A batched artist lookup lists each requested artist's own row, then that
+    artist's results (verified live 2026-12-15). A row's ``artistId`` is not enough:
+    "Eslabon Armado & Peso Pluma" is filed under Eslabon Armado's id even when it
+    came back for Peso Pluma. Rows before the first artist row have no owner.
+    """
+    owner: int | None = None
+    for raw in data.get("results", []):
+        if raw.get("wrapperType") == "artist":
+            owner = raw.get("artistId")
+        elif owner is not None:
+            yield owner, raw
 
 
 def _parse_results(data: dict[str, Any]) -> list[ItunesTrack]:

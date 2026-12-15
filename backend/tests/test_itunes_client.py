@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -14,6 +15,7 @@ from app.itunes.client import (
     ItunesUnavailableError,
     sweep_orphaned_previews,
 )
+from app.itunes.models import ItunesAlbum
 from app.itunes.retry import RetryPolicy
 
 API = "https://itunes.apple.com"
@@ -353,3 +355,213 @@ def test_sweep_removes_only_old_preview_files(tmp_path):
     assert removed == 2
     assert not any(f.exists() for f in old)
     assert fresh.exists() and other.exists()
+
+
+# ------------------------------------------------- artists and albums (8b)
+
+
+def album(collection_id: int = 10, artist_id: int = 886834, **overrides) -> dict:
+    """A trimmed copy of a real `entity=album` lookup result."""
+    return {
+        "wrapperType": "collection",
+        "collectionType": "Album",
+        "collectionId": collection_id,
+        "collectionName": f"Album {collection_id}",
+        "artistId": artist_id,
+        "artistName": "Ozzy Osbourne",
+        "releaseDate": "2022-09-09T07:00:00Z",
+        "trackCount": 13,
+    } | overrides
+
+
+ARTIST_ROW = {"wrapperType": "artist", "artistType": "Artist", "artistId": 886834}
+
+
+@respx.mock
+def test_lookup_parses_artist_id_release_date_and_collection(client):
+    respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    song(1, artistId=886834, collectionId=42, releaseDate="1980-09-12T07:00:00Z")
+                ]
+            },
+        )
+    )
+    (track,) = client.lookup([1])
+    assert track.artist_id == 886834
+    assert track.release_date == date(1980, 9, 12)
+    assert track.collection_id == 42
+
+
+@respx.mock
+def test_missing_release_date_and_ids_parse_as_none(client):
+    respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(
+            200,
+            json={"results": [song(1), song(2, releaseDate="not a date"), song(3, releaseDate="")]},
+        )
+    )
+    tracks = client.lookup([1, 2, 3])
+    assert [(t.artist_id, t.release_date, t.collection_id) for t in tracks] == [
+        (None, None, None)
+    ] * 3
+
+
+def test_album_without_ids_is_not_parsed():
+    assert ItunesAlbum.from_api(album()) is not None
+    assert ItunesAlbum.from_api(album(collectionId=None)) is None
+    assert ItunesAlbum.from_api(album(artistId=None)) is None
+    assert ItunesAlbum.from_api(album(releaseDate=None)).release_date is None
+    assert ItunesAlbum.from_api(ARTIST_ROW) is None
+    assert ItunesAlbum.from_api(song(1)) is None
+
+
+def artist_row(artist_id: int, name: str = "Ozzy Osbourne") -> dict:
+    return {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistId": artist_id,
+        "artistName": name,
+    }
+
+
+@respx.mock
+def test_artist_albums_requests_recent_albums_per_artist(client):
+    route = respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(
+            200, json={"results": [ARTIST_ROW, album(10), album(11, releaseDate=None), song(1)]}
+        )
+    )
+    by_artist = client.artist_albums([886834, 5], per_artist=5)
+
+    params = route.calls[0].request.url.params
+    assert params["id"] == "886834,5"
+    assert (params["entity"], params["sort"], params["limit"]) == ("album", "recent", "5")
+    albums = by_artist[886834]
+    assert [a.collection_id for a in albums] == [10, 11]  # artist and track rows skipped
+    assert by_artist.get(5, []) == []
+    assert albums[0] == ItunesAlbum(
+        collection_id=10,
+        name="Album 10",
+        artist_id=886834,
+        artist="Ozzy Osbourne",
+        release_date=date(2022, 9, 9),
+        track_count=13,
+    )
+
+
+@respx.mock
+def test_album_tracks_batches_collection_ids(client):
+    from app.itunes.client import ALBUM_BATCH_SIZE
+
+    route = respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(200, json={"results": [album(10), song(1, collectionId=10)]})
+    )
+    tracks = client.album_tracks(range(ALBUM_BATCH_SIZE + 1))
+
+    assert route.call_count == 2
+    params = route.calls[0].request.url.params
+    assert (params["entity"], params["limit"]) == ("song", "200")
+    assert len(params["id"].split(",")) == ALBUM_BATCH_SIZE
+    assert [t.itunes_track_id for t in tracks] == [1, 1]  # collection rows skipped
+
+
+@respx.mock
+def test_artist_top_songs_keeps_apples_order(client):
+    route = respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(200, json={"results": [ARTIST_ROW, song(3), song(1), song(2)]})
+    )
+    by_artist = client.artist_top_songs([886834], per_artist=20)
+
+    params = route.calls[0].request.url.params
+    assert (params["entity"], params["limit"]) == ("song", "20")
+    assert "sort" not in params  # default order = popularity
+    assert [t.itunes_track_id for t in by_artist[886834]] == [3, 1, 2]
+
+
+@respx.mock
+def test_rows_are_grouped_under_the_artist_that_was_asked_for(client):
+    """Apple lists each requested artist's row, then its results. A joint song is
+    filed under the first-credited artist's id, so the id alone can't say which
+    requested artist it came for; the position does."""
+    respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    song(99),  # before any artist row: no owner, dropped
+                    artist_row(1500139475, "Peso Pluma"),
+                    song(1, artistId=1482429034, artistName="Eslabon Armado & Peso Pluma"),
+                    song(2, artistId=1500139475, artistName="Peso Pluma & Grupo Frontera"),
+                    artist_row(886834),
+                    song(3, artistId=886834),
+                ]
+            },
+        )
+    )
+    by_artist = client.artist_top_songs([1500139475, 886834], per_artist=5)
+
+    assert {a: [t.itunes_track_id for t in ts] for a, ts in by_artist.items()} == {
+        1500139475: [1, 2],
+        886834: [3],
+    }
+    assert by_artist[1500139475][0].artist_id == 1482429034  # the row's own id is kept
+
+
+@respx.mock
+def test_artist_lookups_batch_ids(client):
+    from app.itunes.client import ARTIST_BATCH_SIZE
+
+    route = respx.get(f"{API}/lookup").mock(return_value=httpx.Response(200, json={"results": []}))
+    client.artist_top_songs(range(ARTIST_BATCH_SIZE + 1), per_artist=10)
+    assert route.call_count == 2
+
+
+@respx.mock
+def test_api_calls_counts_http_requests_not_retries(client):
+    respx.get(f"{API}/lookup").mock(
+        side_effect=[httpx.Response(503), httpx.Response(200, json={"results": []})]
+    )
+    assert client.api_calls == 0
+    client.lookup([1])
+    assert client.api_calls == 1
+
+
+@respx.mock
+def test_invisible_characters_are_stripped_from_names(client):
+    """Apple has look-alike profiles such as "\u200eThe \u200eWeeknd \u200e"."""
+    respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    song(
+                        1,
+                        trackName="Blinding\u200b Lights\ufeff",
+                        artistName="\u200eThe \u200eWeeknd \u200e",
+                        collectionName="After\u00a0Hours\u200f",
+                        primaryGenreName="R&B/Soul\u2060",
+                    )
+                ]
+            },
+        )
+    )
+    (track,) = client.lookup([1])
+    assert (track.title, track.artist, track.album, track.itunes_genre) == (
+        "Blinding Lights",
+        "The Weeknd",
+        "After Hours",
+        "R&B/Soul",
+    )
+    assert ItunesAlbum.from_api(album(collectionName="\u200eAlbum\u200e")).name == "Album"
+
+
+@respx.mock
+def test_top_song_ids_can_read_another_stores_chart(client):
+    route = respx.get(f"{API}/gb/rss/topsongs/limit=3/genre=21/json").mock(
+        return_value=httpx.Response(200, json={"feed": {"entry": []}})
+    )
+    assert client.top_song_ids(21, limit=3, country="GB") == []
+    assert route.called
