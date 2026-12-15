@@ -67,6 +67,7 @@ The crawl calls it after ingest and ranks, and before the stats refresh. `python
 - **Mostly protected catalogs.** If almost everything is protected, eviction can't reach the target. It deletes what it can, logs `eviction_short`, and reports `short_by`. The fix then is a policy one (shorter windows or a bigger cap), not a silent failure.
 - **Stale statistics after a swap.** Evicting 300 songs and adding 300 keeps the count unchanged, so a count-based staleness check would never fire. The stats now also refresh when any features were stored after they were computed. See [[Feature Normalisation]].
 - **New songs without their protection.** Chart songs ingested in a crawl were first marked as charted *before* the ingest. The new ones had no `last_charted_at`, so the same crawl's eviction could delete them. Marking now happens after ingest.
+- **Protection keyed on the wrong identity.** "Is on a chart" was matched by iTunes track id, but every release of a song (single, album, deluxe) has its own id. When the chart listed the single and we stored the album copy, the copy stayed evictable while the song charted. A protection rule must match the same identity the catalog dedupes on: here `song_key` (artist + title), not the release id.
 
 ## Exercise
 The cap is 1,000 and the catalog holds 960 songs; 880 of them are protected. How many songs does eviction try to delete, how many does it delete, and what is `short_by`? Which single setting change would let it reach the target, and what does that change cost the users?
