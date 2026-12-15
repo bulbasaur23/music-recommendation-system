@@ -6,7 +6,8 @@ import pytest
 from sqlalchemy import func, select
 
 from app.db.models import Artist, EvictedTrack, Track, TrackFeatures
-from app.worker.__main__ import build_parser
+from app.similarity.stats import recompute_stats, stats_are_stale
+from app.worker.__main__ import build_parser, evict_now
 from app.worker.evict import EvictSettings, evict
 from tests.ingest_fakes import itrack
 
@@ -188,3 +189,26 @@ def test_songs_at_an_old_feature_version_are_not_counted_or_evicted(db_session_f
 def test_cli_has_an_evict_command():
     args = build_parser().parse_args(["evict", "--dry-run"])
     assert args.command == "evict" and args.dry_run is True
+
+
+def test_the_evict_command_refreshes_stale_stats(db_session_factory, ingestor):
+    fill(ingestor, db_session_factory, 10)
+    recompute_stats(db_session_factory)
+
+    result = evict_now(db_session_factory, now=NOW, cfg=CAP10, dry_run=False)
+
+    assert (result["evicted"], result["stats_tracks"]) == (1, 9)
+    with db_session_factory() as s:
+        assert not stats_are_stale(s)
+
+
+def test_an_evict_dry_run_leaves_the_stats_alone(db_session_factory, ingestor):
+    fill(ingestor, db_session_factory, 10)
+    recompute_stats(db_session_factory)
+    song(ingestor, db_session_factory, 11)  # the stats are now stale
+
+    result = evict_now(db_session_factory, now=NOW, cfg=CAP10, dry_run=True)
+
+    assert (result["evicted"], result["stats_tracks"], result["dry_run"]) == (2, 0, True)
+    with db_session_factory() as s:
+        assert stats_are_stale(s)  # a dry run writes nothing, stats included

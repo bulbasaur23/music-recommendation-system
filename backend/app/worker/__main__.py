@@ -17,6 +17,8 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.orm import Session, sessionmaker
+
 from app.audio.clap import ClapEmbedder
 from app.core.config import get_settings
 from app.core.logging import configure_logging
@@ -24,7 +26,7 @@ from app.db.session import make_engine, make_session_factory
 from app.ingest.pipeline import Ingestor, make_analyzer
 from app.itunes.client import ItunesClient
 from app.itunes.genres import CHART_GENRES
-from app.similarity.stats import recompute_stats
+from app.similarity.stats import recompute_stats, refresh_stats_if_stale
 from app.worker.crawl import CrawlReport, advisory_lock, crawl
 from app.worker.evict import EvictSettings, evict
 from app.worker.planner import PlanSettings
@@ -136,7 +138,7 @@ def run_evict(*, dry_run: bool) -> int:
             if not acquired:
                 print(json.dumps({"locked_out": True}))
                 return 1
-            report = evict(
+            result = evict_now(
                 make_session_factory(engine),
                 now=datetime.now(UTC),
                 cfg=EvictSettings.from_settings(settings),
@@ -144,8 +146,18 @@ def run_evict(*, dry_run: bool) -> int:
             )
     finally:
         engine.dispose()
-    print(json.dumps(asdict(report) | {"dry_run": dry_run}))
+    print(json.dumps(result))
     return 0
+
+
+def evict_now(
+    sessions: sessionmaker[Session], *, now: datetime, cfg: EvictSettings, dry_run: bool
+) -> dict[str, object]:
+    """Evict, then refresh the normalisation stats if they are stale (a real run
+    only), so search never ranks with stats from a catalog that no longer exists."""
+    report = evict(sessions, now=now, cfg=cfg, dry_run=dry_run)
+    stats_tracks = 0 if dry_run else refresh_stats_if_stale(sessions)
+    return asdict(report) | {"dry_run": dry_run, "stats_tracks": stats_tracks}
 
 
 def summarise(report: CrawlReport) -> dict[str, object]:
