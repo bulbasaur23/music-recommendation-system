@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.models import FailedIngest, Track, TrackFeatures
 from app.ingest.pipeline import Ingestor, RunSummary
 from app.itunes.client import ItunesError, sweep_orphaned_previews
-from app.itunes.genres import SEED_GENRES
+from app.itunes.genres import CHART_GENRES
 from app.itunes.models import ItunesTrack
 from app.similarity.stats import refresh_stats_if_stale
 
@@ -37,7 +37,9 @@ CRAWL_LOCK_KEY = int.from_bytes(b"musicrec", "big") >> 1
 class ChartSource(Protocol):
     """What the crawl needs from iTunes (``ItunesClient`` fits; tests use fakes)."""
 
-    def top_song_ids(self, genre_id: int, limit: int = 100) -> list[int]: ...
+    def top_song_ids(
+        self, genre_id: int, limit: int = 100, country: str | None = None
+    ) -> list[int]: ...
 
     def lookup(self, track_ids: Iterable[int]) -> list[ItunesTrack]: ...
 
@@ -140,7 +142,8 @@ def crawl(
     limit: int,
     workers: int = 1,
     chart_size: int = 100,
-    genres: dict[int, str] = SEED_GENRES,
+    genres: dict[int, str] = CHART_GENRES,
+    countries: Sequence[str] = ("US",),
     trigger: str = "manual",
     stale_after: timedelta = timedelta(hours=2),
     dry_run: bool = False,
@@ -163,6 +166,7 @@ def crawl(
                 workers=workers,
                 chart_size=chart_size,
                 genres=genres,
+                countries=countries,
                 trigger=trigger,
                 stale_after=stale_after,
                 dry_run=dry_run,
@@ -196,6 +200,7 @@ def _crawl_locked(
     workers: int,
     chart_size: int,
     genres: dict[int, str],
+    countries: Sequence[str],
     trigger: str,
     stale_after: timedelta,
     dry_run: bool,
@@ -207,17 +212,19 @@ def _crawl_locked(
 
     charts: list[list[int]] = []
     last_error: ItunesError | None = None
-    for genre_id, name in genres.items():
-        try:
-            charts.append(itunes.top_song_ids(genre_id, limit=chart_size))
-        except ItunesError as exc:  # one broken chart shouldn't stop the crawl
-            logger.warning("chart_failed", extra={"genre": name, "error": str(exc)})
-            last_error = exc
+    for country in countries:  # the US and UK stores: English-language charts
+        for genre_id, name in genres.items():
+            try:
+                charts.append(itunes.top_song_ids(genre_id, limit=chart_size, country=country))
+            except ItunesError as exc:  # one broken chart shouldn't stop the crawl
+                logger.warning(
+                    "chart_failed", extra={"genre": name, "country": country, "error": str(exc)}
+                )
+                last_error = exc
     report.charts_read = len(charts)
-    if genres and not charts:  # ...but none at all is an outage: fail loudly
-        raise ItunesError(
-            f"none of the {len(genres)} genre charts could be read (last: {last_error})"
-        )
+    wanted = len(genres) * len(countries)
+    if wanted and not charts:  # ...but none at all is an outage: fail loudly
+        raise ItunesError(f"none of the {wanted} genre charts could be read (last: {last_error})")
 
     exclude = excluded_ids(sessions, (i for c in charts for i in c), ingestor.feature_version)
     report.candidates = round_robin(charts, limit, exclude)

@@ -228,9 +228,13 @@ class ItunesClient:
         found = self.lookup([track_id])
         return found[0] if found else None
 
-    def top_song_ids(self, genre_id: int, limit: int = 100) -> list[int]:
+    def top_song_ids(
+        self, genre_id: int, limit: int = 100, country: str | None = None
+    ) -> list[int]:
+        """A genre's Top Songs chart in one store (default: the client's country)."""
+        store = (country or self.country).lower()
         url = (
-            f"{self.api_base}/{self.country.lower()}/rss/topsongs/"
+            f"{self.api_base}/{store}/rss/topsongs/"
             f"limit={max(1, min(limit, 200))}/genre={genre_id}/json"
         )
         entries = self._get_json(url).get("feed", {}).get("entry", [])
