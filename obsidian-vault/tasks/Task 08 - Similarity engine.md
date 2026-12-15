@@ -3,7 +3,7 @@ tags: [task]
 task: 8
 status: done
 date: 2026-12-15
-commits: []
+commits: [aae926c]
 tests: 192 passed + 10 slow
 ---
 # Task 08 · Similarity engine

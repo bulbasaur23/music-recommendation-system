@@ -7,7 +7,7 @@ tags: [hub]
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-15
-**Current task:** Task 8 (similarity engine) ✅ **done** (2026-12-15). **Next: Task 9 (API endpoints)**, waiting for the user's go-ahead.
+**Current task:** Task 8 (similarity engine) ✅ **done** (2026-12-15, `aae926c`). **Next: Task 9 (API endpoints)**, waiting for the user's go-ahead.
 - **Task 8 built** `backend/app/similarity/`:
   - `feature_stats` (z-score stats for all 6 groups), recomputed by the crawl after it adds songs and by `python -m app.worker stats`;
   - `SimilarityIndex`: immutable; z-score → unit length; score = mean cosine over the enabled groups; breakdown of all 6; skips the query and its duplicate releases (`song_key`); ties ordered by id.
