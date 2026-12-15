@@ -7,7 +7,7 @@ tags: [hub]
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-15
-**Current task:** Task 8b (catalog growth + retention) ✅ **done** (2026-12-15, branch `task-8b-catalog-growth`, 11 feature commits + docs; final whole-branch review pending/recorded below). **Next: Task 9 (API endpoints)**, waiting for the user's go-ahead.
+**Current task:** Task 8b (catalog growth + retention) ✅ **done** (2026-12-15, branch `task-8b-catalog-growth`, 11 feature commits + docs; final whole-branch review: 5 important findings fixed, 8 minor deferred, see below). **Next: Task 9 (API endpoints)**, waiting for the user's go-ahead.
 - **Task 8 built** `backend/app/similarity/`:
   - `feature_stats` (z-score stats for all 6 groups), refreshed at the end of every crawl if stale (even after a failed run) and by `python -m app.worker stats`;
   - `SimilarityIndex`: immutable; z-score → unit length; score = mean cosine over the enabled groups; breakdown of all 6; skips the query and its duplicate releases (`song_key`); ties ordered by id.
@@ -168,6 +168,15 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Hand-offs waiting on the user
 - [x] `git push -u origin main` (done 2026-12-11)
+- [ ] **Deferred minors from the 8b final review** (decide which to do, maybe with Task 9):
+  1. a charting song stored under another release id isn't marked charted (match by `song_key` too);
+  2. `python -m app.worker evict` doesn't refresh stats (the next crawl does);
+  3. `register_artists` keeps the first name seen, which can be a joint credit ("A & B"); prefer a single-name credit and update on conflict;
+  4. "(Original Mix)" is rejected as a mix, often the only version of a dance original;
+  5. the 180-day eviction cooldown is checked by id only, not by `song_key`;
+  6. a lookup error in the backfill step aborts the crawl before the charts (catch and log it);
+  7. backing-off release ids use up run slots before `_merge` drops them;
+  8. artists of *rejected* chart songs (remixes, non-Latin script) are registered and use planning budget.
 - [ ] Push branch `task-8b-catalog-growth` and merge it into `main` (`! git push -u origin task-8b-catalog-growth`)
 - [ ] (Task 11) Create Hugging Face + Supabase accounts and tokens
 - [ ] (Task 11) Repo secret `MUSICREC_DATABASE_URL` (Supabase direct/session connection) + repo variable `CRAWL_ENABLED=true` to switch on the 6-hourly crawl

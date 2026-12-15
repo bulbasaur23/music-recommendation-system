@@ -534,3 +534,110 @@ def test_old_songs_inside_a_new_release_are_not_new(db_session_factory):
 
     assert [t.title for t in tracks] == ["Brand New", "Undated"]
     assert rejected["not_new"] == 1
+
+
+# --------------------------------------------- final review fixes (2026-12-15)
+
+
+def test_future_pre_order_albums_are_ignored(db_session_factory):
+    add_artist(db_session_factory)
+    itunes = FakeItunes()
+    itunes.albums_by_artist[OZZY] = [
+        album(1, TODAY + timedelta(days=20)),
+        album(2, TODAY - timedelta(days=3)),
+    ]
+    itunes.tracks_by_album = {1: songs(1, "Not Out Yet"), 2: songs(2, "Out Now")}
+
+    tracks, _ = plan(db_session_factory, itunes)
+
+    assert [t.title for t in tracks] == ["Out Now"]
+    assert artist_row(db_session_factory).newest_release_date == TODAY - timedelta(days=3)
+
+
+def test_schedule_writes_can_be_deferred_until_the_songs_are_ingested(db_session_factory):
+    add_artist(db_session_factory)
+    itunes = FakeItunes()
+    itunes.albums_by_artist[OZZY] = [album(1, TODAY)]
+    itunes.tracks_by_album = {1: songs(1, "New")}
+    itunes.top_by_artist[OZZY] = top_songs("Hit")
+    budget = RequestBudget(itunes, 60)
+    deferred = []
+
+    plan_releases(
+        db_session_factory,
+        itunes,
+        now=NOW,
+        cfg=CFG,
+        known_keys=set(),
+        budget=budget,
+        deferred=deferred,
+    )
+    plan_catalog(
+        db_session_factory,
+        itunes,
+        now=NOW,
+        cfg=CFG,
+        catalog_keys=set(),
+        excluded_ids=set(),
+        budget=budget,
+        deferred=deferred,
+    )
+    row = artist_row(db_session_factory)
+    assert row.next_check_at < NOW and row.backfill_checked_at is None  # nothing written yet
+
+    for write in deferred:
+        write()
+    row = artist_row(db_session_factory)
+    assert row.next_check_at > NOW and row.backfill_checked_at == NOW
+
+
+def test_an_artist_missing_from_apples_answer_keeps_its_ranks_and_stays_due(db_session_factory):
+    add_artist(db_session_factory, OZZY, famous=True)
+    add_artist(db_session_factory, KANYE, "Kanye West", famous=True)
+    itunes = FakeItunes()
+    itunes.top_by_artist[OZZY] = top_songs("Crazy Train")  # Kanye: absent from the answer
+
+    tracks, tops, rejected = plan_back(db_session_factory, itunes)
+
+    assert KANYE not in tops  # no empty list: apply_ranks would wipe his ranks
+    assert rejected["unanswered"] == 1
+    assert artist_row(db_session_factory, KANYE).backfill_checked_at is None
+    assert artist_row(db_session_factory, OZZY).backfill_checked_at == NOW
+
+
+def test_famous_batches_stay_within_the_measured_response_size(db_session_factory):
+    from app.itunes.client import MAX_LOOKUP_ROWS
+
+    for i in range(20):
+        add_artist(db_session_factory, 1000 + i, f"Famous {i}", famous=True)
+    itunes = FakeItunes()
+    asked = []
+    real = itunes.artist_top_songs
+    itunes.artist_top_songs = lambda ids, per_artist: (
+        asked.append((len(list(ids)), per_artist)) or real(ids, per_artist)
+    )
+
+    plan_back(db_session_factory, itunes)
+
+    assert all(n * per <= MAX_LOOKUP_ROWS for n, per in asked)
+    assert sum(n for n, _ in asked) == 20
+
+
+def test_a_famous_artists_rank_is_not_taken_over_by_a_non_famous_co_artist(db_session_factory):
+    queen, bowie = 3296287, 250066
+    add_artist(db_session_factory, queen, "Queen", famous=True)
+    add_artist(db_session_factory, bowie, "David Bowie")  # registered from a chart
+    stored(db_session_factory, 1, "Under Pressure", artist="Queen & David Bowie", artist_id=queen)
+    key = song_key("Queen & David Bowie", "Under Pressure")
+    entry = TopSong(key, frozenset({900_001}))
+
+    with db_session_factory.begin() as s:
+        apply_ranks(s, queen, [TopSong("x", frozenset())] * 2 + [entry])  # Queen: rank 3
+        apply_ranks(s, bowie, [entry])  # Bowie: rank 1, but not famous
+    assert ranks(db_session_factory) == {"Under Pressure": (3, queen)}
+
+    with db_session_factory.begin() as s:  # two famous artists: the better rank wins
+        s.get(Artist, bowie).famous = True
+    with db_session_factory.begin() as s:
+        apply_ranks(s, bowie, [entry])
+    assert ranks(db_session_factory) == {"Under Pressure": (1, bowie)}
