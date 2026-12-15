@@ -23,7 +23,10 @@ User's process instructions: (1) split the project into tasks and do them one at
 ## Builder-check calls (mine, open to correction)
 - **Slow requests**: on-demand ingest and upload analysis run synchronously, with a loading state in the UI. Upload windows are capped at 4 on the CPU host. If the measured latency on the HF Space goes above ~60 s, switch to a background job with polling.
 - **On-demand ingests** become permanent catalog rows (per the spec), protected by a per-IP rate limit (~5 ingests/min) and a hard catalog cap.
-- **Production catalog target** is ~10k tracks (~5 KB/track ≈ 50 MB, well inside Supabase's 500 MB; the in-memory matrix is ~30 MB). The crawl adds ~300 tracks per 6-hour run.
+- **Production catalog target** is ~10k tracks to start; the crawl adds ~300 tracks per 6-hour run.
+  - **Updated 2026-12-15 (measured):** ≈ 6.1 KB per track including indexes. Supabase free limits **database size to 500 MB** (there is no row limit), so the ceiling is ~80k in theory and ~50–60k in practice.
+  - A catalog cap + eviction and artist-based growth are planned as Task 8b.
+  - If the catalog outgrows the free tier, the user will evaluate Oracle Cloud Always Free, Pinecone or Qdrant.
 - **Account hand-offs**: GitHub push credentials (task 0), and Hugging Face + Supabase accounts and tokens (task 11), are steps the user does. I stop and give exact instructions at those points.
 
 ## Goals / non-goals / anti-goals
@@ -61,8 +64,16 @@ GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract 
   - Implemented in `backend/app/audio/` (Task 4); raw values, every dimension named; `raw` JSON holds tempo, key, chroma, window offsets.
   - genre (18): CLAP zero-shot probabilities over the 18 iTunes seed genres, 3 prompts per genre (ensembled), softmax with the checkpoint's learned temperature (this works for uploads, which have no iTunes metadata). The iTunes `primaryGenreName` is stored and shown as metadata.
   - clap ("overall sound", 512): CLAP audio embedding, model `laion/clap-htsat-fused` via HF `transformers`, safetensors, pinned to a commit hash (the originally planned `laion/larger_clap_music` is broken on the Hub: near-identical output for any input); 48 kHz, every window cut into exact 10 s chunks (the model's input length; longer input would be randomly cropped), chunk embeddings averaged and re-normalised. Implemented in `backend/app/audio/clap.py` + `clap_hf.py` (Task 5).
-- **Normalisation**: z-score each librosa feature using catalog statistics (stored in a `feature_stats` table and recomputed by the worker), then L2-normalise each group.
-- **kNN**: score = mean cosine similarity over the *enabled* groups. Brute-force numpy over an in-memory matrix loaded from the DB (refreshed after ingests). This is exact, simple, and fast for ≤ ~100k tracks; pgvector is used for storage. Results show the per-group similarity breakdown (for explainability).
+- **Normalisation** (built in Task 8, `app/similarity/`):
+  - z-score **every** dimension of **all six groups** (the original plan said librosa only, but measurement showed z-scoring also helps CLAP and genre: genre P@10 0.180 → 0.200 and 0.123 → 0.152), using catalog statistics;
+  - the statistics live in `feature_stats` (float64 μ, population σ) and are recomputed by the crawl after it adds songs, or by `python -m app.worker stats`;
+  - then L2-normalise each group;
+  - σ ≈ 0 → divide by 1; an exactly average song stays the zero vector (cosine 0, never NaN).
+- **kNN**: score = mean cosine similarity over the *enabled* groups. Brute-force numpy over an in-memory matrix loaded from the DB (refreshed after ingests). This is exact, simple, and fast for ≤ ~100k tracks; pgvector is used for storage. Results show the per-group similarity breakdown for all six groups (for explainability).
+  - The query song is never returned, and neither are its other releases. Duplicate releases (single/album/remaster/"Long Version") are collapsed by a normalised `song_key` ("artist|title" without brackets, feat. or version suffixes); the best copy is shown.
+  - Ties are ordered by track id.
+  - The index is immutable; a refresh builds a new one and swaps it in (Task 9).
+  - Measured on 308 songs: genre P@10 is 0.146 with all six groups and 0.195 with CLAP alone (chance 0.046). Default weights or filter sets are revisited in Task 12.
 - **`feature_version`** column, so features can be re-extracted when the extractor changes.
 
 ## Data model
@@ -124,7 +135,12 @@ obsidian-vault/, CLAUDE.md, README.md
 5. **CLAP embedder + zero-shot genre**: lazy model load, batching; tests (mark slow).
 6. **Ingestion pipeline**: fetch → extract → store → delete audio, idempotent, with a test that the audio file is gone afterwards.
 7. **Worker + GitHub Actions cron**: seed a small local catalog (~300 tracks).
-8. **Similarity engine**: normalisation stats, in-memory index, toggle-aware kNN; tests (identical track ranks first, toggles change the ranking).
+8. **Similarity engine**: normalisation stats, in-memory index, toggle-aware kNN; tests (identical track ranks first, toggles change the ranking). ✅
+8b. **Catalog growth and retention** (proposed 2026-12-15, to be designed before Task 11):
+    - artist-based growth: new releases from known artists, genre charts, and back catalog capped per artist (~20); a new `artists` table with the iTunes `artistId` and `next_check_at`;
+    - a catalog cap (~50k) with eviction (least-recently-used back catalog first);
+    - DB-size monitoring;
+    - a `halfvec` evaluation.
 9. **API endpoints**: search, ingest, recommendations, analyze/upload; the "Error" path; upload limits; API tests.
 10. **Frontend**: search, upload drop-zone, filter toggles, results with artwork, preview player, similarity breakdown.
 11. **Containerise + deploy**: Dockerfile, HF Space, Supabase, secrets, crawl workflow against production.

@@ -3,7 +3,7 @@
     advisory lock (one crawl at a time) ─► close stale runs ─► read 18 genre charts
       ─► drop ids already stored at FEATURE_VERSION or still in failure backoff
       ─► round-robin across genres up to `limit` ─► batched lookup (150 ids/call)
-      ─► Ingestor.ingest_many(workers=N)
+      ─► Ingestor.ingest_many(workers=N) ─► recompute feature_stats (if songs were added)
 
 Every step is safe to repeat: a crawl that dies half-way is simply run again, and the
 next run continues where it stopped (finished songs are excluded up front).
@@ -25,6 +25,7 @@ from app.ingest.pipeline import Ingestor, RunSummary
 from app.itunes.client import ItunesError, sweep_orphaned_previews
 from app.itunes.genres import SEED_GENRES
 from app.itunes.models import ItunesTrack
+from app.similarity.stats import recompute_stats
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ class CrawlReport:
     candidates: list[int] = field(default_factory=list)
     no_preview: int = 0  # candidates whose lookup had no playable preview
     summary: RunSummary | None = None  # None for a dry run or a locked-out run
+    stats_tracks: int = 0  # songs the feature_stats were recomputed from (0 = not recomputed)
 
 
 @contextmanager
@@ -192,4 +194,6 @@ def crawl(
         report.summary = ingestor.ingest_many(
             tracks, source="worker", trigger=trigger, workers=workers
         )
+        if report.summary.added:  # new songs shift the catalog mean/std used for z-scores
+            report.stats_tracks = recompute_stats(sessions, ingestor.feature_version)
     return report

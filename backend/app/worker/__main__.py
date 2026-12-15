@@ -2,6 +2,7 @@
 
     uv run python -m app.worker crawl --limit 300            # ingest up to 300 new songs
     uv run python -m app.worker crawl --limit 50 --dry-run   # only list what it would do
+    uv run python -m app.worker stats                        # recompute z-score stats now
 
 Exit code 0 = the crawl ran (per-track failures are normal and counted) or another
 crawl was already running; anything else (DB down, a bug) raises -> non-zero.
@@ -22,6 +23,7 @@ from app.db.session import make_engine, make_session_factory
 from app.ingest.pipeline import Ingestor, make_analyzer
 from app.itunes.client import ItunesClient
 from app.itunes.genres import SEED_GENRES
+from app.similarity.stats import recompute_stats
 from app.worker.crawl import CrawlReport, crawl
 
 logger = logging.getLogger("app.worker")
@@ -44,7 +46,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     c.add_argument("--trigger", choices=["manual", "cron"], default="manual")
     c.add_argument("--dry-run", action="store_true", help="list candidates, ingest nothing")
+
+    commands.add_parser("stats", help="recompute feature_stats (z-score mean/std) from the catalog")
     return parser
+
+
+def run_stats() -> int:
+    """Recompute the normalisation stats now (a crawl does this after adding songs)."""
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+    engine = make_engine(settings.database_url)
+    try:
+        tracks = recompute_stats(make_session_factory(engine))
+    finally:
+        engine.dispose()
+    print(json.dumps({"stats_tracks": tracks}))
+    return 0
 
 
 def select_genres(names: list[str] | None) -> dict[int, str]:
@@ -60,6 +77,8 @@ def select_genres(names: list[str] | None) -> dict[int, str]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "stats":
+        return run_stats()
     if args.limit < 1:
         raise SystemExit("--limit must be at least 1")
     settings = get_settings()
@@ -106,6 +125,7 @@ def summarise(report: CrawlReport) -> dict[str, object]:
         "charts_read": report.charts_read,
         "candidates": len(report.candidates),
         "no_preview": report.no_preview,
+        "stats_tracks": report.stats_tracks,
     }
     if report.summary:
         s = report.summary

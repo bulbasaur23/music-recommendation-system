@@ -36,11 +36,11 @@ tags: [hub]
 - [[Transformers and HTSAT]] ✅: self-attention maths, windowed (Swin) attention, the audio encoder inside CLAP
 
 ## Track 3: Similarity search and ML evaluation (Tasks 8, 12)
-- [[Feature Normalisation]]: z-scores, L2 norm, why scale matters for distance
-- [[Cosine Similarity]]: angle vs distance
-- [[kNN]]: brute force vs approximate (HNSW/IVF), complexity
+- [[Feature Normalisation]] ✅: z-scores, L2 norm, why centring makes cosines discriminative (measured: raw rhythm cos +1.000 for every pair → 0), stored catalog stats
+- [[Cosine Similarity]] ✅: angle vs distance, ‖a−b‖² = 2 − 2cos on unit vectors, zero vectors
+- [[kNN]] ✅: brute force as matrix-vector products, deterministic ties, duplicate releases, immutable index, measured sort cost
 - [[Exact vs Approximate Nearest Neighbour Search]] ✅: HNSW and FAISS (IVF, PQ) mechanics, measured brute-force timings, why toggles rule out a single ANN index, when to go two-stage
-- [[Late Fusion of Feature Groups]]: how the toggles combine groups
+- [[Late Fusion of Feature Groups]] ✅: how the toggles combine groups; early fusion lets CLAP take 78.5% of the weight (measured)
 - [[Evaluating Recommenders]]: precision@k, genre consistency, the limits of offline metrics
 
 ## Track 4: Backend engineering (Tasks 1, 3, 6, 7, 9)
