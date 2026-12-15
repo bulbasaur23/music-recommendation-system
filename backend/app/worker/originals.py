@@ -81,6 +81,16 @@ def album_is_original(name: str) -> bool:
     return not _has_marker(name)
 
 
+def _non_latin_letter(ch: str) -> bool:
+    """A letter from a script other than Latin (Hangul, Devanagari, Cyrillic, CJK...).
+    Accented Latin ("é", "ð") is Latin; digits, punctuation and symbols are no script."""
+    return ch.isalpha() and not unicodedata.name(ch, "").startswith("LATIN")
+
+
+def is_latin_script(*texts: str) -> bool:
+    return not any(_non_latin_letter(ch) for text in texts for ch in text)
+
+
 def track_rejection(
     track: ItunesTrack, artist_id: int | None, min_seconds: int, artist_name: str | None = None
 ) -> str | None:
@@ -94,6 +104,8 @@ def track_rejection(
         track.artist_id, track.artist, artist_id, artist_name
     ):
         return "other_artist"
+    if not is_latin_script(track.title, track.artist):
+        return "script"  # English-only catalog: a non-Latin title or artist isn't English
     if _has_marker(track.title):
         return "marker"
     if track.duration_ms is not None and track.duration_ms < min_seconds * 1000:

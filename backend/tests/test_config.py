@@ -55,3 +55,7 @@ def test_evict_target_must_be_below_start(monkeypatch):
     monkeypatch.setenv("MUSICREC_EVICT_TARGET_FRACTION", "0.95")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_charts_are_read_from_the_us_and_uk_stores_by_default():
+    assert Settings(_env_file=None).chart_countries == ["US", "GB"]

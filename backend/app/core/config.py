@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     failure_backoff_max_days: float = Field(default=30.0, gt=0)
     stale_run_hours: float = Field(default=2.0, gt=0)  # "running" longer than this = dead
 
+    # Stores whose genre charts the crawl reads (Task 8b: English-language songs that
+    # chart in the US and the UK). Lookups and previews still use itunes_country.
+    chart_countries: list[str] = Field(default=["US", "GB"], min_length=1)
+
     # Catalog growth and retention (Task 8b). Every threshold is a setting so it can be
     # tuned without a code change; the defaults are the decisions in the 8b design.
     catalog_cap: int = Field(default=50_000, gt=0)  # songs; ~6 KB each => ~300 MB

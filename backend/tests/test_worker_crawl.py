@@ -178,12 +178,17 @@ class FakeCharts(FakeItunes):
         super().__init__(catalog)
         self.charts = charts
         self.chart_calls: list[int] = []
+        self.store_calls: list[tuple[str | None, int]] = []
 
-    def top_song_ids(self, genre_id: int, limit: int = 100) -> list[int]:
+    def top_song_ids(
+        self, genre_id: int, limit: int = 100, country: str | None = None
+    ) -> list[int]:
         self.chart_calls.append(genre_id)
-        if genre_id not in self.charts:
+        self.store_calls.append((country, genre_id))
+        chart = self.charts.get((country, genre_id), self.charts.get(genre_id))
+        if chart is None:
             raise ItunesError("HTTP 500")
-        return self.charts[genre_id][:limit]
+        return chart[:limit]
 
     def lookup(self, track_ids):
         return [self.catalog[i] for i in track_ids if i in self.catalog]
@@ -207,8 +212,7 @@ def run_crawl(db_engine, db_session_factory, itunes, analyzer=None, **kwargs) ->
         sessions=db_session_factory,
         itunes=itunes,
         ingestor=ingestor,
-        genres=GENRES,
-        **({"limit": 4, "temp_dir": Path(tempfile.mkdtemp())} | kwargs),
+        **({"genres": GENRES, "limit": 4, "temp_dir": Path(tempfile.mkdtemp())} | kwargs),
     )
 
 
@@ -431,6 +435,8 @@ def test_cli_parses_crawl_options():
         True,
     )
     assert select_genres(["rock", "METAL"]) == {21: "Rock", 1153: "Metal"}
+    with pytest.raises(SystemExit):
+        select_genres(["K-Pop"])  # not an English-language chart genre
     with pytest.raises(SystemExit, match="unknown genre"):
         select_genres(["Polka"])
 
@@ -455,3 +461,23 @@ def test_summary_counts_error_kinds_and_is_written_for_github(tmp_path, monkeypa
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(target))
     write_github_summary(result)
     assert "| added | 1 |" in target.read_text(encoding="utf-8")
+
+
+def test_charts_are_read_from_every_store_and_merged(db_engine, db_session_factory):
+    us_pop, gb_pop = [900_001, 900_002], [900_002, 900_003]  # 900_002 charts in both
+    itunes = FakeCharts(
+        {("US", 14): us_pop, ("GB", 14): gb_pop},
+        {i: itrack(i - 900_000) for i in (900_001, 900_002, 900_003)},
+    )
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        itunes,
+        genres={14: "Pop"},
+        countries=("US", "GB"),
+        dry_run=True,
+        limit=10,
+    )
+    assert itunes.store_calls == [("US", 14), ("GB", 14)]
+    assert report.charts_read == 2
+    assert sorted(report.candidates) == [900_001, 900_002, 900_003]  # no duplicates

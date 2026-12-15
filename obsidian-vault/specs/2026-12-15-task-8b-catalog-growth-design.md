@@ -32,7 +32,7 @@ Today the worker only reads 18 genre Top-Song charts. That tops out at about 1,8
 ## Non-goals
 - Shrinking rows (`halfvec`, trimming `raw`). The user chose a 50k cap; the shrink is a later step, done when we approach the cap. The cap setting is then raised (Goal 4).
 - "Related artists" discovery: the iTunes API has none. New artists come from the charts. Task 9 will also add artists of songs users search for.
-- Other countries' stores (still `country=US`).
+- ~~Other countries' stores~~ **Changed 2026-12-15 (user): English-language songs only, option A.** The crawl reads the genre charts of the **US and UK** stores (`chart_countries`, default `["US", "GB"]`) for the 15 English-language genres (`CHART_GENRES` = `SEED_GENRES` minus Latin, K-Pop, World; `SEED_GENRES` itself stays as the CLAP genre-feature label set, so no `FEATURE_VERSION` bump). Songs whose title or artist uses a non-Latin script are rejected (`"script"`). The famous list drops those three genres (150 artists) and Andrea Bocelli (replaced by Philip Glass). Instrumentals stay. Rejected alternatives: detecting the sung language from audio (Whisper; ~150 MB model, +1–2 s/song) and filtering by artist origin country (MusicBrainz; would drop Drake, The Weeknd, AC/DC, Avicii). Measured: the UK Pop chart had 88 songs, 73 in the US store (lookups and previews stay `country=US`), 58 not on the US Pop chart.
 - Moving off Postgres. MongoDB was considered and rejected: same 512 MB free limit, ~3× larger vectors by default, and a rewrite of Tasks 2/6/7/8.
 
 ## Anti-goals: failure even if it "works"

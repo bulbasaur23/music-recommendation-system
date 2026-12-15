@@ -186,3 +186,36 @@ def test_pick_originals_keeps_joint_songs_of_the_artist():
     kept, rejected = pick_originals(tracks, artist_id=8, min_seconds=60, artist_name="Peso Pluma")
     assert [t.title for t in kept] == ["Ella Baila Sola", "TULUM"]
     assert rejected == Counter({"other_artist": 1})
+
+
+# ------------------------------------------------------------- English only
+
+
+@pytest.mark.parametrize(
+    ("title", "artist"),
+    [
+        ("너랑 나 (YOU&I)", "IU"),  # Korean
+        ("Pukaro Naam Baba Ka Pukaro", "नुसरत फ़तह अली ख़ान"),  # Devanagari artist
+        ("Катюша", "Artist"),  # Cyrillic
+        ("夜に駆ける", "YOASOBI"),  # Japanese
+        ("Song", "عمرو دياب"),  # Arabic
+    ],
+)
+def test_titles_or_artists_in_a_non_latin_script_are_rejected(title, artist):
+    track = itrack(1, title=title, artist=artist)
+    assert track_rejection(track, artist_id=None, min_seconds=60) == "script"
+
+
+@pytest.mark.parametrize(
+    ("title", "artist"),
+    [
+        ("Crazy in Love", "Beyoncé"),  # accents are Latin script
+        ("Señorita", "Shawn Mendes & Camila Cabello"),
+        ("1999", "Prince"),
+        ("Mr. Brightside", "The Killers"),
+        ("Guðrún", "Hildur Guðnadóttir"),  # Icelandic letters are Latin too
+        ("♥ Love ♥", "Artist"),  # symbols are not a script
+    ],
+)
+def test_latin_script_titles_are_kept(title, artist):
+    assert track_rejection(itrack(1, title=title, artist=artist), None, 60) is None

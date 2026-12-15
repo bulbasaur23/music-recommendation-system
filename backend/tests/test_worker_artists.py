@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.db.models import Artist, Track
 from app.itunes.famous_artists import FAMOUS_ARTISTS, FamousArtist
-from app.itunes.genres import SEED_GENRES
+from app.itunes.genres import CHART_GENRES, SEED_GENRES
 from app.worker.artists import (
     backfill_track_artists,
     mark_charted,
@@ -35,9 +35,9 @@ def stored_track(n: int, **overrides) -> Track:
 
 def test_famous_list_covers_every_seed_genre():
     per_genre = Counter(a.genre for a in FAMOUS_ARTISTS)
-    assert set(per_genre) == set(SEED_GENRES.values())
+    assert set(per_genre) == set(CHART_GENRES.values())  # English-language genres only
     assert all(8 <= n <= 12 for n in per_genre.values()), per_genre
-    assert 150 <= len(FAMOUS_ARTISTS) <= 200
+    assert 130 <= len(FAMOUS_ARTISTS) <= 200
     ids = [a.itunes_artist_id for a in FAMOUS_ARTISTS]
     assert len(ids) == len(set(ids)), "an artist is listed twice"
     assert all(i > 0 and a.name.strip() for i, a in zip(ids, FAMOUS_ARTISTS, strict=True))
@@ -134,3 +134,8 @@ def test_mark_charted_sets_last_charted_at(db_session_factory):
     with db_session_factory() as s:
         got = dict(s.execute(select(Track.itunes_track_id, Track.last_charted_at)).all())
     assert got == {900_001: NOW, 900_002: None}
+
+
+def test_chart_genres_are_the_english_language_seed_genres():
+    assert set(CHART_GENRES.items()) < set(SEED_GENRES.items())
+    assert set(SEED_GENRES.values()) - set(CHART_GENRES.values()) == {"Latin", "K-Pop", "World"}

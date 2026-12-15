@@ -22,7 +22,7 @@ from app.core.logging import configure_logging
 from app.db.session import make_engine, make_session_factory
 from app.ingest.pipeline import Ingestor, make_analyzer
 from app.itunes.client import ItunesClient
-from app.itunes.genres import SEED_GENRES
+from app.itunes.genres import CHART_GENRES
 from app.similarity.stats import recompute_stats
 from app.worker.crawl import CrawlReport, crawl
 
@@ -37,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--limit", type=int, default=50, help="max new songs this run (default 50)")
     c.add_argument("--workers", type=int, help="parallel downloads (default from settings)")
     c.add_argument("--chart-size", type=int, help="songs read per genre chart (1-200)")
-    choices = ", ".join(SEED_GENRES.values())
+    choices = ", ".join(CHART_GENRES.values())
     c.add_argument(
         "--genres",
         nargs="+",
@@ -66,9 +66,9 @@ def run_stats() -> int:
 
 def select_genres(names: list[str] | None) -> dict[int, str]:
     if not names:
-        return SEED_GENRES
+        return CHART_GENRES
     wanted = {n.lower() for n in names}
-    chosen = {gid: name for gid, name in SEED_GENRES.items() if name.lower() in wanted}
+    chosen = {gid: name for gid, name in CHART_GENRES.items() if name.lower() in wanted}
     unknown = wanted - {name.lower() for name in chosen.values()}
     if unknown:
         raise SystemExit(f"unknown genre(s): {', '.join(sorted(unknown))}")
@@ -104,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
                 workers=args.workers or settings.worker_concurrency,
                 chart_size=args.chart_size or settings.crawl_chart_size,
                 genres=genres,
+                countries=settings.chart_countries,
                 trigger=args.trigger,
                 stale_after=timedelta(hours=settings.stale_run_hours),
                 dry_run=args.dry_run,
