@@ -46,9 +46,11 @@ def _labels(name: str) -> list[str]:
 
 def _has_marker(name: str) -> bool:
     """A label names another version of the song. "From ..." labels name a source
-    instead (Theme (From "Live and Let Die"), Air (From Orchestral Suite No. 3))."""
+    instead (Theme (From "Live and Let Die"), Air (From Orchestral Suite No. 3)), and
+    "Original Mix" is often a dance track's only release, so neither is a marker."""
     return any(
-        not label.startswith("from ") and _NON_ORIGINAL.fullmatch(label) for label in _labels(name)
+        not label.startswith("from ") and label != "original mix" and _NON_ORIGINAL.fullmatch(label)
+        for label in _labels(name)
     )
 
 

@@ -694,3 +694,53 @@ def test_a_crawl_that_dies_during_ingest_leaves_release_artists_due(
         artist = s.get(Artist, ACT)
     assert artist.next_check_at <= datetime.now(UTC)  # the next crawl plans the single again
     assert artist.newest_release_date is None
+
+
+def test_a_lookup_error_while_backfilling_artists_does_not_stop_the_crawl(
+    db_engine, db_session_factory, planning_itunes
+):
+    with db_session_factory.begin() as s:  # stored before Task 8b: no artist id
+        s.add(
+            Track(
+                itunes_track_id=900_009,
+                title="Old",
+                artist="Chart Act",
+                preview_url="https://audio-ssl.itunes.apple.com/previews/9.m4a",
+                source="worker",
+            )
+        )
+    real_lookup = planning_itunes.lookup
+
+    def lookup(ids):
+        ids = list(ids)
+        if 900_009 in ids:
+            raise ItunesError("HTTP 503 after 4 attempts")
+        return real_lookup(ids)
+
+    planning_itunes.lookup = lookup
+
+    report = run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"})
+
+    assert report.candidates == [900_050, 900_001, 900_002, 900_060]  # the crawl carried on
+    with db_session_factory() as s:  # retried next crawl
+        assert (
+            s.scalar(select(Track.itunes_artist_id).where(Track.itunes_track_id == 900_009)) is None
+        )
+
+
+def test_only_artists_of_chart_songs_that_pass_the_filter_are_registered(
+    db_engine, db_session_factory, planning_itunes
+):
+    for n, title, artist_id in ((3, "사랑", 7002), (4, "Hit (Club Remix)", 7003)):
+        planning_itunes.charts[14].append(900_000 + n)
+        planning_itunes.catalog[900_000 + n] = itrack(
+            n, title=title, artist=f"Act {artist_id}", artist_id=artist_id
+        )
+
+    report = run_crawl(
+        db_engine, db_session_factory, planning_itunes, genres={14: "Pop"}, dry_run=True
+    )
+
+    assert report.new_artists == 1  # Chart Act only
+    with db_session_factory() as s:
+        assert s.get(Artist, 7002) is None and s.get(Artist, 7003) is None

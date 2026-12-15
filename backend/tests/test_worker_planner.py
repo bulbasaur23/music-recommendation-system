@@ -641,3 +641,24 @@ def test_a_famous_artists_rank_is_not_taken_over_by_a_non_famous_co_artist(db_se
     with db_session_factory.begin() as s:
         apply_ranks(s, bowie, [entry])
     assert ranks(db_session_factory) == {"Under Pressure": (1, bowie)}
+
+
+def test_a_song_in_cooldown_is_not_planned_under_another_release_id(db_session_factory):
+    add_artist(db_session_factory)
+    itunes = FakeItunes()
+    itunes.top_by_artist[OZZY] = [  # the original album copy (earlier) wins over the evicted id
+        itrack(
+            11,
+            title="Evicted",
+            artist="Ozzy Osbourne",
+            artist_id=OZZY,
+            release_date=date(1980, 9, 20),
+        ),
+        itrack(1, title="Evicted", artist="Ozzy Osbourne", artist_id=OZZY),
+        itrack(2, title="Fresh", artist="Ozzy Osbourne", artist_id=OZZY),
+    ]
+
+    tracks, _, rejected = plan_back(db_session_factory, itunes, excluded={900_001})
+
+    assert [t.title for t in tracks] == ["Fresh"]
+    assert rejected["excluded"] == 1
