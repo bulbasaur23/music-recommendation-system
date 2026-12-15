@@ -31,17 +31,19 @@ _NON_ORIGINAL_ALBUM = re.compile(
     r"|live\s(?:at|from|in|on)\s.+"
     r"|.*\b(?:apple music|amazon music|spotify|itunes|mtv|bbc(?: radio \d)?) live\b.*"
 )  # live series by name: titles ending in "Live" are usually real ("Long Live")
+_DASHES = str.maketrans({"\u2013": "-", "\u2014": "-"})  # en/em dash: "Song \u2013 Live"
 _BRACKET = re.compile(r"\(([^)]*)\)|\[([^\]]*)\]")
 # What joins artists in a credit: "A & B", "A, B & C", "A x B", "A feat. B", "A with B"
 _JOIN = r"(?:,|&|\+|/|\bx\b|\band\b|\bvs\.?|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b)"
 
 
 def _labels(name: str) -> list[str]:
-    """The places a release label can sit: bracket contents and " - " suffixes."""
-    folded = " ".join(name.casefold().split())
+    """The places a release label can sit: bracket contents and " - " suffixes (which
+    also reach into brackets: "(226 bpm - Live from ...)"). En/em dashes count as " - "."""
+    folded = " ".join(name.casefold().translate(_DASHES).split())
     labels = [(m.group(1) or m.group(2) or "").strip() for m in _BRACKET.finditer(folded)]
-    labels += [part.strip() for part in folded.split(" - ")[1:]]
-    return [label for label in labels if label]
+    labels += folded.split(" - ")[1:]
+    return [label.strip() for label in labels if label.strip()]
 
 
 def _has_marker(name: str) -> bool:
