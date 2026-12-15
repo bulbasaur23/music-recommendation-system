@@ -66,11 +66,11 @@ GitHub Actions cron (free, public repo) ── worker: crawl iTunes → extract 
   - clap ("overall sound", 512): CLAP audio embedding, model `laion/clap-htsat-fused` via HF `transformers`, safetensors, pinned to a commit hash (the originally planned `laion/larger_clap_music` is broken on the Hub: near-identical output for any input); 48 kHz, every window cut into exact 10 s chunks (the model's input length; longer input would be randomly cropped), chunk embeddings averaged and re-normalised. Implemented in `backend/app/audio/clap.py` + `clap_hf.py` (Task 5).
 - **Normalisation** (built in Task 8, `app/similarity/`):
   - z-score **every** dimension of **all six groups** (the original plan said librosa only, but measurement showed z-scoring also helps CLAP and genre: genre P@10 0.180 → 0.200 and 0.123 → 0.152), using catalog statistics;
-  - the statistics live in `feature_stats` (float64 μ, population σ) and are recomputed by the crawl after it adds songs, or by `python -m app.worker stats`;
+  - the statistics live in `feature_stats` (float64 μ, population σ) and are refreshed at the end of every crawl if stale (missing, or a different song count, even after a failed run), or by `python -m app.worker stats`;
   - then L2-normalise each group;
   - σ ≈ 0 → divide by 1; an exactly average song stays the zero vector (cosine 0, never NaN).
 - **kNN**: score = mean cosine similarity over the *enabled* groups. Brute-force numpy over an in-memory matrix loaded from the DB (refreshed after ingests). This is exact, simple, and fast for ≤ ~100k tracks; pgvector is used for storage. Results show the per-group similarity breakdown for all six groups (for explainability).
-  - The query song is never returned, and neither are its other releases. Duplicate releases (single/album/remaster/"Long Version") are collapsed by a normalised `song_key` ("artist|title" without brackets, feat. or version suffixes); the best copy is shown.
+  - The query song is never returned, and neither are its other releases. Duplicate releases (single/album/remaster/"Long Version") are collapsed by a normalised `song_key` ("artist|title"; a bracket or " - " suffix is dropped only if all of it names another release, so "Part II", "Reprise" and remixes stay distinct); the best copy is shown.
   - Ties are ordered by track id.
   - The index is immutable; a refresh builds a new one and swaps it in (Task 9).
   - Measured on 308 songs: genre P@10 is 0.146 with all six groups and 0.195 with CLAP alone (chance 0.046). Default weights or filter sets are revisited in Task 12.

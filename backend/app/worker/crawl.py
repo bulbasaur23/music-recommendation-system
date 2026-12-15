@@ -3,7 +3,7 @@
     advisory lock (one crawl at a time) ─► close stale runs ─► read 18 genre charts
       ─► drop ids already stored at FEATURE_VERSION or still in failure backoff
       ─► round-robin across genres up to `limit` ─► batched lookup (150 ids/call)
-      ─► Ingestor.ingest_many(workers=N) ─► recompute feature_stats (if songs were added)
+      ─► Ingestor.ingest_many(workers=N) ─► refresh feature_stats if stale (also after a failed run)
 
 Every step is safe to repeat: a crawl that dies half-way is simply run again, and the
 next run continues where it stopped (finished songs are excluded up front).
@@ -25,7 +25,7 @@ from app.ingest.pipeline import Ingestor, RunSummary
 from app.itunes.client import ItunesError, sweep_orphaned_previews
 from app.itunes.genres import SEED_GENRES
 from app.itunes.models import ItunesTrack
-from app.similarity.stats import recompute_stats
+from app.similarity.stats import refresh_stats_if_stale
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ class CrawlReport:
     candidates: list[int] = field(default_factory=list)
     no_preview: int = 0  # candidates whose lookup had no playable preview
     summary: RunSummary | None = None  # None for a dry run or a locked-out run
-    stats_tracks: int = 0  # songs the feature_stats were recomputed from (0 = not recomputed)
+    stats_tracks: int = 0  # songs the feature_stats were recomputed from (0 = already up to date)
 
 
 @contextmanager
@@ -153,47 +153,91 @@ def crawl(
             report.locked_out = True
             return report
 
-        report.stale_runs_closed = close_stale_runs(sessions, stale_after)
-        report.orphaned_previews_deleted = sweep_orphaned_previews(temp_dir)
-
-        charts: list[list[int]] = []
-        last_error: ItunesError | None = None
-        for genre_id, name in genres.items():
-            try:
-                charts.append(itunes.top_song_ids(genre_id, limit=chart_size))
-            except ItunesError as exc:  # one broken chart shouldn't stop the crawl
-                logger.warning("chart_failed", extra={"genre": name, "error": str(exc)})
-                last_error = exc
-        report.charts_read = len(charts)
-        if genres and not charts:  # ...but none at all is an outage: fail loudly
-            raise ItunesError(
-                f"none of the {len(genres)} genre charts could be read (last: {last_error})"
+        try:
+            _crawl_locked(
+                report,
+                sessions=sessions,
+                itunes=itunes,
+                ingestor=ingestor,
+                limit=limit,
+                workers=workers,
+                chart_size=chart_size,
+                genres=genres,
+                trigger=trigger,
+                stale_after=stale_after,
+                dry_run=dry_run,
+                temp_dir=temp_dir,
             )
-
-        exclude = excluded_ids(sessions, (i for c in charts for i in c), ingestor.feature_version)
-        report.candidates = round_robin(charts, limit, exclude)
-        logger.info(
-            "crawl_candidates",
-            extra={
-                "charts": report.charts_read,
-                "excluded": len(exclude),
-                "candidates": len(report.candidates),
-            },
-        )
-        if dry_run or not report.candidates:
-            return report
-
-        tracks = itunes.lookup(report.candidates)
-        found = {t.itunes_track_id for t in tracks}
-        for missing in (i for i in report.candidates if i not in found):
-            # No playable preview (or gone from the store): back off like any failure,
-            # otherwise it would take a candidate slot again on every run.
-            ingestor.record_failure(missing, "lookup returned no playable preview")
-        report.no_preview = len(report.candidates) - len(found)
-
-        report.summary = ingestor.ingest_many(
-            tracks, source="worker", trigger=trigger, workers=workers
-        )
-        if report.summary.added:  # new songs shift the catalog mean/std used for z-scores
-            report.stats_tracks = recompute_stats(sessions, ingestor.feature_version)
+        except Exception:
+            # Songs stored before the failure still change the catalog's mean/std.
+            if not dry_run:
+                _refresh_stats_after_failure(sessions, ingestor.feature_version)
+            raise
+        if not dry_run:  # songs added now, or left by a crawl that died before refreshing
+            report.stats_tracks = refresh_stats_if_stale(sessions, ingestor.feature_version)
     return report
+
+
+def _refresh_stats_after_failure(sessions: sessionmaker[Session], feature_version: int) -> None:
+    """Best effort while another error is propagating: never hide that error."""
+    try:
+        refresh_stats_if_stale(sessions, feature_version)
+    except Exception:
+        logger.exception("feature_stats_refresh_failed")
+
+
+def _crawl_locked(
+    report: CrawlReport,
+    *,
+    sessions: sessionmaker[Session],
+    itunes: ChartSource,
+    ingestor: Ingestor,
+    limit: int,
+    workers: int,
+    chart_size: int,
+    genres: dict[int, str],
+    trigger: str,
+    stale_after: timedelta,
+    dry_run: bool,
+    temp_dir: Path | None,
+) -> None:
+    """The crawl itself; the caller holds the advisory lock and refreshes the stats."""
+    report.stale_runs_closed = close_stale_runs(sessions, stale_after)
+    report.orphaned_previews_deleted = sweep_orphaned_previews(temp_dir)
+
+    charts: list[list[int]] = []
+    last_error: ItunesError | None = None
+    for genre_id, name in genres.items():
+        try:
+            charts.append(itunes.top_song_ids(genre_id, limit=chart_size))
+        except ItunesError as exc:  # one broken chart shouldn't stop the crawl
+            logger.warning("chart_failed", extra={"genre": name, "error": str(exc)})
+            last_error = exc
+    report.charts_read = len(charts)
+    if genres and not charts:  # ...but none at all is an outage: fail loudly
+        raise ItunesError(
+            f"none of the {len(genres)} genre charts could be read (last: {last_error})"
+        )
+
+    exclude = excluded_ids(sessions, (i for c in charts for i in c), ingestor.feature_version)
+    report.candidates = round_robin(charts, limit, exclude)
+    logger.info(
+        "crawl_candidates",
+        extra={
+            "charts": report.charts_read,
+            "excluded": len(exclude),
+            "candidates": len(report.candidates),
+        },
+    )
+    if dry_run or not report.candidates:
+        return
+
+    tracks = itunes.lookup(report.candidates)
+    found = {t.itunes_track_id for t in tracks}
+    for missing in (i for i in report.candidates if i not in found):
+        # No playable preview (or gone from the store): back off like any failure,
+        # otherwise it would take a candidate slot again on every run.
+        ingestor.record_failure(missing, "lookup returned no playable preview")
+    report.no_preview = len(report.candidates) - len(found)
+
+    report.summary = ingestor.ingest_many(tracks, source="worker", trigger=trigger, workers=workers)

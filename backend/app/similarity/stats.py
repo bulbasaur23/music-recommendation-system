@@ -3,9 +3,10 @@
     z = (x - mean) / std        per dimension, so "tempo 120" and "MFCC 3 = -0.4"
                                 become comparable "how unusual is this song" numbers
 
-Stored in `feature_stats` (one row per feature_version x group) and recomputed by the
-worker after each crawl that added songs, so scores stay stable between crawls and
-every process (API, evaluation) normalises with identical numbers.
+Stored in `feature_stats` (one row per feature_version x group) and refreshed by the
+worker at the end of every crawl whose catalog no longer matches them (songs added,
+or a previous crawl crashed or was killed before refreshing), so scores stay stable
+between crawls and every process (API, evaluation) normalises with identical numbers.
 """
 
 import logging
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.audio.analyze import GROUP_DIMS
 from app.audio.features import FEATURE_VERSION
-from app.db.models import FEATURE_GROUPS, FeatureStats
+from app.db.models import FEATURE_GROUPS, FeatureStats, TrackFeatures
 from app.similarity.catalog import load_catalog
 
 logger = logging.getLogger(__name__)
@@ -101,3 +102,33 @@ def recompute_stats(sessions: sessionmaker[Session], feature_version: int = FEAT
         save_stats(session, compute_stats(catalog.groups), feature_version)
     logger.info("feature_stats_recomputed", extra={"tracks": catalog.size})
     return catalog.size
+
+
+def stats_are_stale(session: Session, feature_version: int = FEATURE_VERSION) -> bool:
+    """True if the stored stats are missing or were computed over a different number of
+    songs than the catalog now holds.
+
+    Counting is cheap and catches every way the catalog has changed so far (it only
+    grows). Swapping songs at a constant size (eviction, Task 8b) must recompute itself.
+    """
+    stats = load_stats(session, feature_version)
+    if stats is None:
+        return True
+    songs = session.scalar(
+        select(func.count())
+        .select_from(TrackFeatures)
+        .where(TrackFeatures.feature_version == feature_version)
+    )
+    return any(s.n_tracks != songs for s in stats.values())
+
+
+def refresh_stats_if_stale(
+    sessions: sessionmaker[Session], feature_version: int = FEATURE_VERSION
+) -> int:
+    """Recompute the stats only if they no longer describe the catalog.
+
+    Returns the songs used, or 0 if they were already up to date.
+    """
+    with sessions() as session:
+        stale = stats_are_stale(session, feature_version)
+    return recompute_stats(sessions, feature_version) if stale else 0

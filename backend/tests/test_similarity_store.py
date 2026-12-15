@@ -11,7 +11,12 @@ from app.audio.features import FEATURE_VERSION
 from app.db.models import FEATURE_GROUPS, FeatureStats, Track, TrackFeatures
 from app.similarity.catalog import load_catalog, song_key
 from app.similarity.index import build_index
-from app.similarity.stats import compute_stats, load_stats, recompute_stats
+from app.similarity.stats import (
+    compute_stats,
+    load_stats,
+    recompute_stats,
+    refresh_stats_if_stale,
+)
 
 
 def add_track(
@@ -164,3 +169,19 @@ def test_an_empty_catalog_builds_an_empty_index(db_session_factory):
     assert index.size == 0
     with pytest.raises(LookupError):
         index.similar_to_track(1)
+
+
+def test_stats_are_refreshed_only_when_they_no_longer_describe_the_catalog(db_session_factory):
+    with db_session_factory() as s:
+        for n in (1, 2, 3):
+            add_track(s, n)
+        s.commit()
+
+    assert refresh_stats_if_stale(db_session_factory) == 3  # none stored yet
+    assert refresh_stats_if_stale(db_session_factory) == 0  # up to date: nothing to do
+    with db_session_factory() as s:
+        add_track(s, 4)
+        s.commit()
+    assert refresh_stats_if_stale(db_session_factory) == 4  # the catalog grew
+    with db_session_factory() as s:
+        assert {r.n_tracks for r in stored_stats(s).values()} == {4}

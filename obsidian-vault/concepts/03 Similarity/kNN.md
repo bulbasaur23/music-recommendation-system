@@ -25,8 +25,11 @@ $$s = \frac{1}{|G|}\sum_{g\in G} M_g\,\hat{q}_g \in \mathbb{R}^N,\qquad \text{re
 1. **Deterministic order:** `np.lexsort((ids, -scores))` sorts by score (descending), then by track id. Equal scores always come out in the same order, so tests, caches and evaluations are reproducible. The default `argsort` (quicksort) isn't stable, so it gives no tie-break guarantee.
 2. **Skip the query itself:** "songs like X" must not return X.
 3. **Collapse duplicate releases:** iTunes lists the same recording several times (single, album, remaster, "Long Version"). On real data we found three near-identical CLAP pairs (cos > 0.995), e.g. "Crazy Train" ×2 and "Flex" ×2. A `song_key` = normalised "artist|title" is computed for each track:
-   - brackets, "feat." and version suffixes ("- Remastered 2011", "- Radio Edit") are removed;
-   - the text is casefolded and punctuation stripped.
+   - a bracket or " - " suffix is removed only if **all** of it names another release: "(feat. X)", "(2015 Remaster)", "(Long Version)", "- Radio Edit", "- Live at Wembley";
+   - "Run (Part II)", "Intro (Reprise)", "Song (X Remix)" and "Hello - Live Forever" are *different songs* and keep their full key. The first version stripped every bracket and merged them, which a code review caught;
+   - the text is casefolded and punctuation stripped. Names made only of symbols ("!!!") keep their text, so two such artists don't collapse to the same empty key.
+
+   **Dedupe is a classifier.** It has false positives (different songs merged, so one silently disappears from the results) and false negatives (a duplicate shown twice). We test both sides.
 
    While walking the ranked list we keep a `seen` set of keys. The query's own key is in it from the start (its other releases are skipped too), and only the best copy of each song is shown.
 
