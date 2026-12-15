@@ -19,7 +19,7 @@ Today the worker only reads 18 genre Top-Song charts. That tops out at about 1,8
 3. **Per-artist depth** (user, option A):
    - **Famous artists:** a **curated list** of about 10 per seed genre, about 180 artists (user, option A). They get their **top 50** songs plus every new release in full.
      - **Not chart-based:** chart presence is seasonal (Frank Sinatra had 18 chart songs in mid-December), and counting chart songs rewards acts that flood a niche chart.
-     - **Later (user, option C):** switch to *usage-based* fame, i.e. the artists users search for and get recommended most, once Task 9 records usage.
+     - **Later (user, option C), depending on users:** switch to *usage-based* fame (the artists users search for and get recommended most) only once usage is enough to rank at least 10 artists per seed genre. Until then the curated list stays in charge. The exact threshold is decided when C is built, after Task 9 records usage.
    - **Everyone else:** their **top 10** songs plus every new release in full.
 4. **Bounded size:** a catalog cap of **50,000 songs** (user). It is a **setting** (`MUSICREC_CATALOG_CAP`), not a constant in code, so raising it needs no code change:
    - **When the storage changes:** e.g. Supabase Pro (8 GB) or Oracle Always Free (200 GB); see the scaling decision in [[STATUS]].
