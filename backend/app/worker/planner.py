@@ -431,7 +431,8 @@ def _top_list(
         top.append(TopSong(key, frozenset(ids_by_key.get(key, {track.itunes_track_id}))))
         if key in seen_keys:
             rejected["duplicate"] += 1  # stored already (perhaps as another release)
-        elif track.itunes_track_id in excluded:
+        elif not excluded.isdisjoint(ids_by_key.get(key, {track.itunes_track_id})):
+            # any release of the song is evicted or backing off, not just this id
             rejected["excluded"] += 1
         else:
             seen_keys.add(key)
