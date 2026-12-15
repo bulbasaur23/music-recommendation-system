@@ -210,3 +210,13 @@ def test_evicted_track_round_trip(db):
     row = db.get(EvictedTrack, 42)
     db.refresh(row)
     assert row.evicted_at is not None
+
+
+def test_track_remembers_whose_top_list_ranked_it(db):
+    """A joint song is filed under the first-credited artist; the rank belongs to
+    the artist whose top list it is in."""
+    track = make_track(itunes_artist_id=1482429034, artist_rank=1, ranked_for_artist_id=1500139475)
+    db.add(track)
+    db.flush()
+    db.refresh(track)
+    assert (track.itunes_artist_id, track.ranked_for_artist_id) == (1482429034, 1500139475)

@@ -6,7 +6,12 @@ from datetime import date
 import pytest
 
 from app.similarity.catalog import song_key
-from app.worker.originals import album_is_original, pick_originals, track_rejection
+from app.worker.originals import (
+    album_is_original,
+    credits_artist,
+    pick_originals,
+    track_rejection,
+)
 from tests.ingest_fakes import itrack
 
 OZZY = 886834
@@ -115,3 +120,69 @@ def test_pick_originals_counts_duplicates_of_known_songs():
 
     assert [t.title for t in kept] == ["Water Under the Bridge"]
     assert rejected == Counter({"duplicate": 1, "marker": 1, "short": 1})
+
+
+# ------------------------------------------------------------ collaborations
+
+
+@pytest.mark.parametrize(
+    ("credit", "name"),
+    [
+        ("Eslabon Armado & Peso Pluma", "Peso Pluma"),
+        ("KAROL G & Peso Pluma", "Peso Pluma"),
+        ("KIDS SEE GHOSTS, Kanye West & Kid Cudi", "Kanye West"),
+        ("Kanye West & Lil Pump", "Kanye West"),
+        ("Beyoncé & Shakira", "Beyonce"),  # accents folded
+        ("Drake x Future", "Future"),
+        ("Bad Bunny feat. Drake", "drake"),
+        ("Earth, Wind & Fire & The Emotions", "Earth, Wind & Fire"),
+        ("JAŸ-Z & Kanye West", "JAY-Z"),
+    ],
+)
+def test_joint_credits_name_the_artist(credit, name):
+    assert credits_artist(credit, name) is True
+
+
+@pytest.mark.parametrize(
+    ("credit", "name"),
+    [
+        ("Beyoncé", "Kanye West"),  # a feature in the title is not a credit
+        ("Peso Pluma", "Peso Pluma"),  # a single-name credit is never a "joint" credit
+        ("\u200eThe \u200eWeeknd \u200e", "The Weeknd"),  # look-alike profile
+        ("Futures & Options", "Future"),  # whole names only
+        ("Sunday Service Choir", "Kanye West"),
+    ],
+)
+def test_other_credits_do_not(credit, name):
+    assert credits_artist(credit, name) is False
+
+
+def test_a_joint_song_filed_under_the_other_artists_id_counts_for_both():
+    joint = itrack(1, title="Ella Baila Sola", artist="Eslabon Armado & Peso Pluma", artist_id=1)
+    assert track_rejection(joint, artist_id=2, min_seconds=60, artist_name="Peso Pluma") is None
+    assert track_rejection(joint, artist_id=1, min_seconds=60, artist_name="Eslabon Armado") is None
+
+
+def test_a_feature_on_someone_elses_song_is_not_the_artists_song():
+    ego = itrack(1, title="Ego (Remix) [feat. Kanye West]", artist="Beyoncé", artist_id=1419227)
+    reason = track_rejection(ego, artist_id=2715720, min_seconds=60, artist_name="Kanye West")
+    assert reason == "other_artist"
+
+
+def test_a_look_alike_profile_is_rejected():
+    fake = itrack(1, artist="The Weeknd", artist_id=6791230700)  # name already cleaned
+    real = 479756766
+    assert track_rejection(fake, artist_id=real, min_seconds=60, artist_name="The Weeknd") == (
+        "other_artist"
+    )
+
+
+def test_pick_originals_keeps_joint_songs_of_the_artist():
+    tracks = [
+        itrack(1, title="Ella Baila Sola", artist="Eslabon Armado & Peso Pluma", artist_id=7),
+        itrack(2, title="TULUM", artist="Peso Pluma & Grupo Frontera", artist_id=8),
+        itrack(3, title="Ego", artist="Beyoncé", artist_id=9),
+    ]
+    kept, rejected = pick_originals(tracks, artist_id=8, min_seconds=60, artist_name="Peso Pluma")
+    assert [t.title for t in kept] == ["Ella Baila Sola", "TULUM"]
+    assert rejected == Counter({"other_artist": 1})

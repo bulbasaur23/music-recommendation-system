@@ -418,6 +418,15 @@ def test_album_without_ids_is_not_parsed():
     assert ItunesAlbum.from_api(song(1)) is None
 
 
+def artist_row(artist_id: int, name: str = "Ozzy Osbourne") -> dict:
+    return {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistId": artist_id,
+        "artistName": name,
+    }
+
+
 @respx.mock
 def test_artist_albums_requests_recent_albums_per_artist(client):
     route = respx.get(f"{API}/lookup").mock(
@@ -425,16 +434,19 @@ def test_artist_albums_requests_recent_albums_per_artist(client):
             200, json={"results": [ARTIST_ROW, album(10), album(11, releaseDate=None), song(1)]}
         )
     )
-    albums = client.artist_albums([886834, 5], per_artist=5)
+    by_artist = client.artist_albums([886834, 5], per_artist=5)
 
     params = route.calls[0].request.url.params
     assert params["id"] == "886834,5"
     assert (params["entity"], params["sort"], params["limit"]) == ("album", "recent", "5")
+    albums = by_artist[886834]
     assert [a.collection_id for a in albums] == [10, 11]  # artist and track rows skipped
+    assert by_artist.get(5, []) == []
     assert albums[0] == ItunesAlbum(
         collection_id=10,
         name="Album 10",
         artist_id=886834,
+        artist="Ozzy Osbourne",
         release_date=date(2022, 9, 9),
         track_count=13,
     )
@@ -461,12 +473,41 @@ def test_artist_top_songs_keeps_apples_order(client):
     route = respx.get(f"{API}/lookup").mock(
         return_value=httpx.Response(200, json={"results": [ARTIST_ROW, song(3), song(1), song(2)]})
     )
-    tracks = client.artist_top_songs([886834], per_artist=20)
+    by_artist = client.artist_top_songs([886834], per_artist=20)
 
     params = route.calls[0].request.url.params
     assert (params["entity"], params["limit"]) == ("song", "20")
     assert "sort" not in params  # default order = popularity
-    assert [t.itunes_track_id for t in tracks] == [3, 1, 2]
+    assert [t.itunes_track_id for t in by_artist[886834]] == [3, 1, 2]
+
+
+@respx.mock
+def test_rows_are_grouped_under_the_artist_that_was_asked_for(client):
+    """Apple lists each requested artist's row, then its results. A joint song is
+    filed under the first-credited artist's id, so the id alone can't say which
+    requested artist it came for; the position does."""
+    respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    song(99),  # before any artist row: no owner, dropped
+                    artist_row(1500139475, "Peso Pluma"),
+                    song(1, artistId=1482429034, artistName="Eslabon Armado & Peso Pluma"),
+                    song(2, artistId=1500139475, artistName="Peso Pluma & Grupo Frontera"),
+                    artist_row(886834),
+                    song(3, artistId=886834),
+                ]
+            },
+        )
+    )
+    by_artist = client.artist_top_songs([1500139475, 886834], per_artist=5)
+
+    assert {a: [t.itunes_track_id for t in ts] for a, ts in by_artist.items()} == {
+        1500139475: [1, 2],
+        886834: [3],
+    }
+    assert by_artist[1500139475][0].artist_id == 1482429034  # the row's own id is kept
 
 
 @respx.mock
@@ -486,3 +527,32 @@ def test_api_calls_counts_http_requests_not_retries(client):
     assert client.api_calls == 0
     client.lookup([1])
     assert client.api_calls == 1
+
+
+@respx.mock
+def test_invisible_characters_are_stripped_from_names(client):
+    """Apple has look-alike profiles such as "\u200eThe \u200eWeeknd \u200e"."""
+    respx.get(f"{API}/lookup").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    song(
+                        1,
+                        trackName="Blinding\u200b Lights\ufeff",
+                        artistName="\u200eThe \u200eWeeknd \u200e",
+                        collectionName="After\u00a0Hours\u200f",
+                        primaryGenreName="R&B/Soul\u2060",
+                    )
+                ]
+            },
+        )
+    )
+    (track,) = client.lookup([1])
+    assert (track.title, track.artist, track.album, track.itunes_genre) == (
+        "Blinding Lights",
+        "The Weeknd",
+        "After Hours",
+        "R&B/Soul",
+    )
+    assert ItunesAlbum.from_api(album(collectionName="\u200eAlbum\u200e")).name == "Album"

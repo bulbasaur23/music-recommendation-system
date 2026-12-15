@@ -6,12 +6,27 @@ so ``from_api`` returns None for it. Albums (``entity=album`` lookups, Task 8b)
 are parsed into ``ItunesAlbum``.
 """
 
+import re
+import unicodedata
 from datetime import date
 from typing import Any
 
 from pydantic import BaseModel, HttpUrl
 
 ARTWORK_SIZE = "600x600bb"
+_SPACES = re.compile(r"\s+")
+
+
+def clean_text(value: object) -> str | None:
+    """Apple's text minus invisible format characters (zero-width spaces, left-to-right
+    marks, BOMs...), Unicode-normalised (NFC) with whitespace collapsed. Apple has
+    look-alike profiles such as "\u200eThe \u200eWeeknd \u200e": the marks would
+    break search and hide that two names are the same text."""
+    if not isinstance(value, str):
+        return None
+    visible = "".join(ch for ch in value if unicodedata.category(ch) != "Cf")
+    text = _SPACES.sub(" ", unicodedata.normalize("NFC", visible)).strip()
+    return text or None
 
 
 class ItunesTrack(BaseModel):
@@ -39,10 +54,10 @@ class ItunesTrack(BaseModel):
         artwork = raw.get("artworkUrl100")
         return cls(
             itunes_track_id=raw["trackId"],
-            title=raw.get("trackName") or "Unknown title",
-            artist=raw.get("artistName") or "Unknown artist",
-            album=raw.get("collectionName"),
-            itunes_genre=raw.get("primaryGenreName"),
+            title=clean_text(raw.get("trackName")) or "Unknown title",
+            artist=clean_text(raw.get("artistName")) or "Unknown artist",
+            album=clean_text(raw.get("collectionName")),
+            itunes_genre=clean_text(raw.get("primaryGenreName")),
             duration_ms=raw.get("trackTimeMillis"),
             preview_url=raw["previewUrl"],
             # 100x100 thumbnails look blurry; the CDN serves any size by URL
@@ -59,7 +74,8 @@ class ItunesAlbum(BaseModel):
 
     collection_id: int
     name: str
-    artist_id: int
+    artist_id: int  # the first-credited artist (a joint album is filed under them)
+    artist: str = "Unknown artist"  # the full credit, e.g. "KIDS SEE GHOSTS, Kanye West & Kid Cudi"
     release_date: date | None = None
     track_count: int | None = None
 
@@ -72,7 +88,8 @@ class ItunesAlbum(BaseModel):
             return None
         return cls(
             collection_id=raw["collectionId"],
-            name=raw.get("collectionName") or "Unknown album",
+            name=clean_text(raw.get("collectionName")) or "Unknown album",
+            artist=clean_text(raw.get("artistName")) or "Unknown artist",
             artist_id=raw["artistId"],
             release_date=parse_release_date(raw.get("releaseDate")),
             track_count=raw.get("trackCount"),

@@ -9,6 +9,7 @@ Pure functions: no DB, no network.
 """
 
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable
 
@@ -29,6 +30,8 @@ _NON_ORIGINAL_ALBUM = re.compile(
     r"|live\s(?:at|from|in|on)\s.+"
 )
 _BRACKET = re.compile(r"\(([^)]*)\)|\[([^\]]*)\]")
+# What joins artists in a credit: "A & B", "A, B & C", "A x B", "A feat. B", "A with B"
+_JOIN = r"(?:,|&|\+|/|\bx\b|\band\b|\bvs\.?|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b)"
 
 
 def _labels(name: str) -> list[str]:
@@ -43,6 +46,32 @@ def _has_marker(name: str) -> bool:
     return any(_NON_ORIGINAL.fullmatch(label) for label in _labels(name))
 
 
+def _fold(text: str) -> str:
+    """Casefold, drop accents and invisible characters: "JAŸ-Z" == "jay-z"."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    kept = (ch for ch in decomposed if unicodedata.category(ch) not in ("Mn", "Cf"))
+    return " ".join("".join(kept).casefold().split())
+
+
+def credits_artist(credit: str, name: str) -> bool:
+    """Is `name` one of several artists credited in `credit`?
+
+    True for "Eslabon Armado & Peso Pluma" / "Peso Pluma". A single-name credit is
+    never a joint credit, even if it reads exactly like `name`: that is a different
+    account (Apple has look-alike profiles), so the id decides those.
+    """
+    credit, name = _fold(credit), _fold(name)
+    if not name or credit == name:
+        return False
+    pattern = rf"(?:^|{_JOIN})\s*{re.escape(name)}\s*(?={_JOIN}|$)"
+    return re.search(pattern, credit) is not None
+
+
+def is_by_artist(row_artist_id: int | None, credit: str, artist_id: int, name: str | None) -> bool:
+    """Filed under the artist's id, or a joint credit that names them."""
+    return row_artist_id == artist_id or (name is not None and credits_artist(credit, name))
+
+
 def album_is_original(name: str) -> bool:
     """False for live albums, remix/DJ-mix releases and compilations."""
     folded = " ".join(name.casefold().split())
@@ -52,13 +81,18 @@ def album_is_original(name: str) -> bool:
     return not _has_marker(name)
 
 
-def track_rejection(track: ItunesTrack, artist_id: int | None, min_seconds: int) -> str | None:
+def track_rejection(
+    track: ItunesTrack, artist_id: int | None, min_seconds: int, artist_name: str | None = None
+) -> str | None:
     """Why this track is not an original we want, or None if it is.
 
-    "other_artist" only when the caller knows whose songs it asked for (Apple's
-    artist lookups can include other artists' tracks).
+    "other_artist" only when the caller knows whose songs it asked for: Apple's
+    artist lookups also return features on other artists' songs ("Beyoncé - Ego
+    [feat. Kanye West]" came back for Kanye). Joint credits naming the artist count.
     """
-    if artist_id is not None and track.artist_id != artist_id:
+    if artist_id is not None and not is_by_artist(
+        track.artist_id, track.artist, artist_id, artist_name
+    ):
         return "other_artist"
     if _has_marker(track.title):
         return "marker"
@@ -73,6 +107,7 @@ def pick_originals(
     artist_id: int | None,
     min_seconds: int,
     known_keys: Collection[str] = (),
+    artist_name: str | None = None,
 ) -> tuple[list[ItunesTrack], Counter[str]]:
     """Filter to originals, one per song, in the order each song first appeared.
 
@@ -83,7 +118,7 @@ def pick_originals(
     rejected: Counter[str] = Counter()
     best: dict[str, ItunesTrack] = {}  # insertion order = first appearance
     for track in tracks:
-        reason = track_rejection(track, artist_id, min_seconds)
+        reason = track_rejection(track, artist_id, min_seconds, artist_name)
         if reason:
             rejected[reason] += 1
             continue

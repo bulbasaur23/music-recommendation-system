@@ -71,6 +71,9 @@ class Track(Base):
     last_charted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # 1 = the artist's most popular original (Apple's order); NULL = not in the top list
     artist_rank: Mapped[int | None] = mapped_column(SmallInteger)
+    # Whose top list gave that rank: a joint song is filed under the first-credited
+    # artist (itunes_artist_id) but can be in a co-artist's top list (Task 8b).
+    ranked_for_artist_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Task 9
 
     features: Mapped[list["TrackFeatures"]] = relationship(
