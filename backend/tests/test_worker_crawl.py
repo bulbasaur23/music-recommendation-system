@@ -10,7 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.db.models import FailedIngest, FeatureStats, IngestRun, Track
@@ -284,6 +284,48 @@ def test_a_crawl_that_adds_nothing_leaves_the_stats_alone(
     assert report.stats_tracks == 0
     with db_session_factory() as s:
         assert s.scalar(select(func.count()).select_from(FeatureStats)) == 0
+
+
+def test_a_crawl_that_crashes_after_storing_songs_still_refreshes_the_stats(
+    db_engine, db_session_factory, charts_itunes
+):
+    # 900_001 and 900_011 are stored, then a bug (not an expected failure) aborts the run
+    charts_itunes.fail["2.m4a"] = RuntimeError("bug")
+
+    with pytest.raises(RuntimeError, match="bug"):
+        run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    with db_session_factory() as s:
+        rows = s.scalars(select(FeatureStats)).all()
+        assert len(rows) == 6 and {r.n_tracks for r in rows} == {2}
+
+
+def test_a_failing_stats_refresh_never_hides_the_crawls_own_error(
+    db_engine, db_session_factory, charts_itunes, monkeypatch
+):
+    def refresh_also_fails(*args, **kwargs):
+        raise ConnectionError("database went away")
+
+    monkeypatch.setattr("app.worker.crawl.refresh_stats_if_stale", refresh_also_fails)
+    charts_itunes.fail["2.m4a"] = RuntimeError("bug")
+
+    with pytest.raises(RuntimeError, match="bug"):  # the real cause, not the refresh error
+        run_crawl(db_engine, db_session_factory, charts_itunes)
+
+
+def test_a_crawl_with_nothing_new_repairs_stale_stats_and_leaves_fresh_ones(
+    db_engine, db_session_factory, charts_itunes
+):
+    run_crawl(db_engine, db_session_factory, charts_itunes, limit=10)  # takes every candidate
+    with db_session_factory() as s:  # as if a killed crawl had stored songs but no stats
+        s.execute(delete(FeatureStats))
+        s.commit()
+
+    repaired = run_crawl(db_engine, db_session_factory, charts_itunes)
+    fresh = run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    assert repaired.candidates == [] and repaired.stats_tracks == 4
+    assert fresh.stats_tracks == 0  # already up to date: not recomputed
 
 
 def test_a_second_crawl_is_locked_out(db_engine, db_session_factory, charts_itunes):

@@ -52,8 +52,8 @@ On raw rhythm, every pair of songs scores about +1.000, so ranking by rhythm was
 
 ## In this project
 - **Statistics:** the catalog statistics (μ, σ, the number of songs) live in `feature_stats`, keyed by `(feature_version, group_name)`.
-- **Computing them:** `recompute_stats()` computes them in float64 and upserts them.
-  - The crawler calls it after every crawl that added songs.
+- **Computing them:** `recompute_stats()` computes them in float64 and upserts them. `refresh_stats_if_stale()` only does it when the stored stats no longer describe the catalog (missing, or a different song count).
+  - Every crawl ends with `refresh_stats_if_stale()`, even a failed one, so songs stored before a crash still count, and a crawl after a killed one repairs the stats.
   - `uv run python -m app.worker stats` runs it on demand.
 - **Using them:** `SimilarityIndex` loads them and normalises the whole catalog once, when the index is built. Queries are normalised with the **same** statistics. An upload is z-scored against the catalog, never against itself.
 - **Which groups:** all **six** groups are z-scored, including CLAP and genre. The original spec said "librosa groups only", but measurement disagreed. Genre P@10 by normalisation:

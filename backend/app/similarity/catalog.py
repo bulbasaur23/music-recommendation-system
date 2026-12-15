@@ -18,19 +18,44 @@ from app.db.models import FEATURE_GROUPS, Track, TrackFeatures
 
 logger = logging.getLogger(__name__)
 
-_BRACKETS = re.compile(r"\([^)]*\)|\[[^\]]*\]")  # "(Long Version)", "[Live]", "(feat. X)"
-_FEATURING = re.compile(r"\s(?:feat\.?|ft\.?|featuring)\s.*$")  # "Song feat. X"
-_VERSION_SUFFIX = re.compile(  # "Song - Remastered 2011", "Song - Radio Edit"
-    r"\s-\s.*\b(?:remaster\w*|version|edit|mix|live|mono|stereo|demo|acoustic)\b.*$"
+# A bracket or " - " suffix is dropped only when ALL of it names another release of the
+# same song. Anything else ("Part II", "Reprise", "X Remix", "Live Forever") is a
+# different song and stays in the key.
+_RELEASE_MARKER = re.compile(
+    r"(?:feat\.?|ft\.?|featuring)\s.+"  # (feat. X)
+    r"|(?:\d{4}\s)?remaster(?:ed)?(?:\s\d{4})?(?:\sversion)?"  # 2015 Remaster, Remastered 2011
+    r"|(?:[\w'&.]+\s){0,3}(?:version|edit|mix)(?:\s\d{4})?"  # Long Version, Radio Edit, Mono Mix
+    r"|live(?:\s(?:at|from|in|on)\s.+)?"  # Live, Live at Wembley
+    r"|(?:mono|stereo|demo|acoustic)"
 )
+_BRACKET = re.compile(r"\s*(?:\(([^)]*)\)|\[([^\]]*)\])")
+_FEATURING = re.compile(r"\s(?:feat\.?|ft\.?|featuring)\s.*$")  # "Song feat. X"
 _NOT_WORD = re.compile(r"[\W_]+")
 
 
+def _is_release_marker(text: str) -> bool:
+    return _RELEASE_MARKER.fullmatch(text.strip()) is not None
+
+
+def _drop_release_markers(title: str) -> str:
+    title = _BRACKET.sub(
+        lambda m: "" if _is_release_marker(m.group(1) or m.group(2) or "") else m.group(0), title
+    )
+    while True:  # "Song - Live at X - 2011 Remaster": peel markers off the end
+        head, sep, tail = title.rpartition(" - ")
+        if not sep or not _is_release_marker(tail):
+            return _FEATURING.sub("", title)
+        title = head
+
+
 def _clean(text: str) -> str:
-    folded = text.casefold()
-    stripped = _FEATURING.sub(" ", _VERSION_SUFFIX.sub(" ", _BRACKETS.sub(" ", folded)))
-    words = _NOT_WORD.sub(" ", stripped).split() or _NOT_WORD.sub(" ", folded).split()
-    return " ".join(words)  # if stripping left nothing ("(Intro)"), keep the whole title
+    folded = " ".join(text.casefold().split())
+    words = _NOT_WORD.sub(" ", _drop_release_markers(folded)).split()
+    if words:
+        return " ".join(words)
+    # Nothing but markers or symbols ("(Live)", "!!!", "?"): keep the text itself, so
+    # names made only of symbols stay distinct instead of collapsing to "".
+    return folded
 
 
 def song_key(artist: str, title: str) -> str:
