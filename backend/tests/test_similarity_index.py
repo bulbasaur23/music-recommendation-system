@@ -236,6 +236,8 @@ def test_the_index_cannot_be_changed_after_it_is_built():
         (("Queen", "Somebody to Love"), ("Queen", "Somebody to Love - Live at Wembley")),
         (("Cupid", "Flex"), ("Cupid", "Flex (Radio Edit)")),
         (("The Beatles", "Let It Be"), ("The Beatles", "Let It Be - Single Version")),
+        (("Queen", "Bohemian Rhapsody"), ("Queen", "Bohemian Rhapsody \u2013 Remastered 2011")),
+        (("Queen", "Somebody to Love"), ("Queen", "Somebody to Love \u2014 Live at Wembley")),
     ],
 )
 def test_song_key_matches_other_releases_of_the_same_song(a, b):
@@ -251,6 +253,7 @@ def test_song_key_matches_other_releases_of_the_same_song(a, b):
         (("Artist", "Run (Part I)"), ("Artist", "Run (Part II)")),
         (("Artist", "Intro (Reprise)"), ("Artist", "Intro")),
         (("Artist", "Hello - Live Forever"), ("Artist", "Hello")),
+        (("Artist", "Hello \u2013 Live Forever"), ("Artist", "Hello")),
         (("Artist", "Song (Remix)"), ("Artist", "Song")),
         (("Artist", "Song - X Remix"), ("Artist", "Song - Y Remix")),
         # names made only of symbols must not collapse to an empty key
