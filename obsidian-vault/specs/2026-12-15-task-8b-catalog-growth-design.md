@@ -113,6 +113,7 @@ Today the worker only reads 18 genre Top-Song charts. That tops out at about 1,8
 - `release_date` DATE NULL;
 - `last_charted_at` TIMESTAMPTZ NULL: set for stored tracks whenever they appear on a chart *(builder-check call: protection must not depend on every chart being readable in one run)*;
 - `artist_rank` SMALLINT NULL: the song's position in its artist's popularity list (1 = most popular), set by the back-catalog check (§4.5) and refreshed with it every 30 days. Songs that drop out of the list get NULL. Used for the top-10 protection;
+- `ranked_for_artist_id` BIGINT NULL (migration 0004): whose top list gave that rank. A joint song ("Eslabon Armado & Peso Pluma") is filed under the first-credited artist's id but can be in a co-artist's top list.
 - `last_used_at` TIMESTAMPTZ NULL. This is set by the API in Task 9 when a song is a search hit, a query or a recommendation. Until then it is NULL, and eviction uses `COALESCE(last_used_at, created_at)`.
 
 **`evicted_tracks`:** `itunes_track_id` BIGINT PK, `evicted_at`. It prevents thrashing: back-catalog planning skips songs evicted in the last **180 days**. Charts, new releases and on-demand searches may still bring a song back, because those are real demand.
@@ -159,7 +160,8 @@ The budget is the crawl's `--limit` (default 300). A **request budget** per plan
    - **Which artists:** those whose `backfill_checked_at` is NULL or older than 30 days, famous first, then oldest `created_at` first.
    - **Fetching:** `artist_top_songs(per_artist = target × 2)`, then the filter. The first `target` distinct originals are the artist's top list.
    - **Queued:** the ones not yet stored, minus songs backing off and songs evicted within 180 days.
-   - **Then:** set `backfill_checked_at`, and write `artist_rank` (1…target) on the artist's stored songs in the list, clearing it on the artist's songs no longer in it.
+   - **Then:** set `backfill_checked_at`, and write `artist_rank` + `ranked_for_artist_id` (1…target) on the artist's stored songs in the list, clearing it on the artist's songs no longer in it.
+   - **Collaborations (measured 2026-12-15):** a batched artist lookup lists each requested artist's row, then its results, so rows are grouped by position, not by their own `artistId`. A song counts for an artist if it is filed under their id **or** its credit names them among several artists ("KAROL G & Peso Pluma"). Features on someone else's song ("Beyoncé - Ego [feat. Kanye West]") stay with the main artist. A single-name credit that merely reads like the artist (a look-alike profile) is rejected. Features take result slots (Kanye's top 6: 5 features), so the planner fetches 3x the target.
    - **Why no counter:** a stored count drifts (evictions, new releases, songs added through other sources), but this rule recomputes the truth each time. New releases are extra: they don't use up the top-N slots *(builder-check call)*.
 6. **Fill the budget in order:** new releases → chart songs → back catalog, de-duplicated across sources, skipping ids already stored or backing off (as today). Each candidate keeps its **reason**, recorded in the report.
 
@@ -174,7 +176,7 @@ It runs inside the crawl, after ingest and before the stats refresh. There is al
    - songs with `last_charted_at` in the last **14 days**;
    - songs with a `release_date` in the last **90 days**;
    - `source = 'on_demand'` songs added in the last **30 days**;
-   - **each famous artist's top 10:** `artist_rank ≤ 10` and `artists.famous` (about 1,800 songs, under 4% of the cap). An artist removed from the curated list loses the protection, and the songs then compete on least-recently-used like any other (user).
+   - **each famous artist's top 10:** `artist_rank ≤ 10` and the artist in `ranked_for_artist_id` is famous (about 1,800 songs, under 4% of the cap). An artist removed from the curated list loses the protection, and the songs then compete on least-recently-used like any other (user).
 3. **Order:** `COALESCE(last_used_at, created_at)` ascending, then `id`. This is least recently used, not oldest released.
 4. **Delete** the `tracks` rows (features cascade), and record them in `evicted_tracks`.
 6. **Bulk deletes** run in one transaction per batch of ~1,000.
@@ -224,6 +226,9 @@ It runs inside the crawl, after ingest and before the stats refresh. There is al
   - set `tracks.last_used_at` for search hits, queries and recommendations. Batch the updates, because a page of 10 recommendations must not cost 10 writes;
   - create or refresh `artists` rows for songs users add on demand;
   - record usage per artist. That is what a later switch to **usage-based fame** (option C) will rank by.
+
+### Text from Apple
+Invisible format characters (zero-width spaces, left-to-right marks, BOMs) are stripped from every title, artist, album and genre where Apple's data enters (`clean_text` in `app/itunes/models.py`), with NFC normalisation. Found live: a look-alike profile named "\u200eThe \u200eWeeknd \u200e".
 
 ## Left to the builder
 - The exact regex lists (start from recon and tune from the rejection counts).

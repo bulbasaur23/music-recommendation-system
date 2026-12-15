@@ -182,9 +182,12 @@ class ItunesClient:
             tracks.extend(_parse_results(data))
         return tracks
 
-    def artist_albums(self, artist_ids: Iterable[int], per_artist: int = 5) -> list[ItunesAlbum]:
-        """Each artist's newest albums and singles (``sort=recent``), up to per_artist each."""
-        albums: list[ItunesAlbum] = []
+    def artist_albums(
+        self, artist_ids: Iterable[int], per_artist: int = 5
+    ) -> dict[int, list[ItunesAlbum]]:
+        """Each artist's newest albums and singles (``sort=recent``), keyed by the
+        artist that was asked for (see ``_group_by_requested_artist``)."""
+        grouped: dict[int, list[ItunesAlbum]] = {}
         for data in self._lookup_batches(
             artist_ids,
             ARTIST_BATCH_SIZE,
@@ -192,8 +195,10 @@ class ItunesClient:
             sort="recent",
             limit=_clamp(per_artist),
         ):
-            albums.extend(a for raw in data.get("results", []) if (a := ItunesAlbum.from_api(raw)))
-        return albums
+            for owner, raw in _group_by_requested_artist(data):
+                if (album := ItunesAlbum.from_api(raw)) is not None:
+                    grouped.setdefault(owner, []).append(album)
+        return grouped
 
     def album_tracks(self, collection_ids: Iterable[int]) -> list[ItunesTrack]:
         """The full tracklists of these albums (playable songs only)."""
@@ -204,14 +209,20 @@ class ItunesClient:
             tracks.extend(_parse_results(data))
         return tracks
 
-    def artist_top_songs(self, artist_ids: Iterable[int], per_artist: int) -> list[ItunesTrack]:
-        """Each artist's songs in Apple's default order, which is popularity."""
-        tracks: list[ItunesTrack] = []
+    def artist_top_songs(
+        self, artist_ids: Iterable[int], per_artist: int
+    ) -> dict[int, list[ItunesTrack]]:
+        """Each artist's songs in Apple's default order (popularity), keyed by the
+        artist that was asked for. Includes joint songs filed under a co-artist's id
+        and features on other artists' songs; the caller decides what counts."""
+        grouped: dict[int, list[ItunesTrack]] = {}
         for data in self._lookup_batches(
             artist_ids, ARTIST_BATCH_SIZE, entity="song", limit=_clamp(per_artist)
         ):
-            tracks.extend(_parse_results(data))
-        return tracks
+            for owner, raw in _group_by_requested_artist(data):
+                if (track := ItunesTrack.from_api(raw)) is not None:
+                    grouped.setdefault(owner, []).append(track)
+        return grouped
 
     def lookup_one(self, track_id: int) -> ItunesTrack | None:
         found = self.lookup([track_id])
@@ -324,6 +335,22 @@ def _raise_for_status(response: httpx.Response) -> None:
 
 def _clamp(limit: int) -> int:
     return max(1, min(int(limit), 200))  # Apple's per-id result limit
+
+
+def _group_by_requested_artist(data: dict[str, Any]) -> Iterator[tuple[int, dict[str, Any]]]:
+    """Pair each result with the requested artist it was returned for.
+
+    A batched artist lookup lists each requested artist's own row, then that
+    artist's results (verified live 2026-12-15). A row's ``artistId`` is not enough:
+    "Eslabon Armado & Peso Pluma" is filed under Eslabon Armado's id even when it
+    came back for Peso Pluma. Rows before the first artist row have no owner.
+    """
+    owner: int | None = None
+    for raw in data.get("results", []):
+        if raw.get("wrapperType") == "artist":
+            owner = raw.get("artistId")
+        elif owner is not None:
+            yield owner, raw
 
 
 def _parse_results(data: dict[str, Any]) -> list[ItunesTrack]:

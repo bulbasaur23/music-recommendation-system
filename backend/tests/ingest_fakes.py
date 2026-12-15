@@ -64,11 +64,14 @@ class FakeItunes:
                 raise self.artist_errors
             yield unique[start : start + self.batch_size]
 
-    def artist_albums(self, artist_ids: Iterable[int], per_artist: int = 5) -> list[ItunesAlbum]:
-        out: list[ItunesAlbum] = []
+    def artist_albums(
+        self, artist_ids: Iterable[int], per_artist: int = 5
+    ) -> dict[int, list[ItunesAlbum]]:
+        out: dict[int, list[ItunesAlbum]] = {}
         for batch in self._batches(artist_ids):
             for artist_id in batch:
-                out.extend(self.albums_by_artist.get(artist_id, [])[:per_artist])
+                if found := self.albums_by_artist.get(artist_id, [])[:per_artist]:
+                    out[artist_id] = found
         return out
 
     def album_tracks(self, collection_ids: Iterable[int]) -> list[ItunesTrack]:
@@ -79,11 +82,14 @@ class FakeItunes:
                 out.extend(self.tracks_by_album.get(collection_id, []))
         return out
 
-    def artist_top_songs(self, artist_ids: Iterable[int], per_artist: int) -> list[ItunesTrack]:
-        out: list[ItunesTrack] = []
+    def artist_top_songs(
+        self, artist_ids: Iterable[int], per_artist: int
+    ) -> dict[int, list[ItunesTrack]]:
+        out: dict[int, list[ItunesTrack]] = {}
         for batch in self._batches(artist_ids):
             for artist_id in batch:
-                out.extend(self.top_by_artist.get(artist_id, [])[:per_artist])
+                if found := self.top_by_artist.get(artist_id, [])[:per_artist]:
+                    out[artist_id] = found
         return out
 
     def lookup(self, track_ids: Iterable[int]) -> list[ItunesTrack]:
