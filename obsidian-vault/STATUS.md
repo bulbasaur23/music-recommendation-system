@@ -14,7 +14,7 @@ tags: [hub]
 - **Measured on 308 songs:** query 0.10 ms; genre P@10 all six 0.146 vs CLAP alone 0.195 (chance 0.046), so weights/defaults are revisited in Task 12.
 - **Story:** [[Task 08 - Similarity engine]].
 - **Code review fixes (2026-12-15):** stricter `song_key`, and stats refreshed by state (stale?) at the end of every crawl. Errors 8–10 in the task note.
-- **Task 8b** (catalog growth + retention): design approved 2026-12-15 ([[2026-12-15-task-8b-catalog-growth-design]]); implementation plan written: [[2026-12-15-task-8b-catalog-growth]] (`obsidian-vault/plans/`), 11 tasks, awaiting the user's review. Decisions: originals only; curated famous list now, usage-based fame after Task 9; 50k cap; LRU eviction + famous top-10 protection; staying on Postgres (MongoDB rejected).
+- **Task 8b** (catalog growth + retention): design approved 2026-12-15 ([[2026-12-15-task-8b-catalog-growth-design]]); implementation plan written: [[2026-12-15-task-8b-catalog-growth]] (`obsidian-vault/plans/`), 11 tasks. **In progress** (native execution on branch `task-8b-catalog-growth`, user chose it 2026-12-15). Done: 1 (migration 0003: `artists`, `evicted_tracks`, 5 retention columns on `tracks`; 19 retention settings). Decisions: originals only; curated famous list now, usage-based fame after Task 9; 50k cap; LRU eviction + famous top-10 protection; staying on Postgres (MongoDB rejected).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
