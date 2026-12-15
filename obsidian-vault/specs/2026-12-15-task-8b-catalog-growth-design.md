@@ -1,12 +1,13 @@
 ---
 tags: [spec]
 task: 8b
-status: approved
+status: implemented
 date: 2026-12-15
 ---
 # Task 8b · Catalog growth and retention: design
 
-> Parent design: [[2026-12-10-music-recsys-design]] · Task note: [[Task Log]] · Decided with the user on 2026-12-15.
+> Parent design: [[2026-12-10-music-recsys-design]] · Task note: [[Task 08b - Catalog growth and retention]] · Decided with the user on 2026-12-15.
+> **Status: implemented** (2026-12-15, branch `task-8b-catalog-growth`). Deviations made during the build are in the task note's decisions table: songs cut by the run limit leave their artist due, a dry run moves no schedule, the eviction cooldown blocks only the back catalog, and chart songs are marked charted after ingest.
 
 ## Intent: why
 The user wants recommendations that stay **current**: when an artist releases new music, it should become recommendable within days, not only when it happens to be on a genre chart. The catalog must also stay inside **Supabase's free 500 MB** for good.

@@ -12,7 +12,8 @@ docker compose up -d --wait db                 # Postgres 16 + pgvector (localho
 cd backend && uv sync
 uv run alembic upgrade head                    # create the schema
 uv run uvicorn app.main:app --reload           # http://127.0.0.1:8000/api/health · API docs at /docs
-uv run python -m app.worker crawl --limit 50  # fill the catalog: genre charts → features (audio deleted)
+uv run python -m app.worker crawl --limit 50  # grow the catalog: new releases → US/UK charts → back catalog (audio deleted)
+uv run python -m app.worker evict --dry-run   # preview which least recently used songs would go above the cap
 uv run python -m app.worker stats             # recompute the normalisation stats (a crawl also does it)
 uv run pytest                                  # tests
 ```
