@@ -99,10 +99,12 @@ crawl (one run, under the advisory lock)
 | 11 | A mutation check reported a misleading result | Windows Python can't read Git Bash's `/tmp`, so the "mutation" re-ran the previous one | re-ran with `sed` | verify a mutation was applied before trusting its result |
 | 12 | Two planner tests set the batch size on the fake, which had no effect | the planner batches artists itself | `PlanSettings.artist_batch_size` | |
 | 14 | The live 30-song crawl stored 11 Elton John "(Apple Music Live)" tracks, a Whitney Houston "Symphonic" re-recording, and a 2003 song from a new EP | the live marker only matched "Live" at the start of a label; "symphonic"/"orchestral" weren't markers; a new release's tracks were trusted to be new | the marker now matches the word "live" anywhere in a label, and album names ending in "Live"; added symphonic/orchestral; tracks whose own release date is not after the watermark are rejected (`not_new`). Re-judged offline, the fixed filter rejects all 13 | check real output by eye: the unit tests only covered the label shapes I had imagined |
+| 15 | `pytest -m slow` failed: `'int' object has no attribute 'artist_id'` | the live batch test still treated `artist_top_songs` as a list; the collaboration fix made it a dict keyed by requested artist, and slow tests don't run in the normal suite | the test reads the dict | after changing a return type, run the slow tests too |
 | 13 | The plan predicted that "Live Forever" would break when markers were checked on the bare title | a wrong prediction: "Remix Your Mind" was what broke | kept the test; the plan was wrong, not the code | |
 
 ## Verification
-- **Suite:** 345 passed, 11 slow deselected; ruff clean; `alembic check` clean; migrations 0003/0004 applied to the dev DB (0003 down/up round trip kept all 308 tracks).
+- **Slow live tests:** 11 passed (after error 15).
+- **Suite:** 355 passed, 11 slow deselected; ruff clean; `alembic check` clean; migrations 0003/0004 applied to the dev DB (0003 down/up round trip kept all 308 tracks).
 - **Mutation checks**, every one caught:
   - **originals filter:** album filter off; markers on the bare title;
   - **artists:** look-alike guard off; grouping by row id; script check on the title only;

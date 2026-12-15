@@ -46,8 +46,8 @@ def test_artist_and_album_lookups_accept_full_batches(live_client):
     albums = list(dict.fromkeys(t.collection_id for t in tracks if t.collection_id))
     assert len(artists) >= 30 and len(albums) >= 30
 
-    top = live_client.artist_top_songs(artists, per_artist=20)
-    answered = {t.artist_id for t in top}
+    top = live_client.artist_top_songs(artists, per_artist=20)  # grouped by requested artist
+    answered = {artist_id for artist_id, songs in top.items() if songs}
     # a few artists can have only preview-less songs; truncation would lose many
     assert len(answered & set(artists)) >= 0.9 * len(artists)
 

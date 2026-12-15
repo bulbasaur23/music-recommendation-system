@@ -43,7 +43,7 @@ tags: [hub]
 - [[Late Fusion of Feature Groups]] ✅: how the toggles combine groups; early fusion lets CLAP take 78.5% of the weight (measured)
 - [[Evaluating Recommenders]]: precision@k, genre consistency, the limits of offline metrics
 
-## Track 4: Backend engineering (Tasks 1, 3, 6, 7, 9)
+## Track 4: Backend engineering (Tasks 1, 3, 6, 7, 8b, 9)
 - [[HTTP and REST]] ✅: methods, safe vs idempotent, status codes, keep-alive pools, timeouts, streaming
 - [[FastAPI Internals]] ✅: ASGI, the event loop, dependency injection, Pydantic, lifespan, liveness/readiness
 - [[Rate Limiting]] ✅: token bucket maths, thread safety, injectable clocks, exponential backoff + full jitter, thundering herd
@@ -53,10 +53,11 @@ tags: [hub]
 - [[Ingestion Pipelines and Failure Handling]] ✅: skip-before-work, expected failures vs bugs, validate at the boundary, run logs, dependency injection with Protocols
 - [[Background Jobs and Schedulers]] ✅: web app vs worker, cron syntax, ephemeral runners, caches, concurrency groups, stale runs, failure backoff
 - [[Threads, the GIL and Parallel IO]] ✅: concurrency vs parallelism, the GIL, I/O- vs CPU-bound, max(D/N, A), oversubscription, thread pools and futures, thread-safety audits
+- [[Incremental Crawling]] ✅: watermarks, adaptive revisit intervals, request budgets and priority, batching cost maths, convergence when a run is cut
 - [[Configuration and Secrets]] ✅: 12-factor, pydantic-settings, fail fast
 - [[Structured Logging]] ✅: event names + context, JSON lines, what to log
 
-## Track 5: Databases (Tasks 2, 6, 8)
+## Track 5: Databases (Tasks 2, 6, 7, 8, 8b)
 - [[Relational Modelling]] ✅: keys (surrogate vs natural, composite), constraints, ON CONFLICT idempotency, normalisation, types
 - [[SQLAlchemy ORM]] ✅: engine, pool, session, ACID, identity map, transaction-per-test
 - [[Alembic Migrations]] ✅: versioned schema, op.f naming, drift detection
@@ -66,6 +67,7 @@ tags: [hub]
 - [[Upserts and ON CONFLICT]] ✅: arbiter index, `excluded`, DO NOTHING vs DO UPDATE + RETURNING, the MVCC `xmax` trick, mutation-checking tests
 - [[Transaction Design]] ✅: transaction boundaries = one fact, short transactions, isolation levels, races and deadlocks, savepoints in tests
 - [[Advisory Locks]] ✅: a mutex inside Postgres, try vs blocking, session vs transaction scope, why not a lock row, AUTOCOMMIT, poolers
+- [[Eviction Policies (LRU)]] ✅: FIFO vs LFU vs LRU, hysteresis (high/low watermarks), pinning, tombstones against thrashing, NULL in NOT conditions, why deletes don't shrink the database (MVCC, VACUUM)
 
 ## Track 6: Shipping (Tasks 10–12)
 - [[Docker Compose for Local Dev]] ✅: images, containers, ports, volumes, healthchecks
