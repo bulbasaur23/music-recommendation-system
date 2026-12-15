@@ -170,8 +170,8 @@ uv run ruff check . && uv run ruff format --check .
 - [x] `git push -u origin main` (done 2026-12-11)
 - [ ] **Deferred minors from the 8b final review** (decide which to do, maybe with Task 9):
   1. a charting song stored under another release id isn't marked charted (match by `song_key` too);
-  2. `python -m app.worker evict` doesn't refresh stats (the next crawl does);
-  3. `register_artists` keeps the first name seen, which can be a joint credit ("A & B"); prefer a single-name credit and update on conflict;
+  2. ~~`python -m app.worker evict` doesn't refresh stats~~ **done 2026-12-15 (user):** it now refreshes them when stale, after a real run only (`evict_now`);
+  3. ~~`register_artists` keeps a joint-credit name~~ **won't do (user, 2026-12-15):** keep joint names as Apple gives them;
   4. "(Original Mix)" is rejected as a mix, often the only version of a dance original;
   5. the 180-day eviction cooldown is checked by id only, not by `song_key`;
   6. a lookup error in the backfill step aborts the crawl before the charts (catch and log it);

@@ -4,7 +4,7 @@ task: 8b
 status: done
 date: 2026-12-15
 commits: [bbc5a1a, ff83824, 8aa559c, cba4c77, ff5a8bc, 88904f1, f8d8e4f, c0974a5, 18a9749, 95ed94a, 8fae04c]
-tests: 369 passed + 11 slow
+tests: 371 passed + 11 slow
 ---
 # Task 08b · Catalog growth and retention
 
@@ -109,8 +109,9 @@ crawl (one run, under the advisory lock)
 
 ## Verification
 - **Slow live tests:** 11 passed (after error 15).
+- **After the review (user's calls):** `evict` on its own now refreshes stale stats (`test_the_evict_command_refreshes_stale_stats`, `test_an_evict_dry_run_leaves_the_stats_alone`; both mutation-checked); an artist's stored name stays as Apple first gave it, joint credits included.
 - **Final whole-branch review** (fresh reviewer, Opus): no critical, 5 important (errors 16–20, all fixed test-first, each mutation-checked), 8 minor (deferred; listed in STATUS).
-- **Suite:** 369 passed, 11 slow deselected; ruff clean; `alembic check` clean; migrations 0003/0004 applied to the dev DB (0003 down/up round trip kept all 308 tracks).
+- **Suite:** 371 passed, 11 slow deselected; ruff clean; `alembic check` clean; migrations 0003/0004 applied to the dev DB (0003 down/up round trip kept all 308 tracks).
 - **Mutation checks**, every one caught:
   - **originals filter:** album filter off; markers on the bare title;
   - **artists:** look-alike guard off; grouping by row id; script check on the title only;

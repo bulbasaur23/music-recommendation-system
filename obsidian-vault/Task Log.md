@@ -18,7 +18,7 @@ tags: [hub]
 | [[Task 06 - Ingestion pipeline\|06 · Ingestion pipeline]] | ✅ | 2026-12-13 | `f942ec2` | 133 + 10 slow | 3 | 4 |
 | [[Task 07 - Worker and cron\|07 · Worker and cron]] | ✅ | 2026-12-13 | `c2fbf16` | 156 + 10 slow | 3 | 10 |
 | [[Task 08 - Similarity engine\|08 · Similarity engine]] | ✅ | 2026-12-15 | `aae926c` + review fixes | 208 + 10 slow | 5 | 10 |
-| [[Task 08b - Catalog growth and retention\|08b · Catalog growth and retention]] | ✅ | 2026-12-15 | `bbc5a1a`…`8fae04c` (11 commits, branch `task-8b-catalog-growth`) | 369 + 11 slow | 2 | 20 |
+| [[Task 08b - Catalog growth and retention\|08b · Catalog growth and retention]] | ✅ | 2026-12-15 | `bbc5a1a`…`8fae04c` (11 commits, branch `task-8b-catalog-growth`) | 371 + 11 slow | 2 | 20 |
 | [[Task 09 - API endpoints\|09 · API endpoints]] | ⏭ next | | | | | |
 | [[Task 10 - Frontend\|10 · Frontend]] | ⬜ | | | | | |
 | [[Task 11 - Containerise and deploy\|11 · Containerise and deploy]] | ⬜ | | | | 2 planned | |
