@@ -65,6 +65,9 @@ METADATA_COLUMNS = (
     "artwork_url",
     "track_view_url",
 )
+# Refreshed on re-ingest too, but never overwritten with NULL: a lookup that lacks
+# them (Apple leaves fields out) must not erase what an earlier one found.
+KEEP_IF_MISSING_COLUMNS = ("itunes_artist_id", "release_date")
 
 
 class FeatureValidationError(Exception):
@@ -249,7 +252,11 @@ class Ingestor:
         track_stmt = insert(Track).values(**_track_row(track, source))
         track_stmt = track_stmt.on_conflict_do_update(
             index_elements=[Track.itunes_track_id],
-            set_={col: track_stmt.excluded[col] for col in METADATA_COLUMNS},
+            set_={col: track_stmt.excluded[col] for col in METADATA_COLUMNS}
+            | {
+                col: func.coalesce(track_stmt.excluded[col], getattr(Track, col))
+                for col in KEEP_IF_MISSING_COLUMNS
+            },
         ).returning(
             Track.id,
             # Postgres trick: a freshly INSERTed row has xmax = 0; a row the
@@ -457,6 +464,8 @@ def _track_row(track: ItunesTrack, source: str) -> dict[str, Any]:
         "preview_url": str(track.preview_url),
         "artwork_url": url(track.artwork_url),
         "track_view_url": url(track.track_view_url),
+        "itunes_artist_id": track.artist_id,
+        "release_date": track.release_date,
         "source": source,
     }
 

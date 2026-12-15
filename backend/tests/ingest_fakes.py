@@ -1,6 +1,6 @@
 """Fakes for ingestion tests: iTunes tracks, features, downloads and analysis."""
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -8,7 +8,7 @@ import numpy as np
 
 from app.audio.analyze import GROUP_DIMS
 from app.audio.features import FEATURE_VERSION, AudioFeatures
-from app.itunes.models import ItunesTrack
+from app.itunes.models import ItunesAlbum, ItunesTrack
 
 
 def itrack(n: int, **overrides) -> ItunesTrack:
@@ -33,14 +33,62 @@ def fake_features(seed: int = 0, version: int = FEATURE_VERSION) -> AudioFeature
 
 
 class FakeItunes:
-    """Records downloads; `fail` maps a preview file name to the error to raise."""
+    """Records downloads; `fail` maps a preview file name to the error to raise.
+
+    Artist/album lookups (Task 8b) read `albums_by_artist` (newest first),
+    `tracks_by_album` and `top_by_artist` (popularity order); each call counts one
+    request in `api_calls` per batch, like the real client. `artist_errors` makes
+    those lookups raise.
+    """
+
+    batch_size = 50
 
     def __init__(self, catalog: dict[int, ItunesTrack] | None = None) -> None:
         self.catalog = catalog or {}
+        self.albums_by_artist: dict[int, list[ItunesAlbum]] = {}
+        self.tracks_by_album: dict[int, list[ItunesTrack]] = {}
+        self.top_by_artist: dict[int, list[ItunesTrack]] = {}
+        self.album_track_calls: list[list[int]] = []
+        self.artist_errors: Exception | None = None
+        self.api_calls = 0
         self.fail: dict[str, Exception] = {}
         self.downloads: list[str] = []
         self.lookups: list[int] = []
         self.during_download = None  # optional hook, runs while the "file" exists
+
+    def _batches(self, ids: Iterable[int]) -> Iterator[list[int]]:
+        unique = list(dict.fromkeys(ids))
+        for start in range(0, len(unique), self.batch_size):
+            self.api_calls += 1
+            if self.artist_errors:
+                raise self.artist_errors
+            yield unique[start : start + self.batch_size]
+
+    def artist_albums(self, artist_ids: Iterable[int], per_artist: int = 5) -> list[ItunesAlbum]:
+        out: list[ItunesAlbum] = []
+        for batch in self._batches(artist_ids):
+            for artist_id in batch:
+                out.extend(self.albums_by_artist.get(artist_id, [])[:per_artist])
+        return out
+
+    def album_tracks(self, collection_ids: Iterable[int]) -> list[ItunesTrack]:
+        out: list[ItunesTrack] = []
+        for batch in self._batches(collection_ids):
+            self.album_track_calls.append(batch)
+            for collection_id in batch:
+                out.extend(self.tracks_by_album.get(collection_id, []))
+        return out
+
+    def artist_top_songs(self, artist_ids: Iterable[int], per_artist: int) -> list[ItunesTrack]:
+        out: list[ItunesTrack] = []
+        for batch in self._batches(artist_ids):
+            for artist_id in batch:
+                out.extend(self.top_by_artist.get(artist_id, [])[:per_artist])
+        return out
+
+    def lookup(self, track_ids: Iterable[int]) -> list[ItunesTrack]:
+        self.api_calls += 1
+        return [self.catalog[i] for i in dict.fromkeys(track_ids) if i in self.catalog]
 
     def lookup_one(self, track_id: int) -> ItunesTrack | None:
         self.lookups.append(track_id)
