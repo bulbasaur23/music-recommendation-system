@@ -138,7 +138,8 @@ obsidian-vault/, CLAUDE.md, README.md
 8. **Similarity engine**: normalisation stats, in-memory index, toggle-aware kNN; tests (identical track ranks first, toggles change the ranking). ✅
 8b. **Catalog growth and retention** (proposed 2026-12-15, to be designed before Task 11):
     - artist-based growth: new releases from known artists, genre charts, and back catalog capped per artist (~20); a new `artists` table with the iTunes `artistId` and `next_check_at`;
-    - a catalog cap (~50k) with eviction (least-recently-used back catalog first);
+    - a catalog cap (~50k) with eviction: least-recently-used first, not oldest first; charts, recent releases and recent user adds protected; an evicted song returns on demand via the iTunes fallback;
+    - stats staleness also checks for songs stored after `feature_stats.computed_at` (at the cap, the count stays the same);
     - DB-size monitoring;
     - a `halfvec` evaluation.
 9. **API endpoints**: search, ingest, recommendations, analyze/upload; the "Error" path; upload limits; API tests.
