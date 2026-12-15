@@ -650,3 +650,33 @@ def test_a_crawl_over_the_cap_evicts_then_refreshes_stats(
         assert titles == {"Song 1", "Song 11", "Song 2", "Song 3"}  # new chart songs: protected
         assert all(s.scalars(select(Track.last_charted_at)))
     assert report.stats_tracks == 4
+
+
+def test_crawl_reports_catalog_size_and_database_bytes(
+    db_engine, db_session_factory, charts_itunes
+):
+    report = run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    assert report.catalog_tracks == 4
+    assert report.db_bytes > 1_000_000  # an empty Postgres database is already ~7 MB
+    assert report.db_size_warning is False  # far below the 500 MB budget
+    result = summarise(report)
+    assert result["catalog_tracks"] == 4 and result["db_mb"] > 1
+
+
+def test_summary_warns_when_the_database_nears_its_budget(
+    db_engine, db_session_factory, charts_itunes, tmp_path, monkeypatch
+):
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        charts_itunes,
+        dry_run=True,
+        evict_cfg=EvictSettings(db_size_budget_mb=1),
+    )
+
+    assert report.db_size_warning is True
+    target = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(target))
+    write_github_summary(summarise(report))
+    assert "Database size" in target.read_text(encoding="utf-8")
