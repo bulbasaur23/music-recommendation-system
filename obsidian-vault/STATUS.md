@@ -14,7 +14,7 @@ tags: [hub]
 - **Measured on 308 songs:** query 0.10 ms; genre P@10 all six 0.146 vs CLAP alone 0.195 (chance 0.046), so weights/defaults are revisited in Task 12.
 - **Story:** [[Task 08 - Similarity engine]].
 - **Code review fixes (2026-12-15):** stricter `song_key`, and stats refreshed by state (stale?) at the end of every crawl. Errors 8–10 in the task note.
-- **Proposed Task 8b** (catalog growth + retention) is in the task list below; the user to confirm the numbers.
+- **Task 8b** (catalog growth + retention): design approved 2026-12-15 ([[2026-12-15-task-8b-catalog-growth-design]]); implementation plan next. Decisions: originals only; curated famous list now, usage-based fame after Task 9; 50k cap; LRU eviction + famous top-10 protection; staying on Postgres (MongoDB rejected).
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -29,7 +29,7 @@ tags: [hub]
 | 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ✅ done |
 | 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ✅ done |
 | 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ✅ done |
-| 8b | Catalog growth + retention (proposed 2026-12-15): artist-based crawl (new releases → charts → back catalog capped at ~20/artist, `artists` table with iTunes `artistId` + `next_check_at`), catalog cap ~50k with **least-recently-used** eviction from 95% (not oldest-first: songs still searched or recommended stay; protected: current chart songs, recent releases, recent user adds; an evicted song comes back on demand via the iTunes fallback); stronger stats staleness check: stale also if any song was stored after `computed_at` (at the cap, evict 300 + add 300 keeps the count the same) (user agreed 2026-12-15), DB-size monitoring, `halfvec` evaluation. Do before Task 11 | ⬜ proposed (numbers to confirm) |
+| 8b | Catalog growth + retention. **Design approved 2026-12-15:** [[2026-12-15-task-8b-catalog-growth-design]]. One crawl + planner (new releases → charts → back catalog); originals only; curated famous list (~10/genre, ~180; top 50 + all new releases); other artists top 10 + all new releases; cap `MUSICREC_CATALOG_CAP` = 50k; LRU eviction from 95% → 90% (protected: charted ≤ 14 d, released ≤ 90 d, user adds ≤ 30 d, famous top 10); 180-day re-add cooldown; stronger stats staleness; DB-size warning. Do before Task 11 | 📝 design approved → plan next |
 | 9 | API endpoints: search, ingest, recommendations, analyze/upload, Error path | ⬜ |
 | 10 | Frontend: search, upload, toggles, results, preview player, breakdown | ⬜ |
 | 11 | Containerise + deploy: Dockerfile, HF Space, Supabase, secrets | ⬜ |
