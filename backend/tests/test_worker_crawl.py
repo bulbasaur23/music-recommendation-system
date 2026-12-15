@@ -26,6 +26,7 @@ from app.worker.crawl import (
     excluded_ids,
     round_robin,
 )
+from app.worker.evict import EvictSettings
 from app.worker.planner import PlanSettings
 from tests.ingest_fakes import FakeAnalyzer, FakeItunes, fake_features, itrack
 
@@ -221,6 +222,7 @@ def run_crawl(db_engine, db_session_factory, itunes, analyzer=None, **kwargs) ->
                 "temp_dir": Path(tempfile.mkdtemp()),
                 "famous": (),
                 "cfg": PlanSettings(),
+                "evict_cfg": EvictSettings(),
             }
             | kwargs
         ),
@@ -625,3 +627,26 @@ def test_stored_songs_still_on_a_chart_are_marked_charted(
         charted = dict(s.execute(select(Track.title, Track.last_charted_at)).all())
     assert charted["Song 1"] >= before and charted["Song 2"] >= before
     assert charted["Fresh"] is None  # not on a chart
+
+
+def test_a_crawl_over_the_cap_evicts_then_refreshes_stats(
+    db_engine, db_session_factory, charts_itunes
+):
+    old = Ingestor(db_session_factory, charts_itunes, FakeAnalyzer())
+    for n in (70, 71):  # two songs nobody has used for a year
+        old.ingest_track(itrack(n))
+    with db_session_factory.begin() as s:
+        for t in s.scalars(select(Track)):
+            t.created_at = datetime.now(UTC) - timedelta(days=365)
+
+    # the crawl adds 4 chart songs: 6 > 95% of 5, so trim to 4
+    report = run_crawl(
+        db_engine, db_session_factory, charts_itunes, evict_cfg=EvictSettings(catalog_cap=5)
+    )
+
+    assert report.evicted == 2
+    with db_session_factory() as s:
+        titles = set(s.scalars(select(Track.title)))
+        assert titles == {"Song 1", "Song 11", "Song 2", "Song 3"}  # new chart songs: protected
+        assert all(s.scalars(select(Track.last_charted_at)))
+    assert report.stats_tracks == 4

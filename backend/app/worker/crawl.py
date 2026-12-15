@@ -8,7 +8,8 @@
            1. new releases of artists due for a check   (app/worker/planner.py)
            2. chart songs, round-robin across genres, originals only
            3. back catalog: artists' top songs the catalog lacks
-      ─► Ingestor.ingest_many(workers=N) ─► write artist ranks
+      ─► Ingestor.ingest_many(workers=N) ─► mark chart songs charted ─► write artist ranks
+      ─► evict least recently used songs above 95% of the cap (app/worker/evict.py)
       ─► refresh feature_stats if stale (also after a failed run)
 
 Every step is safe to repeat: a crawl that dies half-way is simply run again, and the
@@ -41,6 +42,7 @@ from app.worker.artists import (
     register_artists,
     sync_famous,
 )
+from app.worker.evict import EvictSettings, evict
 from app.worker.originals import pick_originals
 from app.worker.planner import (
     CatalogSource,
@@ -71,6 +73,7 @@ class CrawlReport:
     new_artists: int = 0  # artists first seen on this run's charts
     plan_api_calls: int = 0  # iTunes requests spent on release and back-catalog planning
     no_preview: int = 0  # chart songs whose lookup had no playable preview
+    evicted: int = 0  # least recently used songs deleted to stay under the cap
     summary: RunSummary | None = None  # None for a dry run or a locked-out run
     stats_tracks: int = 0  # songs the feature_stats were recomputed from (0 = already up to date)
 
@@ -160,6 +163,7 @@ def crawl(
     ingestor: Ingestor,
     limit: int,
     cfg: PlanSettings | None = None,  # None: from the settings
+    evict_cfg: EvictSettings | None = None,  # None: from the settings
     famous: Sequence[FamousArtist] = FAMOUS_ARTISTS,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     workers: int = 1,
@@ -186,6 +190,7 @@ def crawl(
                 ingestor=ingestor,
                 limit=limit,
                 cfg=cfg or PlanSettings.from_settings(get_settings()),
+                evict_cfg=evict_cfg or EvictSettings.from_settings(get_settings()),
                 famous=famous,
                 clock=clock,
                 workers=workers,
@@ -223,6 +228,7 @@ def _crawl_locked(
     ingestor: Ingestor,
     limit: int,
     cfg: PlanSettings,
+    evict_cfg: EvictSettings,
     famous: Sequence[FamousArtist],
     clock: Callable[[], datetime],
     workers: int,
@@ -250,6 +256,7 @@ def _crawl_locked(
     charts = _read_charts(report, itunes, genres, countries, chart_size)
     fv = ingestor.feature_version
     chart_tracks = _look_up_chart_songs(report, sessions, itunes, ingestor, charts, now, dry_run)
+    chart_ids = {i for chart in charts for i in chart}
 
     budget = RequestBudget(itunes, cfg.plan_max_requests)  # charts are not counted
     api_calls_before = itunes.api_calls
@@ -309,13 +316,16 @@ def _crawl_locked(
             "plan_api_calls": report.plan_api_calls,
         },
     )
-    if dry_run:
-        return
-    if planned:
+    if not dry_run and planned:
         report.summary = ingestor.ingest_many(
             planned, source="worker", trigger=trigger, workers=workers
         )
+    with sessions.begin() as session:  # after ingest: new chart songs are protected too
+        mark_charted(session, chart_ids, now)
+    if dry_run:
+        return
     _write_ranks(sessions, tops)
+    report.evicted = evict(sessions, now=now, cfg=evict_cfg, feature_version=fv).evicted
 
 
 def _read_charts(
@@ -353,8 +363,8 @@ def _look_up_chart_songs(
     dry_run: bool,
 ) -> list[ItunesTrack]:
     """Chart songs not yet stored, looked up once, in round-robin order (rank 1 of
-    every chart first). Registers their artists and marks stored chart songs as
-    charted (eviction protection). Ids without a playable preview back off."""
+    every chart first). Registers their artists; ids without a playable preview
+    back off."""
     all_ids = [i for chart in charts for i in chart]
     exclude = excluded_ids(sessions, all_ids, ingestor.feature_version)
     order = round_robin(charts, len(all_ids), exclude)
@@ -364,7 +374,6 @@ def _look_up_chart_songs(
     report.no_preview = len(missing)
     with sessions.begin() as session:
         report.new_artists = register_artists(session, tracks, now)
-        mark_charted(session, set(all_ids), now)
     if not dry_run:
         for track_id in missing:  # gone from the store, or not sold in the US store
             ingestor.record_failure(track_id, "lookup returned no playable preview")
