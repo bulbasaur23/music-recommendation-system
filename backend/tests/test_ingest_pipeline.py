@@ -6,6 +6,8 @@ versioning, failure isolation and the run log. The real download + analysis path
 is covered end to end in test_ingest_e2e.py.
 """
 
+from datetime import date
+
 import numpy as np
 import pytest
 from sqlalchemy import func, select
@@ -47,6 +49,35 @@ def test_new_track_is_added_with_all_six_feature_groups(ingestor, db_session_fac
             assert stored.shape == (dim,)
             np.testing.assert_allclose(stored, expected.groups[group], rtol=1e-6)
         assert row.raw == {"tempo_bpm": 120.0, "key": "C major"}
+
+
+def test_stored_track_keeps_artist_id_and_release_date(ingestor, db_session_factory):
+    result = ingestor.ingest_track(itrack(1, artist_id=886834, release_date=date(1980, 9, 12)))
+
+    with db_session_factory() as s:
+        track = s.get(Track, result.track_id)
+        assert (track.itunes_artist_id, track.release_date) == (886834, date(1980, 9, 12))
+
+
+def test_reingest_fills_in_artist_id_on_an_old_row(db_session_factory, itunes, ingestor):
+    ingestor.ingest_track(itrack(1))  # stored before Task 8b: no artist id
+    v2_ingestor = Ingestor(db_session_factory, itunes, FakeAnalyzer(version=2), feature_version=2)
+
+    result = v2_ingestor.ingest_track(itrack(1, artist_id=7))
+
+    with db_session_factory() as s:
+        assert s.get(Track, result.track_id).itunes_artist_id == 7
+
+
+def test_reingest_without_an_artist_id_keeps_the_known_one(db_session_factory, itunes, ingestor):
+    ingestor.ingest_track(itrack(1, artist_id=7, release_date=date(2020, 1, 1)))
+    v2_ingestor = Ingestor(db_session_factory, itunes, FakeAnalyzer(version=2), feature_version=2)
+
+    result = v2_ingestor.ingest_track(itrack(1))  # Apple left both fields out this time
+
+    with db_session_factory() as s:
+        track = s.get(Track, result.track_id)
+        assert (track.itunes_artist_id, track.release_date) == (7, date(2020, 1, 1))
 
 
 def test_ingesting_again_is_skipped_without_downloading(ingestor, itunes, db_session_factory):
