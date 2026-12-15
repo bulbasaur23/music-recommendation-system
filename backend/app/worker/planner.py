@@ -14,9 +14,10 @@ spent on planning, so a crawl still fits the rate limit and the job time limit.
 
 import logging
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import Protocol
 
 from sqlalchemy import or_, select
@@ -24,7 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.db.models import Artist, Track
-from app.itunes.client import ARTIST_BATCH_SIZE, ItunesError
+from app.itunes.client import ARTIST_BATCH_SIZE, MAX_LOOKUP_ROWS, ItunesError
 from app.itunes.models import ItunesAlbum, ItunesTrack
 from app.similarity.catalog import song_key
 from app.worker.originals import album_is_original, is_by_artist, pick_originals
@@ -112,6 +113,7 @@ def plan_releases(
     budget: RequestBudget,
     max_tracks: int | None = None,
     dry_run: bool = False,
+    deferred: list[Callable[[], None]] | None = None,
 ) -> tuple[list[ItunesTrack], Counter[str]]:
     """New original songs from artists due for a release check.
 
@@ -120,7 +122,10 @@ def plan_releases(
     planned. An artist is rescheduled only when all of its new songs were planned:
     one cut by the limit, or never reached, stays due and is checked again in full
     next crawl (its stored songs are then known, so the rest follow). A dry run
-    plans but moves no schedule. Returns the planned tracks and rejection counts.
+    plans but moves no schedule. With `deferred`, the schedule writes are appended
+    there instead of run: the crawl runs them only after its ingest finished, so a
+    run that dies mid-ingest leaves the artists due. Returns the planned tracks and
+    rejection counts.
     """
     with sessions() as session:
         due = [
@@ -151,7 +156,7 @@ def plan_releases(
             break
         done = _take(batch, by_artist, planned, max_tracks, rejected)
         if not dry_run:
-            _reschedule(sessions, done, newest, now, cfg)
+            _write(deferred, partial(_reschedule, sessions, done, newest, now, cfg))
     logger.info(
         "plan_releases",
         extra={"due": len(due), "planned": len(planned), "rejected": dict(rejected)},
@@ -175,12 +180,16 @@ def _check_batch(
     newest: dict[int, date | None] = {}
     baselines: dict[int, date] = {}
     wanted: dict[int, list[int]] = {}  # artist -> new original album ids, newest first
+    today = now.date()
     for artist in batch:
         albums = [
             a
             for a in albums_by_artist.get(artist.artist_id, [])
             if is_by_artist(a.artist_id, a.artist, artist.artist_id, artist.name)
             and album_is_original(a.name)
+            # a pre-order lists its future date; it would move the watermark past the
+            # album, which would then never count as new on release day
+            and not (a.release_date and a.release_date > today)
         ]
         dates = [a.release_date for a in albums if a.release_date is not None]
         latest = max(dates, default=None)
@@ -220,6 +229,13 @@ def _check_batch(
             seen_keys.add(song_key(track.artist, track.title))  # a joint song: once
         planned[artist.artist_id] = kept
     return planned, newest
+
+
+def _write(deferred: list[Callable[[], None]] | None, write: Callable[[], None]) -> None:
+    if deferred is None:
+        write()
+    else:
+        deferred.append(write)
 
 
 def _take(
@@ -291,6 +307,7 @@ def plan_catalog(
     budget: RequestBudget,
     max_tracks: int | None = None,
     dry_run: bool = False,
+    deferred: list[Callable[[], None]] | None = None,
 ) -> tuple[list[ItunesTrack], dict[int, list[TopSong]], Counter[str]]:
     """Each due artist's top originals (50 for famous artists, 10 for others) that
     the catalog lacks, in popularity order.
@@ -300,7 +317,9 @@ def plan_catalog(
     (for `apply_ranks` after ingest) and rejection counts. Songs in `excluded_ids`
     (backing off, recently evicted) keep their place in the top list but are not
     planned. Like `plan_releases`: at most `max_tracks` songs; an artist is marked
-    checked only when all its missing songs were planned; a dry run marks nobody.
+    checked only when all its missing songs were planned; a dry run marks nobody;
+    `deferred` delays the marks until after ingest. An artist missing from Apple's
+    answer gets no top list (its ranks stay) and stays due.
     """
     recheck_before = now - timedelta(days=cfg.backfill_recheck_days)
     with sessions() as session:
@@ -318,11 +337,18 @@ def plan_catalog(
             )
         ]
     # Apple's per-id limit applies to the whole request, so famous artists (top 50)
-    # and others (top 10) go in separate batches.
+    # and others (top 10) go in separate batches, each kept within the response size
+    # measured live (MAX_LOOKUP_ROWS).
     batches = [
         (group, target)
         for famous, target in ((True, cfg.famous_top_songs), (False, cfg.other_top_songs))
-        for group in _chunks([a for a in due if a.famous is famous], cfg.artist_batch_size)
+        for group in _chunks(
+            [a for a in due if a.famous is famous],
+            max(
+                1,
+                min(cfg.artist_batch_size, MAX_LOOKUP_ROWS // (target * TOP_SONGS_FETCH_FACTOR)),
+            ),
+        )
     ]
 
     planned: list[ItunesTrack] = []
@@ -345,9 +371,13 @@ def plan_catalog(
             rejected["itunes_error"] += 1
             break
         missing: dict[int, list[ItunesTrack]] = {}
-        for artist in batch:
+        answered = [a for a in batch if by_artist.get(a.artist_id)]
+        # No rows for an artist is no answer, not an empty top list: dropped from the
+        # response, or nothing playable right now. Its ranks stay; checked next crawl.
+        rejected["unanswered"] += len(batch) - len(answered)
+        for artist in answered:
             top, missing[artist.artist_id] = _top_list(
-                by_artist.get(artist.artist_id, []),
+                by_artist[artist.artist_id],
                 artist,
                 target,
                 cfg,
@@ -356,17 +386,23 @@ def plan_catalog(
                 rejected,
             )
             tops[artist.artist_id] = top
-        done = _take(batch, missing, planned, max_tracks, rejected)
+        done = _take(answered, missing, planned, max_tracks, rejected)
         if not dry_run:
-            with sessions.begin() as session:
-                for artist in done:
-                    if (row := session.get(Artist, artist.artist_id)) is not None:
-                        row.backfill_checked_at = now
+            _write(deferred, partial(_mark_backfill_checked, sessions, done, now))
     logger.info(
         "plan_catalog",
         extra={"due": len(due), "planned": len(planned), "rejected": dict(rejected)},
     )
     return planned, tops, rejected
+
+
+def _mark_backfill_checked(
+    sessions: sessionmaker[Session], artists: Sequence[_Due], now: datetime
+) -> None:
+    with sessions.begin() as session:
+        for artist in artists:
+            if (row := session.get(Artist, artist.artist_id)) is not None:
+                row.backfill_checked_at = now
 
 
 def _top_list(
@@ -407,7 +443,11 @@ def apply_ranks(session: Session, artist_id: int, top: Sequence[TopSong]) -> int
     """Write the artist's top list onto stored songs: `artist_rank` = position (1 =
     most popular) and `ranked_for_artist_id` = this artist. Ranks this artist gave
     to songs no longer in the list are cleared; other artists' ranks are untouched.
-    Returns how many stored songs are ranked."""
+
+    A joint song has one owner. It changes hands only if the new claim is at least as
+    strong: a famous artist's rank beats a non-famous one's (the famous top-10
+    protection must not be lost to a co-artist from the charts), then the better rank.
+    Returns how many stored songs this artist ranks."""
     rank_of_key = {entry.key: rank for rank, entry in enumerate(top, start=1)}
     rank_of_id = {i: rank for rank, entry in enumerate(top, start=1) for i in entry.itunes_ids}
     candidates = session.scalars(
@@ -418,12 +458,26 @@ def apply_ranks(session: Session, artist_id: int, top: Sequence[TopSong]) -> int
                 Track.ranked_for_artist_id == artist_id,
             )
         )
+    ).all()
+    owners = {t.ranked_for_artist_id for t in candidates if t.ranked_for_artist_id} | {artist_id}
+    famous = set(
+        session.scalars(
+            select(Artist.itunes_artist_id).where(
+                Artist.famous.is_(True), Artist.itunes_artist_id.in_(owners)
+            )
+        )
     )
     ranked = 0
     for track in candidates:
         rank = rank_of_id.get(track.itunes_track_id) or rank_of_key.get(
             song_key(track.artist, track.title)
         )
+        owner = track.ranked_for_artist_id
+        if rank is not None and owner not in (None, artist_id):
+            ours = (artist_id in famous, -rank)
+            theirs = (owner in famous, -(track.artist_rank or 10**6))
+            if theirs > ours:
+                continue  # the stronger claim keeps the song
         if rank is not None:
             track.artist_rank, track.ranked_for_artist_id = rank, artist_id
             ranked += 1

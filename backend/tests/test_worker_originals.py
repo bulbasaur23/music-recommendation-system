@@ -47,6 +47,10 @@ def test_non_original_albums_are_rejected(name):
         "25",
         "Live Through This",  # a studio album
         "Alive",
+        "Long Live",  # review: albums ending in "Live" are usually real titles
+        "Let Me Live",
+        "Born To Live",
+        "We Live - Single",
     ],
 )
 def test_original_albums_are_kept(name):
@@ -82,6 +86,10 @@ def test_marked_tracks_are_rejected(title):
         "Remix Your Mind",  # marker words outside brackets / " - " are part of the title
         "Alive (Oliver Heldens Edit)",  # "alive" is not the word "live"
         "Symphony No. 5",
+        "(Can't Live Without Your) Love and Affection",  # review: a #1 hit
+        'Theme (From "Live and Let Die")',  # "From ..." names a source, not a version
+        "Main Theme - From Live Free or Die Hard",
+        "Air (From Orchestral Suite No. 3 in D Major, BWV 1068)",
     ],
 )
 def test_real_titles_with_marker_words_are_kept(title):

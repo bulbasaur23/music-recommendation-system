@@ -294,6 +294,10 @@ def _crawl_locked(
     api_calls_before = itunes.api_calls
     known = catalog_keys(sessions, fv)
     rejected: Counter[str] = Counter()
+    # Schedule writes wait until ingest has finished: a run that dies half-way (job
+    # timeout, circuit breaker, Ctrl-C) leaves its artists due, so the next crawl plans
+    # the same new releases again instead of losing them behind a moved watermark.
+    deferred: list[Callable[[], None]] = []
 
     releases, why = plan_releases(
         sessions,
@@ -304,6 +308,7 @@ def _crawl_locked(
         budget=budget,
         max_tracks=limit,
         dry_run=dry_run,
+        deferred=deferred,
     )
     rejected.update(why)
     known |= {song_key(t.artist, t.title) for t in releases}
@@ -327,6 +332,7 @@ def _crawl_locked(
         budget=budget,
         max_tracks=limit - len(releases) - len(chart_picks),
         dry_run=dry_run,
+        deferred=deferred,
     )
     rejected.update(why)
     report.plan_api_calls = itunes.api_calls - api_calls_before
@@ -352,6 +358,8 @@ def _crawl_locked(
         report.summary = ingestor.ingest_many(
             planned, source="worker", trigger=trigger, workers=workers
         )
+    for write in deferred:  # empty on a dry run
+        write()
     with sessions.begin() as session:  # after ingest: new chart songs are protected too
         mark_charted(session, chart_ids, now)
     if dry_run:
