@@ -502,3 +502,35 @@ def test_a_dry_run_plans_but_moves_no_schedule(db_session_factory):
     row = artist_row(db_session_factory)
     assert row.next_check_at < NOW and row.newest_release_date is None
     assert row.backfill_checked_at is None
+
+
+def test_old_songs_inside_a_new_release_are_not_new(db_session_factory):
+    add_artist(db_session_factory)  # seen live: a 2026 EP carrying a 2003 song
+    itunes = FakeItunes()
+    itunes.albums_by_artist[OZZY] = [album(1, TODAY - timedelta(days=10))]
+    itunes.tracks_by_album = {
+        1: [
+            itrack(
+                10,
+                title="Brand New",
+                artist="Ozzy Osbourne",
+                artist_id=OZZY,
+                collection_id=1,
+                release_date=TODAY - timedelta(days=10),
+            ),
+            itrack(
+                11,
+                title="Old Favourite",
+                artist="Ozzy Osbourne",
+                artist_id=OZZY,
+                collection_id=1,
+                release_date=date(2003, 11, 18),
+            ),
+            itrack(12, title="Undated", artist="Ozzy Osbourne", artist_id=OZZY, collection_id=1),
+        ]
+    }
+
+    tracks, rejected = plan(db_session_factory, itunes)
+
+    assert [t.title for t in tracks] == ["Brand New", "Undated"]
+    assert rejected["not_new"] == 1
