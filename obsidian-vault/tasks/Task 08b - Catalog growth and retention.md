@@ -4,7 +4,7 @@ task: 8b
 status: done
 date: 2026-12-15
 commits: [bbc5a1a, ff83824, 8aa559c, cba4c77, ff5a8bc, 88904f1, f8d8e4f, c0974a5, 18a9749, 95ed94a, 8fae04c]
-tests: 355 passed + 11 slow
+tests: 369 passed + 11 slow
 ---
 # Task 08b · Catalog growth and retention
 
@@ -100,11 +100,17 @@ crawl (one run, under the advisory lock)
 | 12 | Two planner tests set the batch size on the fake, which had no effect | the planner batches artists itself | `PlanSettings.artist_batch_size` | |
 | 14 | The live 30-song crawl stored 11 Elton John "(Apple Music Live)" tracks, a Whitney Houston "Symphonic" re-recording, and a 2003 song from a new EP | the live marker only matched "Live" at the start of a label; "symphonic"/"orchestral" weren't markers; a new release's tracks were trusted to be new | the marker now matches the word "live" anywhere in a label, and album names ending in "Live"; added symphonic/orchestral; tracks whose own release date is not after the watermark are rejected (`not_new`). Re-judged offline, the fixed filter rejects all 13 | check real output by eye: the unit tests only covered the label shapes I had imagined |
 | 15 | `pytest -m slow` failed: `'int' object has no attribute 'artist_id'` | the live batch test still treated `artist_top_songs` as a list; the collaboration fix made it a dict keyed by requested artist, and slow tests don't run in the normal suite | the test reads the dict | after changing a return type, run the slow tests too |
+| 16 | Final review: if a run died mid-ingest (job timeout, circuit breaker), its planned new releases were lost for good | the planners moved each artist's watermark (`newest_release_date`) and `next_check_at` at *planning* time, before any song was stored; the unstored songs were then never "new" again | the planners take a `deferred` list; the crawl runs those schedule writes only after `ingest_many` returns, so a dead run leaves its artists due (`test_a_crawl_that_dies_during_ingest_leaves_release_artists_due`) | a bookmark moves only after the work it marks is done (the same rule as a queue's ack-after-processing) |
+| 17 | Final review: an artist Apple left out of a batched top-songs answer lost all its ranks and was marked checked | no rows was read as "an empty top list"; `apply_ranks(..., [])` then cleared the ranks, right before eviction, so a quiet site's famous classics lost protection. Famous batches also asked for 50 × 150 ≈ 7,500 rows, about 3× the largest response ever measured | no rows = no answer: no top list, ranks stay, artist stays due (`unanswered`); batches are cut so ids × per-id limit ≤ `MAX_LOOKUP_ROWS` (2,400) (famous: 16 artists per call) | absence of data is not data; and never rely on an API size you haven't measured |
+| 18 | Final review: a joint song's famous protection could be taken by a non-famous co-artist | `ranked_for_artist_id` has one owner and the last writer won; famous artists are planned first, so the non-famous co-artist always wrote last ("Under Pressure": Queen & Bowie) | a rank changes hands only to a stronger claim: famous beats non-famous, then the better rank (`test_a_famous_artists_rank_is_not_taken_over_by_a_non_famous_co_artist`) | with one owner column, define who wins a conflict explicitly; the default is whoever happens to write last |
+| 19 | Final review: my error-14 fix rejected real songs: albums "Long Live", "We Live - Single"; titles "(Can't Live Without Your) Love and Affection", `Theme (From "Live and Let Die")`, Bach's "Air (From Orchestral Suite No. 3)" | the live marker matched "live" anywhere in a label; album names ending in "live" were all rejected; "From …" labels name a source, not a version | labels match "live" only as their first or last word; labels starting "from " are never markers; album rule only for named live series (Apple Music Live, BBC Radio 1 Live…). Re-checked: all 13 live leaks still rejected | a fix for leaks needs false-positive tests in the same commit; I wrote only the leaks |
+| 20 | Final review: a pre-order album (future release date) could move a famous artist's watermark past its own album | the newest album date was taken with no cap at today; on release day the album's date equalled the watermark, so it was never "new" | albums dated after today are ignored for both planning and the watermark (`test_future_pre_order_albums_are_ignored`) | clamp external timestamps to now before using them as a high-water mark |
 | 13 | The plan predicted that "Live Forever" would break when markers were checked on the bare title | a wrong prediction: "Remix Your Mind" was what broke | kept the test; the plan was wrong, not the code | |
 
 ## Verification
 - **Slow live tests:** 11 passed (after error 15).
-- **Suite:** 355 passed, 11 slow deselected; ruff clean; `alembic check` clean; migrations 0003/0004 applied to the dev DB (0003 down/up round trip kept all 308 tracks).
+- **Final whole-branch review** (fresh reviewer, Opus): no critical, 5 important (errors 16–20, all fixed test-first, each mutation-checked), 8 minor (deferred; listed in STATUS).
+- **Suite:** 369 passed, 11 slow deselected; ruff clean; `alembic check` clean; migrations 0003/0004 applied to the dev DB (0003 down/up round trip kept all 308 tracks).
 - **Mutation checks**, every one caught:
   - **originals filter:** album filter off; markers on the bare title;
   - **artists:** look-alike guard off; grouping by row id; script check on the title only;

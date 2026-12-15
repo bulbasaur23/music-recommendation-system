@@ -39,10 +39,12 @@ MIN_SEARCH_FETCH = 10
 LOOKUP_BATCH_SIZE = 150  # Apple accepts many comma-separated IDs per lookup call
 # Artist/album lookups return many rows per id (the limit applies per id). Measured
 # live 2026-12-15: no truncation at 100 artists x 20 songs (2,100 rows) or 25 x 100
-# (2,438 rows); 100 album tracklists answered 100/100. 50 artists keeps a famous
-# batch (50 x 100 songs) near the measured sizes. Guarded by test_itunes_live.py.
+# (2,438 rows); 100 album tracklists answered 100/100. Guarded by test_itunes_live.py.
+# Planners keep ids x per-id limit within MAX_LOOKUP_ROWS: beyond what was measured,
+# Apple might silently drop artists (a famous batch of 50 x 150 would be ~7,500 rows).
 ARTIST_BATCH_SIZE = 50
 ALBUM_BATCH_SIZE = 100
+MAX_LOOKUP_ROWS = 2_400
 ALLOWED_DOWNLOAD_HOST_SUFFIXES = (".apple.com", ".mzstatic.com")
 DOWNLOAD_CHUNK_BYTES = 64 * 1024
 PREVIEW_PREFIX, PREVIEW_SUFFIX = "musicrec-", ".m4a"  # temp file names, see the sweep below

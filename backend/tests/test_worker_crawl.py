@@ -680,3 +680,17 @@ def test_summary_warns_when_the_database_nears_its_budget(
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(target))
     write_github_summary(summarise(report))
     assert "Database size" in target.read_text(encoding="utf-8")
+
+
+def test_a_crawl_that_dies_during_ingest_leaves_release_artists_due(
+    db_engine, db_session_factory, planning_itunes
+):
+    planning_itunes.fail["50.m4a"] = RuntimeError("killed mid-ingest")  # the new single
+
+    with pytest.raises(RuntimeError, match="killed"):
+        run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"})
+
+    with db_session_factory() as s:
+        artist = s.get(Artist, ACT)
+    assert artist.next_check_at <= datetime.now(UTC)  # the next crawl plans the single again
+    assert artist.newest_release_date is None

@@ -18,7 +18,7 @@ from app.similarity.catalog import song_key
 
 # One release label, matched against a whole bracket group or " - " suffix (casefolded)
 _NON_ORIGINAL = re.compile(
-    r".*\blive\b.*"  # "Live", "Live at Wembley", "Apple Music Live" ("Alive" is not "live")
+    r"live\b.*|.*\blive"  # starts or ends with "live": "Live at Wembley", "Apple Music Live"
     r"|.*\bremix.*"  # "Remix", "Remixed", "Club Remix", "Remixes"
     r"|(?:.*\s)?mix(?:ed)?"  # "Mixed", "Club Mix", "Stripped Down Orchestral Mix"
     r"|.*\b(?:dj mix|karaoke|instrumental|a cappella|commentary|interview|voice memo"
@@ -29,8 +29,8 @@ _NON_ORIGINAL_ALBUM = re.compile(
     r".*\b(?:greatest hits|best of|the essential|essentials|collection|anthology"
     r"|tribute|sessions|playlist)\b.*"
     r"|live\s(?:at|from|in|on)\s.+"
-    r"|.*\blive"  # ends in "Live": "Apple Music Live" (but not "Live Through This")
-)
+    r"|.*\b(?:apple music|amazon music|spotify|itunes|mtv|bbc(?: radio \d)?) live\b.*"
+)  # live series by name: titles ending in "Live" are usually real ("Long Live")
 _BRACKET = re.compile(r"\(([^)]*)\)|\[([^\]]*)\]")
 # What joins artists in a credit: "A & B", "A, B & C", "A x B", "A feat. B", "A with B"
 _JOIN = r"(?:,|&|\+|/|\bx\b|\band\b|\bvs\.?|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b)"
@@ -45,7 +45,11 @@ def _labels(name: str) -> list[str]:
 
 
 def _has_marker(name: str) -> bool:
-    return any(_NON_ORIGINAL.fullmatch(label) for label in _labels(name))
+    """A label names another version of the song. "From ..." labels name a source
+    instead (Theme (From "Live and Let Die"), Air (From Orchestral Suite No. 3))."""
+    return any(
+        not label.startswith("from ") and _NON_ORIGINAL.fullmatch(label) for label in _labels(name)
+    )
 
 
 def _fold(text: str) -> str:
