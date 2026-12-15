@@ -44,7 +44,7 @@ from app.worker.artists import (
     sync_famous,
 )
 from app.worker.evict import EvictSettings, evict
-from app.worker.originals import pick_originals
+from app.worker.originals import pick_originals, track_rejection
 from app.worker.planner import (
     CatalogSource,
     PlanSettings,
@@ -283,11 +283,16 @@ def _crawl_locked(
     report.orphaned_previews_deleted = sweep_orphaned_previews(temp_dir)
     with sessions.begin() as session:
         sync_famous(session, famous, now)
-    backfill_track_artists(sessions, itunes, now)
+    try:
+        backfill_track_artists(sessions, itunes, now)
+    except ItunesError as exc:  # old rows keep NULL and are retried next crawl
+        logger.warning("backfill_failed", extra={"error": str(exc)})
 
     charts = _read_charts(report, itunes, genres, countries, chart_size)
     fv = ingestor.feature_version
-    chart_tracks = _look_up_chart_songs(report, sessions, itunes, ingestor, charts, now, dry_run)
+    chart_tracks = _look_up_chart_songs(
+        report, sessions, itunes, ingestor, charts, now, dry_run, cfg.min_track_seconds
+    )
     chart_ids = {i for chart in charts for i in chart}
 
     budget = RequestBudget(itunes, cfg.plan_max_requests)  # charts are not counted
@@ -401,10 +406,13 @@ def _look_up_chart_songs(
     charts: list[list[int]],
     now: datetime,
     dry_run: bool,
+    min_seconds: int,
 ) -> list[ItunesTrack]:
     """Chart songs not yet stored, looked up once, in round-robin order (rank 1 of
-    every chart first). Registers their artists; ids without a playable preview
-    back off."""
+    every chart first). Registers the artists of the songs that pass the originals
+    filter (a remix or a non-English song would bring in an artist whose own songs
+    the planner would filter out every cycle); ids without a playable preview back
+    off."""
     all_ids = [i for chart in charts for i in chart]
     exclude = excluded_ids(sessions, all_ids, ingestor.feature_version)
     order = round_robin(charts, len(all_ids), exclude)
@@ -413,7 +421,11 @@ def _look_up_chart_songs(
     missing = [i for i in order if i not in by_id]
     report.no_preview = len(missing)
     with sessions.begin() as session:
-        report.new_artists = register_artists(session, tracks, now)
+        report.new_artists = register_artists(
+            session,
+            [t for t in tracks if track_rejection(t, None, min_seconds) is None],
+            now,
+        )
     if not dry_run:
         for track_id in missing:  # gone from the store, or not sold in the US store
             ingestor.record_failure(track_id, "lookup returned no playable preview")

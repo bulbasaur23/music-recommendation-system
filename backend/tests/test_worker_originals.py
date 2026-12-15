@@ -51,6 +51,7 @@ def test_non_original_albums_are_rejected(name):
         "Let Me Live",
         "Born To Live",
         "We Live - Single",
+        "Opus (Original Mix) - Single",
     ],
 )
 def test_original_albums_are_kept(name):
@@ -66,6 +67,8 @@ def test_original_albums_are_kept(name):
         "Hello [Instrumental]",
         "Someone Like You (Karaoke Version)",
         "Song (Club Mix)",
+        "Song (Original Club Mix)",  # only the exact label "original mix" is exempt
+        "Song (Original Mix Instrumental)",  # an instrumental, whatever else it says
         "Your Song (Apple Music Live)",
         "One Wish (For Christmas) [The Voice of Whitney Symphonic]",
         "Hey Jude (Orchestral Version)",
@@ -90,6 +93,7 @@ def test_marked_tracks_are_rejected(title):
         'Theme (From "Live and Let Die")',  # "From ..." names a source, not a version
         "Main Theme - From Live Free or Die Hard",
         "Air (From Orchestral Suite No. 3 in D Major, BWV 1068)",
+        "Strobe (Original Mix)",  # user: often a dance track's only version
     ],
 )
 def test_real_titles_with_marker_words_are_kept(title):

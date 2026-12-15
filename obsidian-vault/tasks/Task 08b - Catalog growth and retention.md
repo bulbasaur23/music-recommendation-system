@@ -4,7 +4,7 @@ task: 8b
 status: done
 date: 2026-12-15
 commits: [bbc5a1a, ff83824, 8aa559c, cba4c77, ff5a8bc, 88904f1, f8d8e4f, c0974a5, 18a9749, 95ed94a, 8fae04c]
-tests: 371 passed + 11 slow
+tests: 378 passed + 11 slow
 ---
 # Task 08b · Catalog growth and retention
 
@@ -79,7 +79,7 @@ crawl (one run, under the advisory lock)
 | Batches of 50 artists, 100 albums per lookup | one id per request | measured live: no truncation at 100 × 20 songs; 100/100 albums answered |
 | Fetch 3× the target per artist | exactly the target | the top rows include features on others' songs, live versions and duplicate releases |
 | An artist is rescheduled only when all its planned songs fit | always reschedule | otherwise songs cut by the run's limit are lost (see errors) |
-| Exclusions per source: the 180-day cooldown blocks only the back catalog | block evicted songs everywhere | the spec lets charts, new releases and user searches bring a song back |
+| Exclusions per source: the 180-day cooldown blocks only the back catalog (matched on every release id of the song) | block evicted songs everywhere | the spec lets charts, new releases and user searches bring a song back |
 | A dry run records facts (artists, chart dates) but no schedule, backoff, ingest or ranks | a fully read-only dry run | a dry run on an empty registry would otherwise plan nothing |
 | Hysteresis 95% → 90%, deletes 1,000 per transaction | one threshold; one big delete | eviction every ~8 crawls instead of every crawl; short locks |
 
@@ -109,9 +109,9 @@ crawl (one run, under the advisory lock)
 
 ## Verification
 - **Slow live tests:** 11 passed (after error 15).
-- **After the review (user's calls):** `evict` on its own now refreshes stale stats (`test_the_evict_command_refreshes_stale_stats`, `test_an_evict_dry_run_leaves_the_stats_alone`; both mutation-checked); an artist's stored name stays as Apple first gave it, joint credits included.
+- **After the review (user's calls):** `evict` on its own now refreshes stale stats (`test_the_evict_command_refreshes_stale_stats`, `test_an_evict_dry_run_leaves_the_stats_alone`; both mutation-checked); an artist's stored name stays as Apple first gave it, joint credits included; the exact label "Original Mix" counts as an original; the eviction cooldown checks every release id of a song; a lookup error while backfilling artist ids is logged and the crawl carries on; only artists of chart songs that pass the filter are registered (tests for each, each mutation-checked; one weak test, which a looser "Original Mix" rule would also have passed, was strengthened).
 - **Final whole-branch review** (fresh reviewer, Opus): no critical, 5 important (errors 16–20, all fixed test-first, each mutation-checked), 8 minor (deferred; listed in STATUS).
-- **Suite:** 371 passed, 11 slow deselected; ruff clean; `alembic check` clean; migrations 0003/0004 applied to the dev DB (0003 down/up round trip kept all 308 tracks).
+- **Suite:** 378 passed, 11 slow deselected; ruff clean; `alembic check` clean; migrations 0003/0004 applied to the dev DB (0003 down/up round trip kept all 308 tracks).
 - **Mutation checks**, every one caught:
   - **originals filter:** album filter off; markers on the bare title;
   - **artists:** look-alike guard off; grouping by row id; script check on the title only;

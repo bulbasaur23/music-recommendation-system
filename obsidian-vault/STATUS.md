@@ -172,11 +172,12 @@ uv run ruff check . && uv run ruff format --check .
   1. a charting song stored under another release id isn't marked charted (match by `song_key` too);
   2. ~~`python -m app.worker evict` doesn't refresh stats~~ **done 2026-12-15 (user):** it now refreshes them when stale, after a real run only (`evict_now`);
   3. ~~`register_artists` keeps a joint-credit name~~ **won't do (user, 2026-12-15):** keep joint names as Apple gives them;
-  4. "(Original Mix)" is rejected as a mix, often the only version of a dance original;
-  5. the 180-day eviction cooldown is checked by id only, not by `song_key`;
-  6. a lookup error in the backfill step aborts the crawl before the charts (catch and log it);
-  7. backing-off release ids use up run slots before `_merge` drops them;
-  8. artists of *rejected* chart songs (remixes, non-Latin script) are registered and use planning budget.
+  4. ~~"(Original Mix)" rejected~~ **done 2026-12-15 (user):** the exact label "Original Mix" is no longer a marker ("Original Club Mix" and "Original Mix Instrumental" still are);
+  5. ~~cooldown checked by id only~~ **done 2026-12-15 (user):** a back-catalog song is skipped if *any* of its release ids is evicted or backing off;
+  6. ~~backfill error aborts the crawl~~ **done 2026-12-15 (user):** it is logged (`backfill_failed`) and the crawl carries on; old rows are retried next crawl;
+  7. backing-off release ids use up run slots before `_merge` drops them: **won't do (user, 2026-12-15)**;
+  8. ~~artists of rejected chart songs registered~~ **done 2026-12-15 (user):** only artists of chart songs that pass the originals filter are registered.
+  1 (open): a charting song stored under another release id isn't marked charted; fix = also match by `song_key`, awaiting the user's yes.
 - [ ] Push branch `task-8b-catalog-growth` and merge it into `main` (`! git push -u origin task-8b-catalog-growth`)
 - [ ] (Task 11) Create Hugging Face + Supabase accounts and tokens
 - [ ] (Task 11) Repo secret `MUSICREC_DATABASE_URL` (Supabase direct/session connection) + repo variable `CRAWL_ENABLED=true` to switch on the 6-hourly crawl
