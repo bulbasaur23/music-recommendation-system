@@ -1,6 +1,7 @@
 """Similarity engine <-> Postgres: catalog loading, feature_stats, building the index."""
 
 import logging
+from datetime import timedelta
 
 import numpy as np
 import pytest
@@ -16,6 +17,7 @@ from app.similarity.stats import (
     load_stats,
     recompute_stats,
     refresh_stats_if_stale,
+    stats_are_stale,
 )
 
 
@@ -185,3 +187,33 @@ def test_stats_are_refreshed_only_when_they_no_longer_describe_the_catalog(db_se
     assert refresh_stats_if_stale(db_session_factory) == 4  # the catalog grew
     with db_session_factory() as s:
         assert {r.n_tracks for r in stored_stats(s).values()} == {4}
+
+
+def test_a_swap_at_the_same_count_makes_the_stats_stale(db_session_factory):
+    with db_session_factory() as s:
+        for n in (1, 2, 3):
+            add_track(s, n)
+        s.commit()
+    refresh_stats_if_stale(db_session_factory)
+
+    with db_session_factory() as s:  # eviction removes one song, a crawl adds another
+        s.delete(s.scalar(select(Track).where(Track.itunes_track_id == 800_001)))
+        new_id = add_track(s, 4)
+        computed = min(r.computed_at for r in stored_stats(s).values())
+        s.get(TrackFeatures, (new_id, FEATURE_VERSION)).created_at = computed + timedelta(seconds=1)
+        s.commit()
+
+    with db_session_factory() as s:
+        assert stats_are_stale(s)
+    assert refresh_stats_if_stale(db_session_factory) == 3
+
+
+def test_songs_stored_before_the_stats_were_computed_do_not_make_them_stale(db_session_factory):
+    with db_session_factory() as s:
+        for n in (1, 2, 3):
+            add_track(s, n)
+        s.commit()
+    refresh_stats_if_stale(db_session_factory)
+
+    with db_session_factory() as s:
+        assert not stats_are_stale(s)
