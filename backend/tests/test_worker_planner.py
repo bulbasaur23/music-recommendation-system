@@ -419,3 +419,86 @@ def test_back_catalog_stops_at_the_budget_and_on_itunes_errors(db_session_factor
     tracks, _, rejected = plan_back(db_session_factory, itunes, cfg=one)
     assert tracks == [] and rejected["itunes_error"] == 1
     assert artist_row(db_session_factory, ADELE).backfill_checked_at is None
+
+
+# ------------------------------------------------- run limit and dry runs (Task 7)
+
+
+def test_release_songs_cut_by_the_run_limit_leave_their_artist_due(db_session_factory):
+    add_artist(db_session_factory, OZZY, famous=True)
+    add_artist(db_session_factory, ADELE, "Adele")
+    itunes = FakeItunes()
+    itunes.albums_by_artist[OZZY] = [album(1, TODAY)]
+    itunes.albums_by_artist[ADELE] = [album(2, TODAY, artist_id=ADELE, artist="Adele")]
+    itunes.tracks_by_album = {
+        1: songs(1, "O1", "O2"),
+        2: songs(2, "A1", "A2", artist_id=ADELE, artist="Adele"),
+    }
+
+    tracks, rejected = plan_releases(
+        db_session_factory,
+        itunes,
+        now=NOW,
+        cfg=CFG,
+        known_keys=set(),
+        budget=RequestBudget(itunes, 60),
+        max_tracks=3,
+    )
+
+    assert [t.title for t in tracks] == ["O1", "O2", "A1"]
+    assert rejected["over_limit"] == 1
+    assert artist_row(db_session_factory, OZZY).next_check_at > NOW
+    adele = artist_row(db_session_factory, ADELE)
+    assert adele.next_check_at < NOW and adele.newest_release_date is None  # retried in full
+
+
+def test_catalog_songs_cut_by_the_run_limit_leave_their_artist_due(db_session_factory):
+    add_artist(db_session_factory, OZZY, famous=True)
+    add_artist(db_session_factory, ADELE, "Adele")
+    itunes = FakeItunes()
+    itunes.top_by_artist[OZZY] = top_songs("O1", "O2")
+    itunes.top_by_artist[ADELE] = top_songs("A1", "A2", artist="Adele", artist_id=ADELE, start=50)
+
+    tracks, tops, rejected = plan_catalog(
+        db_session_factory,
+        itunes,
+        now=NOW,
+        cfg=CFG,
+        catalog_keys=set(),
+        excluded_ids=set(),
+        budget=RequestBudget(itunes, 60),
+        max_tracks=3,
+    )
+
+    assert [t.title for t in tracks] == ["O1", "O2", "A1"]
+    assert len(tops[ADELE]) == 2  # ranks still known for what is stored
+    assert artist_row(db_session_factory, OZZY).backfill_checked_at == NOW
+    assert artist_row(db_session_factory, ADELE).backfill_checked_at is None
+
+
+def test_a_dry_run_plans_but_moves_no_schedule(db_session_factory):
+    add_artist(db_session_factory)
+    itunes = FakeItunes()
+    itunes.albums_by_artist[OZZY] = [album(1, TODAY)]
+    itunes.tracks_by_album = {1: songs(1, "New")}
+    itunes.top_by_artist[OZZY] = top_songs("Hit")
+    budget = RequestBudget(itunes, 60)
+
+    releases, _ = plan_releases(
+        db_session_factory, itunes, now=NOW, cfg=CFG, known_keys=set(), budget=budget, dry_run=True
+    )
+    catalog, _, _ = plan_catalog(
+        db_session_factory,
+        itunes,
+        now=NOW,
+        cfg=CFG,
+        catalog_keys=set(),
+        excluded_ids=set(),
+        budget=budget,
+        dry_run=True,
+    )
+
+    assert [t.title for t in releases + catalog] == ["New", "Hit"]
+    row = artist_row(db_session_factory)
+    assert row.next_check_at < NOW and row.newest_release_date is None
+    assert row.backfill_checked_at is None

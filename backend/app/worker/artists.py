@@ -31,8 +31,14 @@ class TrackLookup(Protocol):
     def lookup(self, track_ids: Iterable[int]) -> list[ItunesTrack]: ...
 
 
-def sync_famous(session: Session, famous: Iterable[FamousArtist]) -> int:
-    """Make the `famous` flags match the curated list. Returns how many are famous."""
+def sync_famous(
+    session: Session, famous: Iterable[FamousArtist], now: datetime | None = None
+) -> int:
+    """Make the `famous` flags match the curated list. Returns how many are famous.
+
+    `now`: when a newly listed artist is first due for a release check (default:
+    the database's clock, which may differ from the crawl's by seconds or more).
+    """
     rows = {a.itunes_artist_id: a for a in famous}  # last entry wins on a duplicate id
     if rows:
         stmt = insert(Artist).values(
@@ -43,6 +49,7 @@ def sync_famous(session: Session, famous: Iterable[FamousArtist]) -> int:
                     "genre": a.genre,
                     "famous": True,
                 }
+                | _due(now)
                 for a in rows.values()
             ]
         )
@@ -60,8 +67,11 @@ def sync_famous(session: Session, famous: Iterable[FamousArtist]) -> int:
     return len(rows)
 
 
-def register_artists(session: Session, tracks: Iterable[ItunesTrack]) -> int:
-    """Add an `artists` row for every new artist id among these tracks."""
+def register_artists(
+    session: Session, tracks: Iterable[ItunesTrack], now: datetime | None = None
+) -> int:
+    """Add an `artists` row for every new artist id among these tracks (due at
+    `now`, as in `sync_famous`). Returns how many were new."""
     new: dict[int, ItunesTrack] = {}
     for track in tracks:
         if track.artist_id is not None:
@@ -72,7 +82,7 @@ def register_artists(session: Session, tracks: Iterable[ItunesTrack]) -> int:
         insert(Artist)
         .values(
             [
-                {"itunes_artist_id": aid, "name": t.artist, "genre": t.itunes_genre}
+                {"itunes_artist_id": aid, "name": t.artist, "genre": t.itunes_genre} | _due(now)
                 for aid, t in new.items()
             ]
         )
@@ -82,7 +92,9 @@ def register_artists(session: Session, tracks: Iterable[ItunesTrack]) -> int:
     return len(session.scalars(stmt).all())
 
 
-def backfill_track_artists(sessions: sessionmaker[Session], itunes: TrackLookup) -> int:
+def backfill_track_artists(
+    sessions: sessionmaker[Session], itunes: TrackLookup, now: datetime | None = None
+) -> int:
     """Fill in artist id and release date for stored tracks that lack them.
 
     Tracks Apple no longer returns keep NULL (they are retried next crawl; at one
@@ -109,7 +121,7 @@ def backfill_track_artists(sessions: sessionmaker[Session], itunes: TrackLookup)
                     .where(Track.itunes_track_id == track.itunes_track_id)
                     .values(itunes_artist_id=track.artist_id, release_date=track.release_date)
                 )
-            register_artists(session, found)
+            register_artists(session, found, now)
         updated += len(found)
     if missing:
         logger.info("track_artists_backfilled", extra={"missing": len(missing), "updated": updated})
@@ -126,3 +138,7 @@ def mark_charted(session: Session, itunes_track_ids: Collection[int], now: datet
         .values(last_charted_at=now)
     )
     return result.rowcount
+
+
+def _due(now: datetime | None) -> dict[str, datetime]:
+    return {} if now is None else {"next_check_at": now}

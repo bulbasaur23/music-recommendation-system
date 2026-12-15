@@ -139,3 +139,15 @@ def test_mark_charted_sets_last_charted_at(db_session_factory):
 def test_chart_genres_are_the_english_language_seed_genres():
     assert set(CHART_GENRES.items()) < set(SEED_GENRES.items())
     assert set(SEED_GENRES.values()) - set(CHART_GENRES.values()) == {"Latin", "K-Pop", "World"}
+
+
+def test_artists_registered_by_a_crawl_are_due_at_the_crawls_own_time(db_session_factory):
+    then = datetime(2020, 1, 1, tzinfo=UTC)  # the database clock may run ahead of ours
+    with db_session_factory.begin() as s:
+        register_artists(s, [itrack(1, artist_id=55)], now=then)
+        sync_famous(s, [FamousArtist(66, "Famous", "Pop")], now=then)
+    with db_session_factory() as s:
+        assert {a.itunes_artist_id: a.next_check_at for a in s.scalars(select(Artist))} == {
+            55: then,
+            66: then,
+        }
