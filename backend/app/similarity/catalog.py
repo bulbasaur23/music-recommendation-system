@@ -31,6 +31,7 @@ _RELEASE_MARKER = re.compile(
 _BRACKET = re.compile(r"\s*(?:\(([^)]*)\)|\[([^\]]*)\])")
 _FEATURING = re.compile(r"\s(?:feat\.?|ft\.?|featuring)\s.*$")  # "Song feat. X"
 _NOT_WORD = re.compile(r"[\W_]+")
+_DASHES = str.maketrans({"\u2013": "-", "\u2014": "-"})  # "Song \u2013 Live" == "Song - Live"
 
 
 def _is_release_marker(text: str) -> bool:
@@ -49,7 +50,7 @@ def _drop_release_markers(title: str) -> str:
 
 
 def _clean(text: str) -> str:
-    folded = " ".join(text.casefold().split())
+    folded = " ".join(text.casefold().translate(_DASHES).split())
     words = _NOT_WORD.sub(" ", _drop_release_markers(folded)).split()
     if words:
         return " ".join(words)
