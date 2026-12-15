@@ -72,6 +72,9 @@ def test_original_albums_are_kept(name):
         "Your Song (Apple Music Live)",
         "One Wish (For Christmas) [The Voice of Whitney Symphonic]",
         "Hey Jude (Orchestral Version)",
+        "Giant Steps (226 bpm \u2013 Live from The Tiberi Tapes)",  # seen live 2026-12-16
+        "Crazy Train \u2013 Live",  # en dash instead of " - "
+        "Paranoid \u2014 Live at Wembley",  # em dash
     ],
 )
 def test_marked_tracks_are_rejected(title):
@@ -94,6 +97,9 @@ def test_marked_tracks_are_rejected(title):
         "Main Theme - From Live Free or Die Hard",
         "Air (From Orchestral Suite No. 3 in D Major, BWV 1068)",
         "Strobe (Original Mix)",  # user: often a dance track's only version
+        "Giant Steps [Remastered 2026]",  # user: remasters stay, song_key merges copies
+        "Victim of Changes (Original 1976 Masters)",
+        "Hold On \u2013 Radio Edit",  # a dash label that names no other version
     ],
 )
 def test_real_titles_with_marker_words_are_kept(title):
