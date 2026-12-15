@@ -304,6 +304,15 @@ def _crawl_locked(
     # the same new releases again instead of losing them behind a moved watermark.
     deferred: list[Callable[[], None]] = []
 
+    # Chart songs are offered only while they chart, so a share of the run is kept for
+    # them (a new release cut by the limit just waits: its artist stays due). A share
+    # the charts can't fill goes back to new releases, then the back catalog.
+    chart_pool, why = pick_originals(
+        chart_tracks, artist_id=None, min_seconds=cfg.min_track_seconds, known_keys=known
+    )
+    rejected.update(why)
+    reserve = min(int(limit * cfg.chart_share), len(chart_pool))
+
     releases, why = plan_releases(
         sessions,
         itunes,
@@ -311,17 +320,16 @@ def _crawl_locked(
         cfg=cfg,
         known_keys=known,
         budget=budget,
-        max_tracks=limit,
+        max_tracks=limit - reserve,
         dry_run=dry_run,
         deferred=deferred,
     )
     rejected.update(why)
-    known |= {song_key(t.artist, t.title) for t in releases}
+    release_keys = {song_key(t.artist, t.title) for t in releases}
+    known |= release_keys
 
-    chart_picks, why = pick_originals(
-        chart_tracks, artist_id=None, min_seconds=cfg.min_track_seconds, known_keys=known
-    )
-    rejected.update(why)
+    chart_picks = [t for t in chart_pool if song_key(t.artist, t.title) not in release_keys]
+    rejected["duplicate"] += len(chart_pool) - len(chart_picks)  # also a new release
     room = max(0, limit - len(releases))
     rejected["over_limit"] += max(0, len(chart_picks) - room)
     chart_picks = chart_picks[:room]
