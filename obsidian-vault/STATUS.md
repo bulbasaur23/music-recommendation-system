@@ -177,7 +177,7 @@ uv run ruff check . && uv run ruff format --check .
   6. ~~backfill error aborts the crawl~~ **done 2026-12-15 (user):** it is logged (`backfill_failed`) and the crawl carries on; old rows are retried next crawl;
   7. backing-off release ids use up run slots before `_merge` drops them: **won't do (user, 2026-12-15)**;
   8. ~~artists of rejected chart songs registered~~ **done 2026-12-15 (user):** only artists of chart songs that pass the originals filter are registered.
-  1 (open): a charting song stored under another release id isn't marked charted; fix = also match by `song_key`, awaiting the user's yes.
+  1. ~~charting song stored under another release id not marked~~ **done 2026-12-15 (user):** `mark_charted` also marks stored songs whose `song_key` matches a chart song (the album copy is protected while the single charts).
 - [ ] Push branch `task-8b-catalog-growth` and merge it into `main` (`! git push -u origin task-8b-catalog-growth`)
 - [ ] (Task 11) Create Hugging Face + Supabase accounts and tokens
 - [ ] (Task 11) Repo secret `MUSICREC_DATABASE_URL` (Supabase direct/session connection) + repo variable `CRAWL_ENABLED=true` to switch on the 6-hourly crawl

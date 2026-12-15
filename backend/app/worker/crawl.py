@@ -366,7 +366,9 @@ def _crawl_locked(
     for write in deferred:  # empty on a dry run
         write()
     with sessions.begin() as session:  # after ingest: new chart songs are protected too
-        mark_charted(session, chart_ids, now)
+        mark_charted(
+            session, chart_ids, now, keys={song_key(t.artist, t.title) for t in chart_tracks}
+        )
     if dry_run:
         return
     _write_ranks(sessions, tops)
