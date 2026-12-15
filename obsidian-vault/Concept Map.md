@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[Home]] · [[Task Log]] (what happened in each task) · [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **48 concepts · 41 written ✅ · 7 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **48 concepts · 45 written ✅ · 3 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -146,10 +146,10 @@ flowchart LR
 | [[Embeddings]] | Deep learning | [[Task 05 - CLAP embeddings and zero-shot genre\|5]] | ✅ written | 6 |
 | [[Transformers and HTSAT]] | Deep learning | [[Task 05 - CLAP embeddings and zero-shot genre\|5]] | ✅ written | 5 |
 | [[Zero-shot Classification]] | Deep learning | [[Task 05 - CLAP embeddings and zero-shot genre\|5]] | ✅ written | 6 |
-| [[Cosine Similarity]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 5 |
-| [[Feature Normalisation]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 4 |
-| [[Late Fusion of Feature Groups]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 6 |
-| [[kNN]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | 📌 planned | 6 |
+| [[Cosine Similarity]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | ✅ written | 6 |
+| [[Feature Normalisation]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | ✅ written | 6 |
+| [[Late Fusion of Feature Groups]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | ✅ written | 7 |
+| [[kNN]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | ✅ written | 7 |
 | [[Exact vs Approximate Nearest Neighbour Search]] | Similarity & eval | [[Task 08 - Similarity engine\|8]] | ✅ written | 8 |
 | [[Evaluating Recommenders]] | Similarity & eval | [[Task 12 - Evaluation and README\|12]] | 📌 planned | 3 |
 | [[Configuration and Secrets]] | Backend | [[Task 01 - Backend skeleton\|1]] | ✅ written | 5 |

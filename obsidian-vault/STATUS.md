@@ -6,8 +6,14 @@ tags: [hub]
 > **Read this first in every session.** Updated after every task.
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
-**Last updated:** 2026-12-14
-**Current task:** Task 7 done (worker CLI + GitHub Actions cron; local catalog seeded; commit `c2fbf16`). Waiting for the user's go-ahead on Task 8 (similarity engine).
+**Last updated:** 2026-12-15
+**Current task:** Task 8 (similarity engine) ✅ **done** (2026-12-15). **Next: Task 9 (API endpoints)**, waiting for the user's go-ahead.
+- **Task 8 built** `backend/app/similarity/`:
+  - `feature_stats` (z-score stats for all 6 groups), recomputed by the crawl after it adds songs and by `python -m app.worker stats`;
+  - `SimilarityIndex`: immutable; z-score → unit length; score = mean cosine over the enabled groups; breakdown of all 6; skips the query and its duplicate releases (`song_key`); ties ordered by id.
+- **Measured on 308 songs:** query 0.10 ms; genre P@10 all six 0.146 vs CLAP alone 0.195 (chance 0.046), so weights/defaults are revisited in Task 12.
+- **Story:** [[Task 08 - Similarity engine]].
+- **Proposed Task 8b** (catalog growth + retention) is in the task list below; the user to confirm the numbers.
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -21,7 +27,8 @@ tags: [hub]
 | 5 | CLAP embedder + zero-shot genre | ✅ done |
 | 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ✅ done |
 | 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ✅ done |
-| 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ⏭ next |
+| 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ✅ done |
+| 8b | Catalog growth + retention (proposed 2026-12-15): artist-based crawl (new releases → charts → back catalog capped at ~20/artist, `artists` table with iTunes `artistId` + `next_check_at`), catalog cap ~50k with LRU eviction from 95%, DB-size monitoring, `halfvec` evaluation. Do before Task 11 | ⬜ proposed (numbers to confirm) |
 | 9 | API endpoints: search, ingest, recommendations, analyze/upload, Error path | ⬜ |
 | 10 | Frontend: search, upload, toggles, results, preview player, breakdown | ⬜ |
 | 11 | Containerise + deploy: Dockerfile, HF Space, Supabase, secrets | ⬜ |
@@ -38,6 +45,11 @@ tags: [hub]
 | 2026-12-10 | Uploads analysed in 30 s windows (≤4 on CPU), averaged | fair comparison with 30 s previews |
 | 2026-12-10 | kNN = brute-force numpy cosine over enabled groups, in memory | exact; toggles change the vector each query; fast to ~100k |
 | 2026-12-14 | Reconfirmed: no HNSW / FAISS (ANN) index; brute force stays | measured exact top-10 over 652 dims: 0.034 ms @ 308, 0.54 ms @ 10k, 7 ms @ 100k; ANN can't serve 63 toggle combinations or the per-group breakdown, and isn't exact. Switch at ~1M tracks to two-stage (HNSW on CLAP → exact re-rank). See [[Exact vs Approximate Nearest Neighbour Search]] |
+| 2026-12-15 | Z-score **all six** groups (CLAP and genre too, not only librosa); stats in `feature_stats` (float64 μ, population σ), recomputed by the crawl after it adds songs (inside the advisory lock) and by `python -m app.worker stats`; missing stats → computed in memory + warning; σ ≈ 0 → ÷1; an exactly average song → zero vector | measured genre P@10: z-score ≥ raw/centred/clipped in every group (CLAP 0.180 → 0.200, genre 0.123 → 0.152); raw rhythm cosines were +1.000 for every pair (no signal) |
+| 2026-12-15 | Late fusion = equal-weight mean of per-group cosines; breakdown always lists all 6 groups | every filter is a real, equal vote; early fusion measured P@10 0.194 vs 0.146 but only because CLAP takes 78.5% of the weight (filters would barely matter). Default weights/filter set → Task 12 |
+| 2026-12-15 | Duplicate releases collapsed at ranking time by `song_key` (normalised "artist\|title": brackets, feat., version suffixes removed); the query's own releases are skipped | 3 near-identical pairs in the real catalog (cos > 0.995); keep every release searchable |
+| 2026-12-15 | `SimilarityIndex` immutable (read-only arrays); refresh = build + swap (Task 9); ties by `lexsort((ids, -scores))` | lock-free reads from API threads; reproducible order. Full sort measured 8.3 ms @ 100k → argpartition first if the catalog ever gets that big |
+| 2026-12-15 | Scaling path (user): stay on Supabase free (500 MB size limit, **not** a row limit; ~6.1 KB/song measured → ~50–80k songs). If the catalog outgrows it, evaluate **Oracle Cloud Always Free** (self-hosted Postgres + pgvector, 200 GB disk), **Pinecone** or **Qdrant** | storage is cheap; crawl throughput (~1,200 songs/day) is the real limit. Pinecone/Qdrant hold vectors only: metadata stays in Postgres (two stores to keep in sync) and masked-query HNSW recall must be checked. A catalog cap + eviction is needed either way (proposed Task 8b) |
 | 2026-12-10 | On-demand ingests are permanent; per-IP rate limit ~5/min; catalog cap | spec says "add to database"; protects iTunes quota |
 | 2026-12-10 | Sync ingest/upload with loading UI; switch to background jobs if >60 s | simplest first; measure, then decide |
 | 2026-12-11 | Audio file types git-ignored; LF line endings via .gitattributes | enforce the no-audio rule; Linux deployment targets |
@@ -119,7 +131,7 @@ Windows 11 · Python 3.11.9 (pinned in `backend/.python-version`; 3.14 is also i
 - A crawl killed mid-run leaves its `ingest_runs` row `running` with zero counters (counters are written at the end); the next crawl closes it as `failed: stale…` once it is > 2 h old. Stored tracks are safe (each committed on its own).
 - Editor "Import 'fastapi' could not be resolved": the editor picked an empty root `.venv/` (made by the user with `python -m venv`; deleted 2026-12-13 at the user's request). Don't create a venv at the repo root. The project environment is **`backend/.venv`**. In VS Code: Ctrl+Shift+P → "Python: Select Interpreter" → `backend\.venv\Scripts\python.exe`. A local, git-ignored `.vscode/settings.json` sets it as the default and adds `backend` to `python.analysis.extraPaths` so `from app...` resolves.
 - Tempo octave errors are normal: the live test read "Bohemian Rhapsody" (ballad ≈72 BPM) as 143.6 BPM.
-- **Local catalog:** 308 tracks in the dev DB `musicrec` (288 from the Task 7 seed + 20 from a verification crawl on 2026-12-14, which also closed the stale run 3 and deleted 8 orphaned previews). Throughput on an idle PC: 5.3 s/track with 4 workers. The `raw` JSON keys are `key`, `mode`, `tempo_bpm`, `genre_top3`, `key_clarity`, `dynamic_range_db`, `n_windows`, `clap_chunks`, … Long crawls started from a Claude Code session die with the session: run big seeds from your own terminal.
+- **Local catalog:** 308 tracks in the dev DB `musicrec` (288 from the Task 7 seed + 20 from a verification crawl on 2026-12-14, which also closed the stale run 3 and deleted 8 orphaned previews). Throughput on an idle PC: 5.3 s/track with 4 workers. The `raw` JSON keys are `key`, `mode`, `tempo_bpm`, `genre_top3`, `key_clarity`, `dynamic_range_db`, `n_windows`, `clap_chunks`, … Long crawls started from a Claude Code session die with the session: run big seeds from your own terminal. `feature_stats` holds the stats for these 308 songs (2026-12-15).
 - **pgAdmin / DB tools:** this project's DB is the Docker container on **port 5435**, database **`musicrec`** (user/password `musicrec`, local only). Port 5432 is a separate Postgres installed on Windows; it has an unrelated, empty `music_rec` database that this project never uses.
 - Docker Desktop auto-starts other projects' containers on ports 5433/5434 (`mre-db`, `infra-db-1`). Leave them alone; ours is 5435.
 
@@ -136,6 +148,7 @@ uv run alembic upgrade head               # create/upgrade the schema in the dev
 uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/api/health  ·  /api/ready  ·  docs: /docs
 uv run python -m app.worker crawl --limit 50 --dry-run   # which songs would be fetched
 uv run python -m app.worker crawl --limit 50             # grow the local catalog (4 parallel downloads)
+uv run python -m app.worker stats                        # recompute z-score stats (feature_stats); a crawl that adds songs does it too
 
 # 3. Quality checks (same as CI)
 uv run pytest -m slow                     # live tests: iTunes, CLAP model, full ingest (real network)

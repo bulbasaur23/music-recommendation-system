@@ -31,7 +31,7 @@ Whenever anything in the project changes, update **every** affected markdown fil
 - Don't write files with PowerShell 5.1 `Set-Content` (it adds a BOM that breaks TOML). Use the editor tools or bash.
 
 ## Commands
-`docker compose up -d --wait db` · `cd backend && uv run alembic upgrade head` · `uv run uvicorn app.main:app --reload` · `uv run python -m app.worker crawl --limit 50` · `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
+`docker compose up -d --wait db` · `cd backend && uv run alembic upgrade head` · `uv run uvicorn app.main:app --reload` · `uv run python -m app.worker crawl --limit 50` · `uv run python -m app.worker stats` · `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
 
 ## Layout (grows as tasks land)
 - `backend/`: FastAPI app, ML pipeline, worker (Python 3.11 pinned in `.python-version`, uv project `musicrec`)
@@ -43,7 +43,12 @@ Whenever anything in the project changes, update **every** affected markdown fil
   - `tests/`: pytest. `conftest.py`: isolated app per test; `db_engine`/`db` fixtures (test DB `musicrec_test`, rollback per test); `audio_signals.py`: synthetic tones/chords/click tracks with known answers; `-m slow` = live network tests
   - `app/audio/`: `loading.py` (ffmpeg `probe`/`decode`, mono 22,050 Hz), `windowing.py` (`plan_windows`), `features.py` (`extract_features`, `FEATURE_NAMES`, `FEATURE_DIMS`, `FEATURE_VERSION`), `keys.py` (Krumhansl-Schmuckler), `analyze.py` (`analyze_file(path, embedder=)`, `GROUP_DIMS`), `errors.py`, `clap.py` (`ClapEmbedder`, `ClapBackend` protocol, `chunk_audio`), `clap_hf.py` (real torch backend, imported lazily), `genre_prompts.py` (18 genres × 3 prompts)
   - `app/ingest/pipeline.py`: `Ingestor` (`ingest_track`, `ingest_by_id`, `ingest_many`), `Outcome`, `validate_features`, `make_analyzer(embedder)` (wrapped in `serialized`), `record_failure` (backoff in `failed_ingests`), `ingest_many(workers=N)`, `EXPECTED_FAILURES`; tests: `test_ingest_pipeline.py` (fakes + test DB), `test_ingest_e2e.py` (real download/ffmpeg, mocked HTTP), `test_ingest_live.py` (slow); `conftest.db_session_factory` = sessionmaker joined to the rolled-back test transaction
-  - `app/worker/`: `__main__.py` (CLI `python -m app.worker crawl --limit N [--workers] [--genres] [--dry-run] [--trigger cron]`), `crawl.py` (`crawl`, `advisory_lock`, `close_stale_runs`, `excluded_ids`, `round_robin`); tests `test_worker_crawl.py` (`committing_sessions` fixture for threaded tests: real commits + TRUNCATE); shared fakes in `tests/ingest_fakes.py`, fixtures `itunes`/`analyzer`/`ingestor` in `conftest.py`
+  - `app/worker/`: `__main__.py` (CLI `python -m app.worker crawl --limit N [--workers] [--genres] [--dry-run] [--trigger cron]` and `python -m app.worker stats`), `crawl.py` (`crawl`, `advisory_lock`, `close_stale_runs`, `excluded_ids`, `round_robin`); tests `test_worker_crawl.py` (`committing_sessions` fixture for threaded tests: real commits + TRUNCATE); shared fakes in `tests/ingest_fakes.py`, fixtures `itunes`/`analyzer`/`ingestor` in `conftest.py`
+  - `app/similarity/`:
+    - `stats.py`: `GroupStats`, `compute_stats`, `recompute_stats` → `feature_stats` upsert; the crawl runs it after adding songs;
+    - `catalog.py`: `load_catalog` (current `FEATURE_VERSION` only), `song_key`;
+    - `index.py`: `SimilarityIndex` (immutable; z-score → unit length per group; score = mean cosine over the enabled groups; breakdown of all 6 groups; skips the query and its duplicate releases), `build_index(sessions)`, `TrackNotIndexedError`;
+    - tests: `test_similarity_index.py` (no DB), `test_similarity_store.py`.
   - `migrations/versions/0002_failed_ingests.py`: `failed_ingests` (attempts, `next_retry_at`)
 - `.github/workflows/crawl.yml`: catalog crawl every 6 h + manual; runs only if repo variable `CRAWL_ENABLED=true` and secret `MUSICREC_DATABASE_URL` exist (Task 11); caches the HF model by revision; `HF_HUB_OFFLINE=1` on cache hit
 - `docker-compose.yml`: local Postgres 16 + pgvector on **localhost:5435**

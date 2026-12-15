@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import sessionmaker
 
-from app.db.models import FailedIngest, IngestRun, Track
+from app.db.models import FailedIngest, FeatureStats, IngestRun, Track
 from app.ingest.pipeline import Ingestor, Outcome, serialized
 from app.itunes.client import ItunesError, ItunesUnavailableError
 from app.worker.__main__ import build_parser, select_genres, summarise, write_github_summary
@@ -265,6 +265,27 @@ def test_dry_run_reads_charts_but_ingests_nothing(db_engine, db_session_factory,
     assert charts_itunes.downloads == []
 
 
+def test_a_crawl_that_adds_songs_recomputes_the_feature_stats(
+    db_engine, db_session_factory, charts_itunes
+):
+    report = run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    assert report.stats_tracks == 3  # the 3 songs it added
+    with db_session_factory() as s:
+        rows = s.scalars(select(FeatureStats)).all()
+        assert len(rows) == 6 and {r.n_tracks for r in rows} == {3}
+
+
+def test_a_crawl_that_adds_nothing_leaves_the_stats_alone(
+    db_engine, db_session_factory, charts_itunes
+):
+    report = run_crawl(db_engine, db_session_factory, charts_itunes, dry_run=True)
+
+    assert report.stats_tracks == 0
+    with db_session_factory() as s:
+        assert s.scalar(select(func.count()).select_from(FeatureStats)) == 0
+
+
 def test_a_second_crawl_is_locked_out(db_engine, db_session_factory, charts_itunes):
     with advisory_lock(db_engine):  # a crawl is already running elsewhere
         report = run_crawl(db_engine, db_session_factory, charts_itunes)
@@ -370,6 +391,10 @@ def test_cli_parses_crawl_options():
     assert select_genres(["rock", "METAL"]) == {21: "Rock", 1153: "Metal"}
     with pytest.raises(SystemExit, match="unknown genre"):
         select_genres(["Polka"])
+
+
+def test_cli_has_a_stats_command():
+    assert build_parser().parse_args(["stats"]).command == "stats"
 
 
 def test_summary_counts_error_kinds_and_is_written_for_github(tmp_path, monkeypatch):

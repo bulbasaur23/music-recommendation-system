@@ -17,8 +17,8 @@ tags: [hub]
 | [[Task 05 - CLAP embeddings and zero-shot genre\|05 · CLAP + zero-shot genre]] | ✅ | 2026-12-13 | `425848b` | 115 + 9 slow | 5 | 8 |
 | [[Task 06 - Ingestion pipeline\|06 · Ingestion pipeline]] | ✅ | 2026-12-13 | `f942ec2` | 133 + 10 slow | 3 | 4 |
 | [[Task 07 - Worker and cron\|07 · Worker and cron]] | ✅ | 2026-12-13 | `c2fbf16` | 156 + 10 slow | 3 | 10 |
-| [[Task 08 - Similarity engine\|08 · Similarity engine]] | ⏭ next | | | | 1 written (pre-task Q&A) · 4 planned | |
-| [[Task 09 - API endpoints\|09 · API endpoints]] | ⬜ | | | | | |
+| [[Task 08 - Similarity engine\|08 · Similarity engine]] | ✅ | 2026-12-15 | (this commit) | 192 + 10 slow | 5 | 7 |
+| [[Task 09 - API endpoints\|09 · API endpoints]] | ⏭ next | | | | | |
 | [[Task 10 - Frontend\|10 · Frontend]] | ⬜ | | | | | |
 | [[Task 11 - Containerise and deploy\|11 · Containerise and deploy]] | ⬜ | | | | 2 planned | |
 | [[Task 12 - Evaluation and README\|12 · Evaluation and README]] | ⬜ | | | | 1 planned | |
@@ -40,6 +40,9 @@ Interludes, recorded inside the nearest task note:
 | **Invisible bytes and platform quirks are real** | [[Task 01 - Backend skeleton]] (BOM) · [[Task 06 - Ingestion pipeline]] (cp1252 console) |
 | **Blame the right party; real runs find what fakes can't** | [[Task 07 - Worker and cron]] (a DNS outage benched 230 good tracks → `ItunesUnavailableError` + circuit breaker) |
 | **Test a hypothesis with a minimal experiment before fixing** | [[Task 07 - Worker and cron]] (truncated downloads: CPU/GIL starvation ruled out; environmental) |
+| **A test must make the right answer and the likely wrong answer differ** | [[Task 08 - Similarity engine]] (tie test with ids in row order let a missing tie-break survive) |
+| **Assert the right value, not just the absence of failure;** guards can mask each other | [[Task 08 - Similarity engine]] (no NaN, but the zero-norm guard had silently zeroed a whole group) |
+| **Measure every number that goes into docs** | [[Task 07 - Worker and cron]] (made-up lock key) · [[Task 08 - Similarity engine]] ("sorting is cheap" → 8.3 ms at 100k) |
 | **Measure before optimising** | [[Task 03 - iTunes client]] (CDN time, not retries) · [[Task 04 - librosa feature extraction]] (numba cold start) |
 
 ## How every task note is structured
@@ -62,3 +65,4 @@ Use `templates/Task Template.md`:
 - [[Task 00 - Docs and repo bootstrap]]
 - [[Task 06 - Ingestion pipeline]]
 - [[Task 07 - Worker and cron]]
+- [[Task 08 - Similarity engine]]
