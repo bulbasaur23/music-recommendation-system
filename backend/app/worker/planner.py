@@ -173,6 +173,7 @@ def _check_batch(
     first_check_floor = now.date() - timedelta(days=cfg.new_artist_release_window_days)
 
     newest: dict[int, date | None] = {}
+    baselines: dict[int, date] = {}
     wanted: dict[int, list[int]] = {}  # artist -> new original album ids, newest first
     for artist in batch:
         albums = [
@@ -185,7 +186,7 @@ def _check_batch(
         latest = max(dates, default=None)
         known = artist.newest_release_date
         newest[artist.artist_id] = max(d for d in (known, latest) if d) if known or latest else None
-        baseline = known or first_check_floor
+        baseline = baselines[artist.artist_id] = known or first_check_floor
         wanted[artist.artist_id] = [
             a.collection_id for a in albums if a.release_date and a.release_date > baseline
         ]
@@ -201,6 +202,12 @@ def _check_batch(
     planned: dict[int, list[ItunesTrack]] = {}
     for artist in batch:
         candidates = [t for cid in wanted[artist.artist_id] for t in by_album.get(cid, [])]
+        # A new EP or compilation can carry old songs (seen live: a 2003 song on a 2026
+        # EP); a track's own date, when Apple gives one, decides whether it is new.
+        baseline = baselines[artist.artist_id]
+        old = [t for t in candidates if t.release_date is not None and t.release_date <= baseline]
+        rejected["not_new"] += len(old)
+        candidates = [t for t in candidates if t not in old]
         kept, why = pick_originals(
             candidates,
             artist_id=artist.artist_id,

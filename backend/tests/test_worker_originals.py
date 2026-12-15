@@ -28,6 +28,8 @@ OZZY = 886834
         "Rolling in the Deep (Remixes) - EP",
         "Christmas Hits Playlist",
         "Karaoke Classics - Live",
+        "Apple Music Live",  # seen live 2026-12-15: 11 Elton John live tracks got through
+        "One Wish (For Christmas) - The Voice of Whitney Symphonic - EP",
     ],
 )
 def test_non_original_albums_are_rejected(name):
@@ -43,6 +45,8 @@ def test_non_original_albums_are_rejected(name):
         "Live Forever - Single",  # "Live" is part of the song's name, not a marker
         "Mixed Up",
         "25",
+        "Live Through This",  # a studio album
+        "Alive",
     ],
 )
 def test_original_albums_are_kept(name):
@@ -58,6 +62,9 @@ def test_original_albums_are_kept(name):
         "Hello [Instrumental]",
         "Someone Like You (Karaoke Version)",
         "Song (Club Mix)",
+        "Your Song (Apple Music Live)",
+        "One Wish (For Christmas) [The Voice of Whitney Symphonic]",
+        "Hey Jude (Orchestral Version)",
     ],
 )
 def test_marked_tracks_are_rejected(title):
@@ -73,6 +80,8 @@ def test_marked_tracks_are_rejected(title):
         "Hello",
         "Bohemian Rhapsody - Remastered 2011",  # a re-release: song_key merges it instead
         "Remix Your Mind",  # marker words outside brackets / " - " are part of the title
+        "Alive (Oliver Heldens Edit)",  # "alive" is not the word "live"
+        "Symphony No. 5",
     ],
 )
 def test_real_titles_with_marker_words_are_kept(title):

@@ -18,16 +18,18 @@ from app.similarity.catalog import song_key
 
 # One release label, matched against a whole bracket group or " - " suffix (casefolded)
 _NON_ORIGINAL = re.compile(
-    r"live(?:\s(?:at|from|in|on)\s.+)?"  # "Live", "Live at Wembley"
+    r".*\blive\b.*"  # "Live", "Live at Wembley", "Apple Music Live" ("Alive" is not "live")
     r"|.*\bremix.*"  # "Remix", "Remixed", "Club Remix", "Remixes"
     r"|(?:.*\s)?mix(?:ed)?"  # "Mixed", "Club Mix", "Stripped Down Orchestral Mix"
-    r"|.*\b(?:dj mix|karaoke|instrumental|a cappella|commentary|interview|voice memo)\b.*"
+    r"|.*\b(?:dj mix|karaoke|instrumental|a cappella|commentary|interview|voice memo"
+    r"|symphonic|orchestral)\b.*"  # re-recordings with an orchestra are not the original
 )
 # Whole album names that are compilations or live recordings, never new songs
 _NON_ORIGINAL_ALBUM = re.compile(
     r".*\b(?:greatest hits|best of|the essential|essentials|collection|anthology"
     r"|tribute|sessions|playlist)\b.*"
     r"|live\s(?:at|from|in|on)\s.+"
+    r"|.*\blive"  # ends in "Live": "Apple Music Live" (but not "Live Through This")
 )
 _BRACKET = re.compile(r"\(([^)]*)\)|\[([^\]]*)\]")
 # What joins artists in a credit: "A & B", "A, B & C", "A x B", "A feat. B", "A with B"
