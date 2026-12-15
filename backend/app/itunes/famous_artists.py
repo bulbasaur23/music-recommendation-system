@@ -4,7 +4,9 @@ Famous artists get daily new-release checks, a back-catalog top 50 (instead of
 10), and their top 10 songs are never evicted. The list is hand-picked rather than
 derived from charts, because chart presence swings with the seasons (Sinatra is
 "famous" every December). Ids were resolved once with an iTunes artist search and
-checked by name; they are fixed here, never looked up at runtime. Review it about
+checked by name; they are fixed here, never looked up at runtime. English-language
+catalog (user decision 2026-12-15): only CHART_GENRES, and no artists who mostly sing
+in another language; instrumental artists (classical, film scores, jazz) stay. Review it about
 once a year. Later (option C, once there are enough users) usage data can rank
 artists instead.
 """
@@ -15,7 +17,7 @@ from typing import NamedTuple
 class FamousArtist(NamedTuple):
     itunes_artist_id: int
     name: str
-    genre: str  # one of SEED_GENRES' names
+    genre: str  # one of CHART_GENRES' names
 
 
 # Resolved 2026-12-15: 178/180 exact name matches; JAY-Z is "JAŸ-Z" on Apple and
@@ -116,7 +118,7 @@ FAMOUS_ARTISTS: tuple[FamousArtist, ...] = (
     FamousArtist(275557, "Yo-Yo Ma", "Classical"),
     FamousArtist(5519614, "Lang Lang", "Classical"),
     FamousArtist(20536649, "Hilary Hahn", "Classical"),
-    FamousArtist(217015, "Andrea Bocelli", "Classical"),
+    FamousArtist(791154, "Philip Glass", "Classical"),  # instrumental; replaced Andrea Bocelli
     FamousArtist(11862, "Johann Sebastian Bach", "Classical"),
     FamousArtist(12374, "Wolfgang Amadeus Mozart", "Classical"),
     FamousArtist(1130028, "Ludwig van Beethoven", "Classical"),
@@ -132,17 +134,6 @@ FAMOUS_ARTISTS: tuple[FamousArtist, ...] = (
     FamousArtist(349736311, "twenty one pilots", "Alternative"),
     FamousArtist(358714030, "Imagine Dragons", "Alternative"),
     FamousArtist(290242959, "Tame Impala", "Alternative"),
-    # Latin
-    FamousArtist(1126808565, "Bad Bunny", "Latin"),
-    FamousArtist(889327, "Shakira", "Latin"),
-    FamousArtist(444520760, "J Balvin", "Latin"),
-    FamousArtist(290814601, "KAROL G", "Latin"),
-    FamousArtist(25514958, "Daddy Yankee", "Latin"),
-    FamousArtist(313845115, "ROSALÍA", "Latin"),
-    FamousArtist(1500139475, "Peso Pluma", "Latin"),
-    FamousArtist(283578837, "Ozuna", "Latin"),
-    FamousArtist(448916501, "Maluma", "Latin"),
-    FamousArtist(217029, "Marc Anthony", "Latin"),
     # Reggae
     FamousArtist(3174628, "Bob Marley & The Wailers", "Reggae"),
     FamousArtist(461717, "Peter Tosh", "Reggae"),
@@ -198,26 +189,4 @@ FAMOUS_ARTISTS: tuple[FamousArtist, ...] = (
     FamousArtist(611137, "Alan Silvestri", "Soundtrack"),
     FamousArtist(306767183, "Hildur Guðnadóttir", "Soundtrack"),
     FamousArtist(74486938, "Joe Hisaishi", "Soundtrack"),
-    # World
-    FamousArtist(55088, "Fela Kuti", "World"),
-    FamousArtist(13219, "Ravi Shankar", "World"),
-    FamousArtist(3249567, "A. R. Rahman", "World"),
-    FamousArtist(591899010, "Burna Boy", "World"),
-    FamousArtist(309335750, "Wizkid", "World"),
-    FamousArtist(465998, "Nusrat Fateh Ali Khan", "World"),
-    FamousArtist(5620149, "Buena Vista Social Club", "World"),
-    FamousArtist(153580, "Youssou N'Dour", "World"),
-    FamousArtist(7420807, "Ali Farka Touré", "World"),
-    FamousArtist(1507644103, "Cesária Évora", "World"),
-    # K-Pop
-    FamousArtist(883131348, "BTS", "K-Pop"),
-    FamousArtist(1141774019, "BLACKPINK", "K-Pop"),
-    FamousArtist(1203816887, "TWICE", "K-Pop"),
-    FamousArtist(1304823362, "Stray Kids", "K-Pop"),
-    FamousArtist(999644772, "SEVENTEEN", "K-Pop"),
-    FamousArtist(1635469693, "NewJeans", "K-Pop"),
-    FamousArtist(657630070, "EXO", "K-Pop"),
-    FamousArtist(1540251304, "aespa", "K-Pop"),
-    FamousArtist(409076743, "IU", "K-Pop"),
-    FamousArtist(318754656, "BIGBANG", "K-Pop"),
 )

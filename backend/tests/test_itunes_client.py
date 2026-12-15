@@ -556,3 +556,12 @@ def test_invisible_characters_are_stripped_from_names(client):
         "R&B/Soul",
     )
     assert ItunesAlbum.from_api(album(collectionName="\u200eAlbum\u200e")).name == "Album"
+
+
+@respx.mock
+def test_top_song_ids_can_read_another_stores_chart(client):
+    route = respx.get(f"{API}/gb/rss/topsongs/limit=3/genre=21/json").mock(
+        return_value=httpx.Response(200, json={"feed": {"entry": []}})
+    )
+    assert client.top_song_ids(21, limit=3, country="GB") == []
+    assert route.called
