@@ -48,6 +48,14 @@ def test_retention_defaults():
     assert s.other_top_songs == 10
     assert s.plan_max_requests == 60
     assert s.db_size_budget_mb == 500
+    assert s.chart_share == 0.25
+
+
+@pytest.mark.parametrize("share", ["-0.1", "1.5"])
+def test_chart_share_is_a_fraction(monkeypatch, share):
+    monkeypatch.setenv("MUSICREC_CHART_SHARE", share)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
 
 
 def test_evict_target_must_be_below_start(monkeypatch):

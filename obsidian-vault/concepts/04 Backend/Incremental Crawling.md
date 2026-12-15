@@ -39,6 +39,8 @@ At the iTunes limit of about 20 requests a minute, the per-run planning budget (
 
 **Priority under a budget.** Each run fills at most `limit` songs (300) in a fixed order: **new releases → chart songs → back catalog**. Famous artists come first within each source. Whatever doesn't fit waits for the next run.
 
+**Perishable work gets a reserved share.** A pure priority order starves the lower sources whenever the top one has a backlog (on the first crawls, 90 days of releases from 1,467 artists). That is harmless for work that waits: a cut release keeps its artist due. It is harmful for work that expires: a chart song is offered only while it charts. So `chart_share` (0.25) keeps a quarter of each run for chart songs, and what they can't fill goes back to the others. With `limit` = 300: `reserve = min(⌊300 × 0.25⌋, chart songs available)` = up to 75, so releases get at least 225. Operating systems schedule the same way: strict priority starves low-priority jobs, so schedulers guarantee each class a minimum share.
+
 ## In this project
 - `plan_releases`: due artists (`next_check_at <= now`), famous first, in batches of 50 while the budget lasts.
 - `plan_catalog`: each artist's top 10 (famous: top 50) by Apple's popularity order, rechecked every 30 days. It recomputes "what's missing" each time rather than keeping a counter that would drift.

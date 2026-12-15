@@ -78,6 +78,9 @@ class Settings(BaseSettings):
     evicted_cooldown_days: int = Field(default=180, gt=0)  # back catalog won't re-add sooner
     min_track_seconds: int = Field(default=60, gt=0)  # shorter = intro/skit, skipped
     plan_max_requests: int = Field(default=60, gt=0)  # iTunes calls for artist planning
+    # Share of each run kept for chart songs: they are offered only while they chart,
+    # while a new release cut by the limit waits for the next crawl. Unused -> others.
+    chart_share: float = Field(default=0.25, ge=0, le=1)
     db_size_budget_mb: int = Field(default=500, gt=0)  # Supabase free tier
 
     # Uploads

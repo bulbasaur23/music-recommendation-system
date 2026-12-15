@@ -761,3 +761,63 @@ def test_a_charting_song_stored_under_another_release_id_is_marked_charted(
     with db_session_factory() as s:
         charted = s.scalar(select(Track.last_charted_at).where(Track.itunes_track_id == 900_101))
     assert charted is not None and charted >= before  # protected from eviction while charting
+
+
+def big_single(itunes: FakeCharts, songs: int) -> None:
+    """The act's new release has `songs` tracks: more than a small run can take."""
+    itunes.tracks_by_album = {
+        50: [act(50 + i, f"Fresh {i}", collection_id=50) for i in range(songs)]
+    }
+
+
+def test_chart_songs_keep_their_share_of_a_run_when_releases_overflow(
+    db_engine, db_session_factory, planning_itunes
+):
+    big_single(planning_itunes, 6)
+
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        planning_itunes,
+        genres={14: "Pop"},
+        cfg=PlanSettings(chart_share=0.5),
+        dry_run=True,
+    )
+
+    # limit 4, half reserved for charts: 2 new releases, then both chart songs
+    assert report.candidates_by_reason == {"release": 2, "chart": 2}
+    with db_session_factory() as s:  # the cut releases wait for the next crawl
+        assert s.get(Artist, ACT).next_check_at <= datetime.now(UTC)
+
+
+def test_an_unused_chart_share_goes_back_to_new_releases(
+    db_engine, db_session_factory, planning_itunes
+):
+    big_single(planning_itunes, 6)
+    planning_itunes.charts[14] = [900_001]  # one chart song for a reserve of two
+
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        planning_itunes,
+        genres={14: "Pop"},
+        cfg=PlanSettings(chart_share=0.5),
+        dry_run=True,
+    )
+
+    assert report.candidates_by_reason == {"release": 3, "chart": 1}
+
+
+def test_a_zero_chart_share_keeps_releases_first(db_engine, db_session_factory, planning_itunes):
+    big_single(planning_itunes, 6)
+
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        planning_itunes,
+        genres={14: "Pop"},
+        cfg=PlanSettings(chart_share=0.0),
+        dry_run=True,
+    )
+
+    assert report.candidates_by_reason == {"release": 4}

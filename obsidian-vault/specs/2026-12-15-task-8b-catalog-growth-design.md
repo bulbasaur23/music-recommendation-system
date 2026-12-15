@@ -164,7 +164,7 @@ The budget is the crawl's `--limit` (default 300). A **request budget** per plan
    - **Then:** set `backfill_checked_at`, and write `artist_rank` + `ranked_for_artist_id` (1…target) on the artist's stored songs in the list, clearing it on the artist's songs no longer in it.
    - **Collaborations (measured 2026-12-15):** a batched artist lookup lists each requested artist's row, then its results, so rows are grouped by position, not by their own `artistId`. A song counts for an artist if it is filed under their id **or** its credit names them among several artists ("KAROL G & Peso Pluma"). Features on someone else's song ("Beyoncé - Ego [feat. Kanye West]") stay with the main artist. A single-name credit that merely reads like the artist (a look-alike profile) is rejected. Features take result slots (Kanye's top 6: 5 features), so the planner fetches 3x the target.
    - **Why no counter:** a stored count drifts (evictions, new releases, songs added through other sources), but this rule recomputes the truth each time. New releases are extra: they don't use up the top-N slots *(builder-check call)*.
-6. **Fill the budget in order:** new releases → chart songs → back catalog, de-duplicated across sources, skipping ids already stored or backing off (as today). Each candidate keeps its **reason**, recorded in the report.
+6. **Fill the budget in order:** new releases → chart songs → back catalog (a quarter of each run (`chart_share`, 0.25) is kept for chart songs, because they are offered only while they chart; a share the charts can't fill goes back to the others; added after the final review, user), de-duplicated across sources, skipping ids already stored or backing off (as today). Each candidate keeps its **reason**, recorded in the report.
 
 ### 5. Ingest
 This is unchanged: `Ingestor.ingest_many(workers=4)`. After ingest, the stored rows get `itunes_artist_id` and `release_date` from the candidate's metadata (the `Ingestor` upsert writes the new `ItunesTrack` fields).
@@ -211,6 +211,7 @@ It runs inside the crawl, after ingest and before the stats refresh. There is al
 | `min_track_seconds` | 60 |
 | `plan_max_requests` | 60 |
 | `db_size_budget_mb` | 500 |
+| `chart_share` | 0.25 |
 
 ## Testing and verification
 - **TDD**, as for every task.

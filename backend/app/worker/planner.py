@@ -74,6 +74,7 @@ class PlanSettings:
     evicted_cooldown_days: int = 180
     min_track_seconds: int = 60
     plan_max_requests: int = 60
+    chart_share: float = 0.25
     artist_batch_size: int = ARTIST_BATCH_SIZE
 
     @classmethod
