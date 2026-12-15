@@ -1,47 +1,62 @@
-"""The catalog crawl: genre charts -> new candidates -> parallel ingest.
+"""The catalog crawl: plan from three sources under one budget -> parallel ingest.
 
-    advisory lock (one crawl at a time) ─► close stale runs ─► read 18 genre charts
-      ─► drop ids already stored at FEATURE_VERSION or still in failure backoff
-      ─► round-robin across genres up to `limit` ─► batched lookup (150 ids/call)
-      ─► Ingestor.ingest_many(workers=N) ─► refresh feature_stats if stale (also after a failed run)
+    advisory lock (one crawl at a time) ─► close stale runs, sweep orphaned audio
+      ─► sync the curated famous list ─► backfill artist ids of old tracks
+      ─► read the genre charts (US + UK stores) ─► look up the new chart songs once
+         (register their artists, mark stored ones as charted)
+      ─► plan, in priority order, up to `limit` songs:
+           1. new releases of artists due for a check   (app/worker/planner.py)
+           2. chart songs, round-robin across genres, originals only
+           3. back catalog: artists' top songs the catalog lacks
+      ─► Ingestor.ingest_many(workers=N) ─► write artist ranks
+      ─► refresh feature_stats if stale (also after a failed run)
 
 Every step is safe to repeat: a crawl that dies half-way is simply run again, and the
 next run continues where it stopped (finished songs are excluded up front).
 """
 
 import logging
-from collections.abc import Iterable, Iterator, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Protocol
 
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.models import FailedIngest, Track, TrackFeatures
+from app.core.config import get_settings
+from app.db.models import EvictedTrack, FailedIngest, Track, TrackFeatures
 from app.ingest.pipeline import Ingestor, RunSummary
 from app.itunes.client import ItunesError, sweep_orphaned_previews
+from app.itunes.famous_artists import FAMOUS_ARTISTS, FamousArtist
 from app.itunes.genres import CHART_GENRES
 from app.itunes.models import ItunesTrack
+from app.similarity.catalog import song_key
 from app.similarity.stats import refresh_stats_if_stale
+from app.worker.artists import (
+    backfill_track_artists,
+    mark_charted,
+    register_artists,
+    sync_famous,
+)
+from app.worker.originals import pick_originals
+from app.worker.planner import (
+    CatalogSource,
+    PlanSettings,
+    RequestBudget,
+    TopSong,
+    apply_ranks,
+    plan_catalog,
+    plan_releases,
+)
 
 logger = logging.getLogger(__name__)
 
 # Any fixed 64-bit number works as an advisory-lock key; this one spells "musicrec"
 # (shifted right by one bit so it fits Postgres's signed bigint).
 CRAWL_LOCK_KEY = int.from_bytes(b"musicrec", "big") >> 1
-
-
-class ChartSource(Protocol):
-    """What the crawl needs from iTunes (``ItunesClient`` fits; tests use fakes)."""
-
-    def top_song_ids(
-        self, genre_id: int, limit: int = 100, country: str | None = None
-    ) -> list[int]: ...
-
-    def lookup(self, track_ids: Iterable[int]) -> list[ItunesTrack]: ...
 
 
 @dataclass
@@ -51,7 +66,11 @@ class CrawlReport:
     orphaned_previews_deleted: int = 0  # temp audio left by a killed crawl
     charts_read: int = 0
     candidates: list[int] = field(default_factory=list)
-    no_preview: int = 0  # candidates whose lookup had no playable preview
+    candidates_by_reason: dict[str, int] = field(default_factory=dict)  # release/chart/catalog
+    rejected: dict[str, int] = field(default_factory=dict)  # why planned songs were dropped
+    new_artists: int = 0  # artists first seen on this run's charts
+    plan_api_calls: int = 0  # iTunes requests spent on release and back-catalog planning
+    no_preview: int = 0  # chart songs whose lookup had no playable preview
     summary: RunSummary | None = None  # None for a dry run or a locked-out run
     stats_tracks: int = 0  # songs the feature_stats were recomputed from (0 = already up to date)
 
@@ -137,9 +156,12 @@ def crawl(
     *,
     engine: Engine,
     sessions: sessionmaker[Session],
-    itunes: ChartSource,
+    itunes: CatalogSource,
     ingestor: Ingestor,
     limit: int,
+    cfg: PlanSettings | None = None,  # None: from the settings
+    famous: Sequence[FamousArtist] = FAMOUS_ARTISTS,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     workers: int = 1,
     chart_size: int = 100,
     genres: dict[int, str] = CHART_GENRES,
@@ -163,6 +185,9 @@ def crawl(
                 itunes=itunes,
                 ingestor=ingestor,
                 limit=limit,
+                cfg=cfg or PlanSettings.from_settings(get_settings()),
+                famous=famous,
+                clock=clock,
                 workers=workers,
                 chart_size=chart_size,
                 genres=genres,
@@ -194,9 +219,12 @@ def _crawl_locked(
     report: CrawlReport,
     *,
     sessions: sessionmaker[Session],
-    itunes: ChartSource,
+    itunes: CatalogSource,
     ingestor: Ingestor,
     limit: int,
+    cfg: PlanSettings,
+    famous: Sequence[FamousArtist],
+    clock: Callable[[], datetime],
     workers: int,
     chart_size: int,
     genres: dict[int, str],
@@ -206,10 +234,97 @@ def _crawl_locked(
     dry_run: bool,
     temp_dir: Path | None,
 ) -> None:
-    """The crawl itself; the caller holds the advisory lock and refreshes the stats."""
+    """The crawl itself; the caller holds the advisory lock and refreshes the stats.
+
+    A dry run plans fully but changes nothing later crawls depend on: no ingest, no
+    failure backoff, no artist rescheduling. It still records facts read from Apple
+    (the famous flags, artist ids, new artists, chart dates).
+    """
+    now = clock()
     report.stale_runs_closed = close_stale_runs(sessions, stale_after)
     report.orphaned_previews_deleted = sweep_orphaned_previews(temp_dir)
+    with sessions.begin() as session:
+        sync_famous(session, famous, now)
+    backfill_track_artists(sessions, itunes, now)
 
+    charts = _read_charts(report, itunes, genres, countries, chart_size)
+    fv = ingestor.feature_version
+    chart_tracks = _look_up_chart_songs(report, sessions, itunes, ingestor, charts, now, dry_run)
+
+    budget = RequestBudget(itunes, cfg.plan_max_requests)  # charts are not counted
+    api_calls_before = itunes.api_calls
+    known = catalog_keys(sessions, fv)
+    rejected: Counter[str] = Counter()
+
+    releases, why = plan_releases(
+        sessions,
+        itunes,
+        now=now,
+        cfg=cfg,
+        known_keys=known,
+        budget=budget,
+        max_tracks=limit,
+        dry_run=dry_run,
+    )
+    rejected.update(why)
+    known |= {song_key(t.artist, t.title) for t in releases}
+
+    chart_picks, why = pick_originals(
+        chart_tracks, artist_id=None, min_seconds=cfg.min_track_seconds, known_keys=known
+    )
+    rejected.update(why)
+    room = max(0, limit - len(releases))
+    rejected["over_limit"] += max(0, len(chart_picks) - room)
+    chart_picks = chart_picks[:room]
+    known |= {song_key(t.artist, t.title) for t in chart_picks}
+
+    catalog, tops, why = plan_catalog(
+        sessions,
+        itunes,
+        now=now,
+        cfg=cfg,
+        catalog_keys=known,
+        excluded_ids=blocked_ids(sessions, now, cfg.evicted_cooldown_days),
+        budget=budget,
+        max_tracks=limit - len(releases) - len(chart_picks),
+        dry_run=dry_run,
+    )
+    rejected.update(why)
+    report.plan_api_calls = itunes.api_calls - api_calls_before
+
+    planned = _merge(
+        sessions,
+        fv,
+        [("release", releases), ("chart", chart_picks), ("catalog", catalog)],
+        report,
+        rejected,
+    )
+    report.rejected = {k: v for k, v in rejected.items() if v}
+    logger.info(
+        "crawl_candidates",
+        extra={
+            "charts": report.charts_read,
+            "candidates": report.candidates_by_reason,
+            "rejected": report.rejected,
+            "plan_api_calls": report.plan_api_calls,
+        },
+    )
+    if dry_run:
+        return
+    if planned:
+        report.summary = ingestor.ingest_many(
+            planned, source="worker", trigger=trigger, workers=workers
+        )
+    _write_ranks(sessions, tops)
+
+
+def _read_charts(
+    report: CrawlReport,
+    itunes: CatalogSource,
+    genres: dict[int, str],
+    countries: Sequence[str],
+    chart_size: int,
+) -> list[list[int]]:
     charts: list[list[int]] = []
     last_error: ItunesError | None = None
     for country in countries:  # the US and UK stores: English-language charts
@@ -225,26 +340,99 @@ def _crawl_locked(
     wanted = len(genres) * len(countries)
     if wanted and not charts:  # ...but none at all is an outage: fail loudly
         raise ItunesError(f"none of the {wanted} genre charts could be read (last: {last_error})")
+    return charts
 
-    exclude = excluded_ids(sessions, (i for c in charts for i in c), ingestor.feature_version)
-    report.candidates = round_robin(charts, limit, exclude)
-    logger.info(
-        "crawl_candidates",
-        extra={
-            "charts": report.charts_read,
-            "excluded": len(exclude),
-            "candidates": len(report.candidates),
-        },
+
+def _look_up_chart_songs(
+    report: CrawlReport,
+    sessions: sessionmaker[Session],
+    itunes: CatalogSource,
+    ingestor: Ingestor,
+    charts: list[list[int]],
+    now: datetime,
+    dry_run: bool,
+) -> list[ItunesTrack]:
+    """Chart songs not yet stored, looked up once, in round-robin order (rank 1 of
+    every chart first). Registers their artists and marks stored chart songs as
+    charted (eviction protection). Ids without a playable preview back off."""
+    all_ids = [i for chart in charts for i in chart]
+    exclude = excluded_ids(sessions, all_ids, ingestor.feature_version)
+    order = round_robin(charts, len(all_ids), exclude)
+    tracks = itunes.lookup(order) if order else []
+    by_id = {t.itunes_track_id: t for t in tracks}
+    missing = [i for i in order if i not in by_id]
+    report.no_preview = len(missing)
+    with sessions.begin() as session:
+        report.new_artists = register_artists(session, tracks, now)
+        mark_charted(session, set(all_ids), now)
+    if not dry_run:
+        for track_id in missing:  # gone from the store, or not sold in the US store
+            ingestor.record_failure(track_id, "lookup returned no playable preview")
+    return [by_id[i] for i in order if i in by_id]
+
+
+def _merge(
+    sessions: sessionmaker[Session],
+    feature_version: int,
+    sources: Sequence[tuple[str, list[ItunesTrack]]],
+    report: CrawlReport,
+    rejected: Counter[str],
+) -> list[ItunesTrack]:
+    """Concatenate the sources in priority order, once per id and per song. Ids
+    stored meanwhile or backing off after a failure are dropped."""
+    blocked = excluded_ids(
+        sessions, (t.itunes_track_id for _, ts in sources for t in ts), feature_version
     )
-    if dry_run or not report.candidates:
+    merged: list[ItunesTrack] = []
+    seen_ids: set[int] = set()
+    seen_keys: set[str] = set()
+    by_reason: dict[str, int] = {}
+    for reason, tracks in sources:
+        for track in tracks:
+            key = song_key(track.artist, track.title)
+            if track.itunes_track_id in blocked:
+                rejected["excluded"] += 1
+            elif track.itunes_track_id in seen_ids or key in seen_keys:
+                rejected["duplicate"] += 1
+            else:
+                seen_ids.add(track.itunes_track_id)
+                seen_keys.add(key)
+                merged.append(track)
+                by_reason[reason] = by_reason.get(reason, 0) + 1
+    report.candidates = [t.itunes_track_id for t in merged]
+    report.candidates_by_reason = by_reason
+    return merged
+
+
+def _write_ranks(sessions: sessionmaker[Session], tops: dict[int, list[TopSong]]) -> None:
+    if not tops:
         return
+    with sessions.begin() as session:
+        for artist_id, top in tops.items():
+            apply_ranks(session, artist_id, top)
 
-    tracks = itunes.lookup(report.candidates)
-    found = {t.itunes_track_id for t in tracks}
-    for missing in (i for i in report.candidates if i not in found):
-        # No playable preview (or gone from the store): back off like any failure,
-        # otherwise it would take a candidate slot again on every run.
-        ingestor.record_failure(missing, "lookup returned no playable preview")
-    report.no_preview = len(report.candidates) - len(found)
 
-    report.summary = ingestor.ingest_many(tracks, source="worker", trigger=trigger, workers=workers)
+def catalog_keys(sessions: sessionmaker[Session], feature_version: int) -> set[str]:
+    """`song_key` of every song stored at this feature version."""
+    with sessions() as session:
+        rows = session.execute(
+            select(Track.artist, Track.title)
+            .join(TrackFeatures)
+            .where(TrackFeatures.feature_version == feature_version)
+        )
+        return {song_key(artist, title) for artist, title in rows}
+
+
+def blocked_ids(sessions: sessionmaker[Session], now: datetime, cooldown_days: int) -> set[int]:
+    """Ids the back catalog must not plan: still backing off after a failure, or
+    evicted within the cooldown (charts and new releases may still bring them back)."""
+    with sessions() as session:
+        backing_off = session.scalars(
+            select(FailedIngest.itunes_track_id).where(FailedIngest.next_retry_at > now)
+        )
+        evicted = session.scalars(
+            select(EvictedTrack.itunes_track_id).where(
+                EvictedTrack.evicted_at > now - timedelta(days=cooldown_days)
+            )
+        )
+        return set(backing_off) | set(evicted)

@@ -25,6 +25,7 @@ from app.itunes.client import ItunesClient
 from app.itunes.genres import CHART_GENRES
 from app.similarity.stats import recompute_stats
 from app.worker.crawl import CrawlReport, crawl
+from app.worker.planner import PlanSettings
 
 logger = logging.getLogger("app.worker")
 
@@ -101,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
                 itunes=itunes,
                 ingestor=ingestor,
                 limit=args.limit,
+                cfg=PlanSettings.from_settings(settings),
                 workers=args.workers or settings.worker_concurrency,
                 chart_size=args.chart_size or settings.crawl_chart_size,
                 genres=genres,
@@ -125,6 +127,10 @@ def summarise(report: CrawlReport) -> dict[str, object]:
         "orphaned_previews_deleted": report.orphaned_previews_deleted,
         "charts_read": report.charts_read,
         "candidates": len(report.candidates),
+        "candidates_by_reason": report.candidates_by_reason,
+        "rejected": report.rejected,
+        "new_artists": report.new_artists,
+        "plan_api_calls": report.plan_api_calls,
         "no_preview": report.no_preview,
         "stats_tracks": report.stats_tracks,
     }

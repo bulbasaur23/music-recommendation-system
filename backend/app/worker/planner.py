@@ -110,13 +110,17 @@ def plan_releases(
     cfg: PlanSettings,
     known_keys: Collection[str],
     budget: RequestBudget,
+    max_tracks: int | None = None,
+    dry_run: bool = False,
 ) -> tuple[list[ItunesTrack], Counter[str]]:
     """New original songs from artists due for a release check.
 
-    Famous artists first. Batches stop when the budget runs out (an unchecked
-    artist stays due, so the next crawl takes it) or when iTunes fails (the
-    batches already finished keep their results). Returns the planned tracks and
-    why others were rejected.
+    Famous artists first. Batches stop when the request budget runs out, when iTunes
+    fails (finished batches keep their results) or when `max_tracks` songs are
+    planned. An artist is rescheduled only when all of its new songs were planned:
+    one cut by the limit, or never reached, stays due and is checked again in full
+    next crawl (its stored songs are then known, so the rest follow). A dry run
+    plans but moves no schedule. Returns the planned tracks and rejection counts.
     """
     with sessions() as session:
         due = [
@@ -133,18 +137,21 @@ def plan_releases(
     seen_keys = set(known_keys)
     step = cfg.artist_batch_size
     for start in range(0, len(due), step):
+        if max_tracks is not None and len(planned) >= max_tracks:
+            break
         if budget.remaining < 2:  # one album call + at least one tracklist call
             rejected["budget_exhausted"] += len(due) - start
             break
         batch = due[start : start + step]
         try:
-            tracks, newest = _check_batch(itunes, batch, now, cfg, seen_keys, rejected)
+            by_artist, newest = _check_batch(itunes, batch, now, cfg, seen_keys, rejected)
         except ItunesError as exc:  # stop this source; finished batches stand
             logger.warning("plan_source_failed", extra={"source": "releases", "error": str(exc)})
             rejected["itunes_error"] += 1
             break
-        planned.extend(tracks)
-        _reschedule(sessions, batch, newest, now, cfg)
+        done = _take(batch, by_artist, planned, max_tracks, rejected)
+        if not dry_run:
+            _reschedule(sessions, done, newest, now, cfg)
     logger.info(
         "plan_releases",
         extra={"due": len(due), "planned": len(planned), "rejected": dict(rejected)},
@@ -159,9 +166,9 @@ def _check_batch(
     cfg: PlanSettings,
     seen_keys: set[str],
     rejected: Counter[str],
-) -> tuple[list[ItunesTrack], dict[int, date | None]]:
+) -> tuple[dict[int, list[ItunesTrack]], dict[int, date | None]]:
     """One batch: newest albums per artist -> tracklists of the new originals.
-    Network only; returns planned tracks and each artist's new newest release date."""
+    Network only; returns each artist's new songs and new newest release date."""
     albums_by_artist = itunes.artist_albums([a.artist_id for a in batch], ALBUMS_PER_CHECK)
     first_check_floor = now.date() - timedelta(days=cfg.new_artist_release_window_days)
 
@@ -185,13 +192,13 @@ def _check_batch(
 
     album_ids = list(dict.fromkeys(cid for ids in wanted.values() for cid in ids))
     if not album_ids:
-        return [], newest
+        return {}, newest
     by_album: dict[int, list[ItunesTrack]] = {}
     for track in itunes.album_tracks(album_ids):
         if track.collection_id is not None:
             by_album.setdefault(track.collection_id, []).append(track)
 
-    planned: list[ItunesTrack] = []
+    planned: dict[int, list[ItunesTrack]] = {}
     for artist in batch:
         candidates = [t for cid in wanted[artist.artist_id] for t in by_album.get(cid, [])]
         kept, why = pick_originals(
@@ -204,8 +211,31 @@ def _check_batch(
         rejected.update(why)
         for track in kept:
             seen_keys.add(song_key(track.artist, track.title))  # a joint song: once
-        planned.extend(kept)
+        planned[artist.artist_id] = kept
     return planned, newest
+
+
+def _take(
+    batch: Sequence[_Due],
+    by_artist: dict[int, list[ItunesTrack]],
+    planned: list[ItunesTrack],
+    max_tracks: int | None,
+    rejected: Counter[str],
+) -> list[_Due]:
+    """Append each artist's songs to `planned` in priority order, up to `max_tracks`.
+    Returns the artists whose songs all fit; the first that doesn't fit is taken in
+    part, and it and every later artist stay due."""
+    done: list[_Due] = []
+    for artist in batch:
+        songs = by_artist.get(artist.artist_id, [])
+        room = None if max_tracks is None else max_tracks - len(planned)
+        if room is not None and len(songs) > room:
+            planned.extend(songs[:room])
+            rejected["over_limit"] += len(songs) - room
+            break
+        planned.extend(songs)
+        done.append(artist)
+    return done
 
 
 def _reschedule(
@@ -252,6 +282,8 @@ def plan_catalog(
     catalog_keys: Collection[str],
     excluded_ids: Collection[int],
     budget: RequestBudget,
+    max_tracks: int | None = None,
+    dry_run: bool = False,
 ) -> tuple[list[ItunesTrack], dict[int, list[TopSong]], Counter[str]]:
     """Each due artist's top originals (50 for famous artists, 10 for others) that
     the catalog lacks, in popularity order.
@@ -259,8 +291,9 @@ def plan_catalog(
     Due = never checked, or last checked over `backfill_recheck_days` ago; famous
     artists first. Returns the tracks to ingest, every checked artist's top list
     (for `apply_ranks` after ingest) and rejection counts. Songs in `excluded_ids`
-    (stored, backing off, recently evicted) keep their place in the top list but
-    are not planned.
+    (backing off, recently evicted) keep their place in the top list but are not
+    planned. Like `plan_releases`: at most `max_tracks` songs; an artist is marked
+    checked only when all its missing songs were planned; a dry run marks nobody.
     """
     recheck_before = now - timedelta(days=cfg.backfill_recheck_days)
     with sessions() as session:
@@ -291,6 +324,8 @@ def plan_catalog(
     seen_keys = set(catalog_keys)
     excluded = set(excluded_ids)
     for i, (batch, target) in enumerate(batches):
+        if max_tracks is not None and len(planned) >= max_tracks:
+            break
         if budget.remaining < 1:
             rejected["budget_exhausted"] += sum(len(b) for b, _ in batches[i:])
             break
@@ -302,8 +337,9 @@ def plan_catalog(
             logger.warning("plan_source_failed", extra={"source": "catalog", "error": str(exc)})
             rejected["itunes_error"] += 1
             break
+        missing: dict[int, list[ItunesTrack]] = {}
         for artist in batch:
-            top, to_ingest = _top_list(
+            top, missing[artist.artist_id] = _top_list(
                 by_artist.get(artist.artist_id, []),
                 artist,
                 target,
@@ -313,11 +349,12 @@ def plan_catalog(
                 rejected,
             )
             tops[artist.artist_id] = top
-            planned.extend(to_ingest)
-        with sessions.begin() as session:
-            for artist in batch:
-                if (row := session.get(Artist, artist.artist_id)) is not None:
-                    row.backfill_checked_at = now
+        done = _take(batch, missing, planned, max_tracks, rejected)
+        if not dry_run:
+            with sessions.begin() as session:
+                for artist in done:
+                    if (row := session.get(Artist, artist.artist_id)) is not None:
+                        row.backfill_checked_at = now
     logger.info(
         "plan_catalog",
         extra={"due": len(due), "planned": len(planned), "rejected": dict(rejected)},
