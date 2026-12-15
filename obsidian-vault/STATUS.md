@@ -7,14 +7,19 @@ tags: [hub]
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-15
-**Current task:** Task 8 (similarity engine) ✅ **done** (2026-12-15, `aae926c`). **Next: Task 9 (API endpoints)**, waiting for the user's go-ahead.
+**Current task:** Task 8b (catalog growth + retention) ✅ **done** (2026-12-15, branch `task-8b-catalog-growth`, 11 feature commits + docs; final whole-branch review: 5 important findings fixed, 8 minor deferred, see below). **Next: Task 9 (API endpoints)**, waiting for the user's go-ahead.
 - **Task 8 built** `backend/app/similarity/`:
   - `feature_stats` (z-score stats for all 6 groups), refreshed at the end of every crawl if stale (even after a failed run) and by `python -m app.worker stats`;
   - `SimilarityIndex`: immutable; z-score → unit length; score = mean cosine over the enabled groups; breakdown of all 6; skips the query and its duplicate releases (`song_key`); ties ordered by id.
 - **Measured on 308 songs:** query 0.10 ms; genre P@10 all six 0.146 vs CLAP alone 0.195 (chance 0.046), so weights/defaults are revisited in Task 12.
 - **Story:** [[Task 08 - Similarity engine]].
 - **Code review fixes (2026-12-15):** stricter `song_key`, and stats refreshed by state (stale?) at the end of every crawl. Errors 8–10 in the task note.
-- **Task 8b** (catalog growth + retention): design approved 2026-12-15 ([[2026-12-15-task-8b-catalog-growth-design]]); implementation plan written: [[2026-12-15-task-8b-catalog-growth]] (`obsidian-vault/plans/`), 11 tasks, awaiting the user's review. Decisions: originals only; curated famous list now, usage-based fame after Task 9; 50k cap; LRU eviction + famous top-10 protection; staying on Postgres (MongoDB rejected).
+- **Task 8b built** (story: [[Task 08b - Catalog growth and retention]]; design [[2026-12-15-task-8b-catalog-growth-design]]; plan [[2026-12-15-task-8b-catalog-growth]]):
+  - each crawl plans up to `limit` songs in priority order: **new releases** (artists due for a check: famous daily, others weekly, inactive monthly; newest original albums fetched whole) → **US + UK chart songs** (15 English-language genres, originals only) → **back catalog** (top 50 for the 150 curated famous artists, top 10 for others, rechecked every 30 days); a quarter of each run (`chart_share`, 0.25) is kept for chart songs, because they are offered only while they chart; a share the charts can't fill goes back to the others; one 60-request planning budget;
+  - originals only (no live/remix/DJ-mix/karaoke, nothing under 60 s, no non-Latin-script titles, no duplicates by `song_key`); joint credits count for every credited artist; invisible characters stripped;
+  - eviction above 95% of `catalog_cap` (50,000) down to 90%, least recently used first; protected: charted ≤14 d, released ≤90 d, user-added ≤30 d, famous artists' top 10; evicted ids get a 180-day back-catalog cooldown; `python -m app.worker evict --dry-run`;
+  - stats refresh when the count changed **or** features are newer than the stats; the crawl reports `catalog_tracks`, `db_mb` and warns above 90% of 500 MB.
+  - **Live on the dev DB:** see the task note's Verification.
 **Working agreement:** one task at a time; explain before and after; stop for go-ahead; extra depth on ML/DB/backend.
 
 ## Task list
@@ -29,7 +34,7 @@ tags: [hub]
 | 6 | Ingestion pipeline: fetch → extract → store → delete audio (idempotent) | ✅ done |
 | 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ✅ done |
 | 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ✅ done |
-| 8b | Catalog growth + retention. **Design approved 2026-12-15:** [[2026-12-15-task-8b-catalog-growth-design]]. One crawl + planner (new releases → charts → back catalog); originals only; curated famous list (~10/genre, ~180; top 50 + all new releases); other artists top 10 + all new releases; cap `MUSICREC_CATALOG_CAP` = 50k; LRU eviction from 95% → 90% (protected: charted ≤ 14 d, released ≤ 90 d, user adds ≤ 30 d, famous top 10); 180-day re-add cooldown; stronger stats staleness; DB-size warning. Do before Task 11 | 📝 design approved → plan next |
+| 8b | Catalog growth + retention: new releases → US/UK charts → back catalog under one budget; originals only; curated famous list; LRU eviction above 95% of a 50k cap; stronger stats staleness; DB size warning | ✅ done (branch `task-8b-catalog-growth`, not merged yet) |
 | 9 | API endpoints: search, ingest, recommendations, analyze/upload, Error path | ⬜ |
 | 10 | Frontend: search, upload, toggles, results, preview player, breakdown | ⬜ |
 | 11 | Containerise + deploy: Dockerfile, HF Space, Supabase, secrets | ⬜ |
@@ -51,6 +56,8 @@ tags: [hub]
 | 2026-12-15 | Duplicate releases collapsed at ranking time by `song_key` (normalised "artist\|title"; a bracket/" - " suffix is dropped only if all of it names another release, so "Part II", "Reprise", remixes stay distinct; symbol-only names keep their text); the query's own releases are skipped. **Fixed after a code review (2026-12-15)**, which found different songs being merged | 3 near-identical pairs in the real catalog (cos > 0.995); keep every release searchable |
 | 2026-12-15 | `SimilarityIndex` immutable (read-only arrays); refresh = build + swap (Task 9); ties by `lexsort((ids, -scores))` | lock-free reads from API threads; reproducible order. Full sort measured 8.3 ms @ 100k → argpartition first if the catalog ever gets that big |
 | 2026-12-15 | Task 8b eviction = least-recently-used, not oldest-first (protect charts, recent releases, recent user adds; on-demand fallback brings evicted songs back); stats staleness = count changed **or** a song stored after `computed_at` (user agreed) | a classic that people still use stays; at the cap every run evicts and adds about the same number, so a count-only check would never fire. Optional: protect each artist's top N back-catalog songs (decide in 8b) |
+| 2026-12-15 | **English-language catalog** (user, option A): charts from the US + UK stores, only the 15 English-language genres (`CHART_GENRES`; Latin, K-Pop, World dropped), non-Latin-script titles/artists rejected, instrumentals kept. `SEED_GENRES` unchanged (CLAP genre labels: no feature change). Famous list 150 artists. Alternatives rejected: audio language detection (Whisper, heavy), artist origin via MusicBrainz (drops Drake, The Weeknd, AC/DC). Joint credits count for every credited artist; features stay with the main artist (user asked to handle collaborations). |
+| 2026-12-15 | Chart share (user, on my recommendation): 25% of each run is reserved for chart songs (`MUSICREC_CHART_SHARE`). Chart songs are perishable (offered only while charting) and bring in new artists; a new release cut by the limit just waits (its artist stays due). Unused share goes back to releases, then the back catalog. Rejected: releases-first (the charts would be starved for the first weeks) and charts-first (pushes out famous artists' releases). |
 | 2026-12-15 | Scaling path (user): stay on Supabase free (500 MB size limit, **not** a row limit; ~6.1 KB/song measured → ~50–80k songs). If the catalog outgrows it, evaluate **Oracle Cloud Always Free** (self-hosted Postgres + pgvector, 200 GB disk), **Pinecone** or **Qdrant** | storage is cheap; crawl throughput (~1,200 songs/day) is the real limit. Pinecone/Qdrant hold vectors only: metadata stays in Postgres (two stores to keep in sync) and masked-query HNSW recall must be checked. A catalog cap + eviction is needed either way (proposed Task 8b) |
 | 2026-12-10 | On-demand ingests are permanent; per-IP rate limit ~5/min; catalog cap | spec says "add to database"; protects iTunes quota |
 | 2026-12-10 | Sync ingest/upload with loading UI; switch to background jobs if >60 s | simplest first; measure, then decide |
@@ -151,6 +158,7 @@ uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/api/health  ·
 uv run python -m app.worker crawl --limit 50 --dry-run   # which songs would be fetched
 uv run python -m app.worker crawl --limit 50             # grow the local catalog (4 parallel downloads)
 uv run python -m app.worker stats                        # recompute z-score stats (feature_stats); a crawl that adds songs does it too
+uv run python -m app.worker evict --dry-run              # which least recently used songs would go above the cap (MUSICREC_CATALOG_CAP)
 
 # 3. Quality checks (same as CI)
 uv run pytest -m slow                     # live tests: iTunes, CLAP model, full ingest (real network)
@@ -161,5 +169,16 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Hand-offs waiting on the user
 - [x] `git push -u origin main` (done 2026-12-11)
+- [ ] **Deferred minors from the 8b final review** (decide which to do, maybe with Task 9):
+  1. a charting song stored under another release id isn't marked charted (match by `song_key` too);
+  2. ~~`python -m app.worker evict` doesn't refresh stats~~ **done 2026-12-15 (user):** it now refreshes them when stale, after a real run only (`evict_now`);
+  3. ~~`register_artists` keeps a joint-credit name~~ **won't do (user, 2026-12-15):** keep joint names as Apple gives them;
+  4. ~~"(Original Mix)" rejected~~ **done 2026-12-15 (user):** the exact label "Original Mix" is no longer a marker ("Original Club Mix" and "Original Mix Instrumental" still are);
+  5. ~~cooldown checked by id only~~ **done 2026-12-15 (user):** a back-catalog song is skipped if *any* of its release ids is evicted or backing off;
+  6. ~~backfill error aborts the crawl~~ **done 2026-12-15 (user):** it is logged (`backfill_failed`) and the crawl carries on; old rows are retried next crawl;
+  7. backing-off release ids use up run slots before `_merge` drops them: **won't do (user, 2026-12-15)**;
+  8. ~~artists of rejected chart songs registered~~ **done 2026-12-15 (user):** only artists of chart songs that pass the originals filter are registered.
+  1. ~~charting song stored under another release id not marked~~ **done 2026-12-15 (user):** `mark_charted` also marks stored songs whose `song_key` matches a chart song (the album copy is protected while the single charts).
+- [ ] Push branch `task-8b-catalog-growth` and merge it into `main` (`! git push -u origin task-8b-catalog-growth`)
 - [ ] (Task 11) Create Hugging Face + Supabase accounts and tokens
 - [ ] (Task 11) Repo secret `MUSICREC_DATABASE_URL` (Supabase direct/session connection) + repo variable `CRAWL_ENABLED=true` to switch on the 6-hourly crawl

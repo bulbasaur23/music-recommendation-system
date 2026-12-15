@@ -3,6 +3,11 @@
 Verified 2026-12-12 against the US store RSS feed titles
 ("iTunes Store: Top Songs in <Genre>"). A chart's individual songs may carry
 sub-genre labels (e.g. "Urbano latino" in Latin), which is expected.
+
+SEED_GENRES is also the label set of the CLAP zero-shot genre feature (Task 5);
+changing it changes a feature's size, so it stays fixed. The crawl reads only
+CHART_GENRES: the catalog is English-language songs (user decision 2026-12-15),
+so the Latin, K-Pop and World charts are not read.
 """
 
 SEED_GENRES: dict[int, str] = {
@@ -24,4 +29,11 @@ SEED_GENRES: dict[int, str] = {
     16: "Soundtrack",
     19: "World",
     51: "K-Pop",
+}
+
+# Genres whose charts are mostly not sung in English (user decision 2026-12-15)
+NON_ENGLISH_GENRES: frozenset[int] = frozenset({12, 51, 19})  # Latin, K-Pop, World
+
+CHART_GENRES: dict[int, str] = {
+    gid: name for gid, name in SEED_GENRES.items() if gid not in NON_ENGLISH_GENRES
 }

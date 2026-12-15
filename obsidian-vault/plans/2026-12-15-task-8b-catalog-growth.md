@@ -268,10 +268,11 @@ Whole album names are also rejected when they contain `greatest hits`, `best of`
   - It returns the tracks to ingest and `ranks: {itunes_track_id: rank}` for those tracks.
   - `catalog_keys` maps `song_key` → `tracks.id` for stored songs.
 - `apply_ranks(session: Session, artist_id: int, ranked_track_ids: Mapping[int, int]) -> None`: sets `artist_rank` on the artist's stored tracks (by `tracks.id`) and clears it on that artist's other tracks.
+  - **Amended 2026-12-15 (collaborations):** `apply_ranks(session, artist_id, top_keys: Sequence[str]) -> int` resolves the top list's song keys against all stored tracks (a joint song is filed under the co-artist's id), sets `artist_rank` + `ranked_for_artist_id = artist_id`, and clears both on tracks whose `ranked_for_artist_id = artist_id` that left the list. `plan_catalog` returns `top_lists: dict[int, list[str]]` instead of per-track ranks. `artist_albums`/`artist_top_songs` return `dict[requested_artist_id, list]`; `pick_originals(..., artist_name=)` accepts joint credits.
 
 **Rules:**
 - **Artists:** those with `backfill_checked_at IS NULL OR < now - 30 d`, famous first, then `created_at`.
-  - Famous artists use target 50 (`per_artist=100`), the others target 10 (`per_artist=20`), in separate batches.
+  - Famous artists use target 50 (`per_artist=150`), the others target 10 (`per_artist=30`); 3x because features take slots, in separate batches.
 - **The top list:** `pick_originals(..., known_keys=())` → the first `target` keys.
   - Keys already stored get their rank via `apply_ranks`, matched through `catalog_keys`.
   - The others are returned for ingest unless their id is in `excluded_ids` (backing off, or evicted within the last `evicted_cooldown_days`).
@@ -356,7 +357,7 @@ Whole album names are also rejected when they contain `greatest hits`, `best of`
   - `last_charted_at >= now − 14 d`;
   - `release_date >= (now − 90 d).date()`;
   - `source = 'on_demand' AND created_at >= now − 30 d`;
-  - `artist_rank <= 10 AND` the artist is `famous` (join on `itunes_artist_id`).
+  - `artist_rank <= 10 AND` the artist in `ranked_for_artist_id` is `famous`.
 - Deletes run in batches of 1,000, one transaction each. Every evicted id is upserted into `evicted_tracks`.
 - If too few unprotected tracks exist: evict them all, set `short_by`, and log `eviction_short` (review focus 4).
 - The crawl calls `evict` after `apply_ranks` (not on dry runs). The stats refresh still runs after it.

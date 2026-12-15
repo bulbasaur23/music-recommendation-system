@@ -6,16 +6,17 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import sessionmaker
 
-from app.db.models import FailedIngest, FeatureStats, IngestRun, Track
+from app.db.models import Artist, FailedIngest, FeatureStats, IngestRun, Track
 from app.ingest.pipeline import Ingestor, Outcome, serialized
 from app.itunes.client import ItunesError, ItunesUnavailableError
+from app.itunes.models import ItunesAlbum
 from app.worker.__main__ import build_parser, select_genres, summarise, write_github_summary
 from app.worker.crawl import (
     CrawlReport,
@@ -25,6 +26,8 @@ from app.worker.crawl import (
     excluded_ids,
     round_robin,
 )
+from app.worker.evict import EvictSettings
+from app.worker.planner import PlanSettings
 from tests.ingest_fakes import FakeAnalyzer, FakeItunes, fake_features, itrack
 
 # ------------------------------------------------------------- selection
@@ -178,12 +181,17 @@ class FakeCharts(FakeItunes):
         super().__init__(catalog)
         self.charts = charts
         self.chart_calls: list[int] = []
+        self.store_calls: list[tuple[str | None, int]] = []
 
-    def top_song_ids(self, genre_id: int, limit: int = 100) -> list[int]:
+    def top_song_ids(
+        self, genre_id: int, limit: int = 100, country: str | None = None
+    ) -> list[int]:
         self.chart_calls.append(genre_id)
-        if genre_id not in self.charts:
+        self.store_calls.append((country, genre_id))
+        chart = self.charts.get((country, genre_id), self.charts.get(genre_id))
+        if chart is None:
             raise ItunesError("HTTP 500")
-        return self.charts[genre_id][:limit]
+        return chart[:limit]
 
     def lookup(self, track_ids):
         return [self.catalog[i] for i in track_ids if i in self.catalog]
@@ -207,8 +215,17 @@ def run_crawl(db_engine, db_session_factory, itunes, analyzer=None, **kwargs) ->
         sessions=db_session_factory,
         itunes=itunes,
         ingestor=ingestor,
-        genres=GENRES,
-        **({"limit": 4, "temp_dir": Path(tempfile.mkdtemp())} | kwargs),
+        **(
+            {
+                "genres": GENRES,
+                "limit": 4,
+                "temp_dir": Path(tempfile.mkdtemp()),
+                "famous": (),
+                "cfg": PlanSettings(),
+                "evict_cfg": EvictSettings(),
+            }
+            | kwargs
+        ),
     )
 
 
@@ -218,11 +235,12 @@ def test_crawl_ingests_round_robin_candidates_and_survives_a_broken_chart(
     report = run_crawl(db_engine, db_session_factory, charts_itunes, trigger="cron")
 
     assert report.charts_read == 2  # the "Broken" chart failed, the crawl went on
-    assert report.candidates == [900_001, 900_011, 900_002, 900_012]
-    assert report.no_preview == 1  # 900_012 isn't in the lookup results
-    assert (report.summary.added, report.summary.failed) == (3, 0)
+    # 900_012 has no preview: found by the chart lookup, so it takes no candidate slot
+    assert report.candidates == [900_001, 900_011, 900_002, 900_003]
+    assert report.no_preview == 1
+    assert (report.summary.added, report.summary.failed) == (4, 0)
     with db_session_factory() as s:
-        assert s.scalar(select(func.count()).select_from(Track)) == 3
+        assert s.scalar(select(func.count()).select_from(Track)) == 4
         assert s.get(FailedIngest, 900_012) is not None  # backs off like any failure
         assert s.get(IngestRun, report.summary.run_id).trigger == "cron"
 
@@ -230,7 +248,7 @@ def test_crawl_ingests_round_robin_candidates_and_survives_a_broken_chart(
 def test_the_next_crawl_continues_where_the_last_one_stopped(
     db_engine, db_session_factory, charts_itunes
 ):
-    run_crawl(db_engine, db_session_factory, charts_itunes)
+    run_crawl(db_engine, db_session_factory, charts_itunes, limit=3)
     second = run_crawl(db_engine, db_session_factory, charts_itunes)
 
     # stored songs and the no-preview song (backing off) are not candidates again
@@ -270,10 +288,10 @@ def test_a_crawl_that_adds_songs_recomputes_the_feature_stats(
 ):
     report = run_crawl(db_engine, db_session_factory, charts_itunes)
 
-    assert report.stats_tracks == 3  # the 3 songs it added
+    assert report.stats_tracks == 4  # the 4 songs it added
     with db_session_factory() as s:
         rows = s.scalars(select(FeatureStats)).all()
-        assert len(rows) == 6 and {r.n_tracks for r in rows} == {3}
+        assert len(rows) == 6 and {r.n_tracks for r in rows} == {4}
 
 
 def test_a_crawl_that_adds_nothing_leaves_the_stats_alone(
@@ -431,6 +449,8 @@ def test_cli_parses_crawl_options():
         True,
     )
     assert select_genres(["rock", "METAL"]) == {21: "Rock", 1153: "Metal"}
+    with pytest.raises(SystemExit):
+        select_genres(["K-Pop"])  # not an English-language chart genre
     with pytest.raises(SystemExit, match="unknown genre"):
         select_genres(["Polka"])
 
@@ -455,3 +475,349 @@ def test_summary_counts_error_kinds_and_is_written_for_github(tmp_path, monkeypa
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(target))
     write_github_summary(result)
     assert "| added | 1 |" in target.read_text(encoding="utf-8")
+
+
+def test_charts_are_read_from_every_store_and_merged(db_engine, db_session_factory):
+    us_pop, gb_pop = [900_001, 900_002], [900_002, 900_003]  # 900_002 charts in both
+    itunes = FakeCharts(
+        {("US", 14): us_pop, ("GB", 14): gb_pop},
+        {i: itrack(i - 900_000) for i in (900_001, 900_002, 900_003)},
+    )
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        itunes,
+        genres={14: "Pop"},
+        countries=("US", "GB"),
+        dry_run=True,
+        limit=10,
+    )
+    assert itunes.store_calls == [("US", 14), ("GB", 14)]
+    assert report.charts_read == 2
+    assert sorted(report.candidates) == [900_001, 900_002, 900_003]  # no duplicates
+
+
+# ------------------------------------------- Task 8b: releases, charts, back catalog
+
+ACT = 7001  # the chart act's iTunes artist id
+
+
+def act(n: int, title: str, **kw):
+    return itrack(n, title=title, artist="Chart Act", artist_id=ACT, **kw)
+
+
+@pytest.fixture
+def planning_itunes() -> FakeCharts:
+    """A Pop chart of two songs by one act, which also has a new single and a back catalog."""
+    today = date.today()
+    chart = {i: act(i - 900_000, f"Song {i - 900_000}") for i in (900_001, 900_002)}
+    itunes = FakeCharts({14: list(chart)}, chart)
+    itunes.albums_by_artist[ACT] = [
+        ItunesAlbum(
+            collection_id=50,
+            name="Fresh - Single",
+            artist_id=ACT,
+            artist="Chart Act",
+            release_date=today - timedelta(days=5),
+            track_count=1,
+        )
+    ]
+    itunes.tracks_by_album = {50: [act(50, "Fresh", collection_id=50)]}
+    itunes.top_by_artist[ACT] = [act(60, "Classic A"), chart[900_001], act(61, "Classic B")]
+    return itunes
+
+
+def test_candidates_fill_the_budget_releases_then_charts_then_catalog(
+    db_engine, db_session_factory, planning_itunes
+):
+    report = run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"})
+
+    # limit 4: the new single, both chart songs, then the back catalog's first missing song
+    assert report.candidates == [900_050, 900_001, 900_002, 900_060]
+    assert report.summary.added == 4
+    with db_session_factory() as s:
+        ranks = {t.title: t.artist_rank for t in s.scalars(select(Track))}
+        artist = s.get(Artist, ACT)
+    assert ranks == {"Fresh": None, "Song 1": 2, "Song 2": None, "Classic A": 1}
+    assert artist.next_check_at > datetime.now(UTC)  # release check done
+    assert artist.backfill_checked_at is None  # "Classic B" was cut: back catalog stays due
+
+
+def test_report_counts_candidates_by_reason_and_rejections(
+    db_engine, db_session_factory, planning_itunes
+):
+    planning_itunes.charts[14].append(900_003)
+    planning_itunes.catalog[900_003] = act(3, "Song 1 (Live)")
+
+    report = run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"})
+
+    assert report.candidates_by_reason == {"release": 1, "chart": 2, "catalog": 1}
+    assert report.rejected["marker"] == 1  # the live version
+    assert report.rejected["over_limit"] == 1  # "Classic B"
+    assert report.new_artists == 1
+    assert report.plan_api_calls == 3  # albums, the single's tracklist, top songs
+    result = summarise(report)
+    assert result["candidates_by_reason"] == {"release": 1, "chart": 2, "catalog": 1}
+    assert result["new_artists"] == 1
+
+
+def test_old_tracks_get_their_artist_backfilled_on_the_next_crawl(
+    db_engine, db_session_factory, planning_itunes
+):
+    with db_session_factory.begin() as s:  # stored before Task 8b: no artist id
+        s.add(
+            Track(
+                itunes_track_id=900_009,
+                title="Old",
+                artist="Chart Act",
+                preview_url="https://audio-ssl.itunes.apple.com/previews/9.m4a",
+                source="worker",
+            )
+        )
+    planning_itunes.catalog[900_009] = act(9, "Old")
+
+    run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"}, dry_run=True)
+
+    with db_session_factory() as s:
+        assert (
+            s.scalar(select(Track.itunes_artist_id).where(Track.itunes_track_id == 900_009)) == ACT
+        )
+        assert s.get(Artist, ACT) is not None
+
+
+def test_an_itunes_error_in_artist_planning_keeps_the_chart_candidates(
+    db_engine, db_session_factory, planning_itunes
+):
+    planning_itunes.artist_errors = ItunesError("HTTP 503 after 4 attempts")
+
+    report = run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"})
+
+    assert report.candidates == [900_001, 900_002]
+    assert report.rejected["itunes_error"] == 2  # releases and back catalog both stopped
+    with db_session_factory() as s:
+        artist = s.get(Artist, ACT)
+    assert artist.next_check_at <= datetime.now(UTC)  # still due: checked next crawl
+    assert artist.backfill_checked_at is None
+
+
+def test_dry_run_plans_but_writes_no_tracks(db_engine, db_session_factory, planning_itunes):
+    planning_itunes.charts[14].append(900_004)  # no preview: would back off in a real run
+
+    report = run_crawl(
+        db_engine, db_session_factory, planning_itunes, genres={14: "Pop"}, dry_run=True
+    )
+
+    assert report.candidates == [900_050, 900_001, 900_002, 900_060]
+    assert report.summary is None and planning_itunes.downloads == []
+    with db_session_factory() as s:
+        assert s.scalar(select(func.count()).select_from(Track)) == 0
+        assert s.scalar(select(func.count()).select_from(FailedIngest)) == 0
+        artist = s.get(Artist, ACT)
+    assert artist.next_check_at <= datetime.now(UTC) and artist.backfill_checked_at is None
+
+
+def test_stored_songs_still_on_a_chart_are_marked_charted(
+    db_engine, db_session_factory, planning_itunes
+):
+    run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"})
+    before = datetime.now(UTC)
+    run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"}, dry_run=True)
+
+    with db_session_factory() as s:
+        charted = dict(s.execute(select(Track.title, Track.last_charted_at)).all())
+    assert charted["Song 1"] >= before and charted["Song 2"] >= before
+    assert charted["Fresh"] is None  # not on a chart
+
+
+def test_a_crawl_over_the_cap_evicts_then_refreshes_stats(
+    db_engine, db_session_factory, charts_itunes
+):
+    old = Ingestor(db_session_factory, charts_itunes, FakeAnalyzer())
+    for n in (70, 71):  # two songs nobody has used for a year
+        old.ingest_track(itrack(n))
+    with db_session_factory.begin() as s:
+        for t in s.scalars(select(Track)):
+            t.created_at = datetime.now(UTC) - timedelta(days=365)
+
+    # the crawl adds 4 chart songs: 6 > 95% of 5, so trim to 4
+    report = run_crawl(
+        db_engine, db_session_factory, charts_itunes, evict_cfg=EvictSettings(catalog_cap=5)
+    )
+
+    assert report.evicted == 2
+    with db_session_factory() as s:
+        titles = set(s.scalars(select(Track.title)))
+        assert titles == {"Song 1", "Song 11", "Song 2", "Song 3"}  # new chart songs: protected
+        assert all(s.scalars(select(Track.last_charted_at)))
+    assert report.stats_tracks == 4
+
+
+def test_crawl_reports_catalog_size_and_database_bytes(
+    db_engine, db_session_factory, charts_itunes
+):
+    report = run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    assert report.catalog_tracks == 4
+    assert report.db_bytes > 1_000_000  # an empty Postgres database is already ~7 MB
+    assert report.db_size_warning is False  # far below the 500 MB budget
+    result = summarise(report)
+    assert result["catalog_tracks"] == 4 and result["db_mb"] > 1
+
+
+def test_summary_warns_when_the_database_nears_its_budget(
+    db_engine, db_session_factory, charts_itunes, tmp_path, monkeypatch
+):
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        charts_itunes,
+        dry_run=True,
+        evict_cfg=EvictSettings(db_size_budget_mb=1),
+    )
+
+    assert report.db_size_warning is True
+    target = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(target))
+    write_github_summary(summarise(report))
+    assert "Database size" in target.read_text(encoding="utf-8")
+
+
+def test_a_crawl_that_dies_during_ingest_leaves_release_artists_due(
+    db_engine, db_session_factory, planning_itunes
+):
+    planning_itunes.fail["50.m4a"] = RuntimeError("killed mid-ingest")  # the new single
+
+    with pytest.raises(RuntimeError, match="killed"):
+        run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"})
+
+    with db_session_factory() as s:
+        artist = s.get(Artist, ACT)
+    assert artist.next_check_at <= datetime.now(UTC)  # the next crawl plans the single again
+    assert artist.newest_release_date is None
+
+
+def test_a_lookup_error_while_backfilling_artists_does_not_stop_the_crawl(
+    db_engine, db_session_factory, planning_itunes
+):
+    with db_session_factory.begin() as s:  # stored before Task 8b: no artist id
+        s.add(
+            Track(
+                itunes_track_id=900_009,
+                title="Old",
+                artist="Chart Act",
+                preview_url="https://audio-ssl.itunes.apple.com/previews/9.m4a",
+                source="worker",
+            )
+        )
+    real_lookup = planning_itunes.lookup
+
+    def lookup(ids):
+        ids = list(ids)
+        if 900_009 in ids:
+            raise ItunesError("HTTP 503 after 4 attempts")
+        return real_lookup(ids)
+
+    planning_itunes.lookup = lookup
+
+    report = run_crawl(db_engine, db_session_factory, planning_itunes, genres={14: "Pop"})
+
+    assert report.candidates == [900_050, 900_001, 900_002, 900_060]  # the crawl carried on
+    with db_session_factory() as s:  # retried next crawl
+        assert (
+            s.scalar(select(Track.itunes_artist_id).where(Track.itunes_track_id == 900_009)) is None
+        )
+
+
+def test_only_artists_of_chart_songs_that_pass_the_filter_are_registered(
+    db_engine, db_session_factory, planning_itunes
+):
+    for n, title, artist_id in ((3, "사랑", 7002), (4, "Hit (Club Remix)", 7003)):
+        planning_itunes.charts[14].append(900_000 + n)
+        planning_itunes.catalog[900_000 + n] = itrack(
+            n, title=title, artist=f"Act {artist_id}", artist_id=artist_id
+        )
+
+    report = run_crawl(
+        db_engine, db_session_factory, planning_itunes, genres={14: "Pop"}, dry_run=True
+    )
+
+    assert report.new_artists == 1  # Chart Act only
+    with db_session_factory() as s:
+        assert s.get(Artist, 7002) is None and s.get(Artist, 7003) is None
+
+
+def test_a_charting_song_stored_under_another_release_id_is_marked_charted(
+    db_engine, db_session_factory, planning_itunes
+):
+    # the album copy, stored earlier from the back catalog
+    Ingestor(db_session_factory, planning_itunes, FakeAnalyzer()).ingest_track(act(101, "Song 1"))
+    before = datetime.now(UTC)
+
+    report = run_crawl(
+        db_engine, db_session_factory, planning_itunes, genres={14: "Pop"}, dry_run=True
+    )
+
+    assert 900_001 not in report.candidates  # the chart's single is the same song
+    with db_session_factory() as s:
+        charted = s.scalar(select(Track.last_charted_at).where(Track.itunes_track_id == 900_101))
+    assert charted is not None and charted >= before  # protected from eviction while charting
+
+
+def big_single(itunes: FakeCharts, songs: int) -> None:
+    """The act's new release has `songs` tracks: more than a small run can take."""
+    itunes.tracks_by_album = {
+        50: [act(50 + i, f"Fresh {i}", collection_id=50) for i in range(songs)]
+    }
+
+
+def test_chart_songs_keep_their_share_of_a_run_when_releases_overflow(
+    db_engine, db_session_factory, planning_itunes
+):
+    big_single(planning_itunes, 6)
+
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        planning_itunes,
+        genres={14: "Pop"},
+        cfg=PlanSettings(chart_share=0.5),
+        dry_run=True,
+    )
+
+    # limit 4, half reserved for charts: 2 new releases, then both chart songs
+    assert report.candidates_by_reason == {"release": 2, "chart": 2}
+    with db_session_factory() as s:  # the cut releases wait for the next crawl
+        assert s.get(Artist, ACT).next_check_at <= datetime.now(UTC)
+
+
+def test_an_unused_chart_share_goes_back_to_new_releases(
+    db_engine, db_session_factory, planning_itunes
+):
+    big_single(planning_itunes, 6)
+    planning_itunes.charts[14] = [900_001]  # one chart song for a reserve of two
+
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        planning_itunes,
+        genres={14: "Pop"},
+        cfg=PlanSettings(chart_share=0.5),
+        dry_run=True,
+    )
+
+    assert report.candidates_by_reason == {"release": 3, "chart": 1}
+
+
+def test_a_zero_chart_share_keeps_releases_first(db_engine, db_session_factory, planning_itunes):
+    big_single(planning_itunes, 6)
+
+    report = run_crawl(
+        db_engine,
+        db_session_factory,
+        planning_itunes,
+        genres={14: "Pop"},
+        cfg=PlanSettings(chart_share=0.0),
+        dry_run=True,
+    )
+
+    assert report.candidates_by_reason == {"release": 4}

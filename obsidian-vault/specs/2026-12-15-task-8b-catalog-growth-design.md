@@ -1,12 +1,13 @@
 ---
 tags: [spec]
 task: 8b
-status: approved
+status: implemented
 date: 2026-12-15
 ---
 # Task 8b · Catalog growth and retention: design
 
-> Parent design: [[2026-12-10-music-recsys-design]] · Task note: [[Task Log]] · Decided with the user on 2026-12-15.
+> Parent design: [[2026-12-10-music-recsys-design]] · Task note: [[Task 08b - Catalog growth and retention]] · Decided with the user on 2026-12-15.
+> **Status: implemented** (2026-12-15, branch `task-8b-catalog-growth`). Deviations made during the build are in the task note's decisions table: songs cut by the run limit leave their artist due, a dry run moves no schedule, the eviction cooldown blocks only the back catalog, and chart songs are marked charted after ingest.
 
 ## Intent: why
 The user wants recommendations that stay **current**: when an artist releases new music, it should become recommendable within days, not only when it happens to be on a genre chart. The catalog must also stay inside **Supabase's free 500 MB** for good.
@@ -32,7 +33,7 @@ Today the worker only reads 18 genre Top-Song charts. That tops out at about 1,8
 ## Non-goals
 - Shrinking rows (`halfvec`, trimming `raw`). The user chose a 50k cap; the shrink is a later step, done when we approach the cap. The cap setting is then raised (Goal 4).
 - "Related artists" discovery: the iTunes API has none. New artists come from the charts. Task 9 will also add artists of songs users search for.
-- Other countries' stores (still `country=US`).
+- ~~Other countries' stores~~ **Changed 2026-12-15 (user): English-language songs only, option A.** The crawl reads the genre charts of the **US and UK** stores (`chart_countries`, default `["US", "GB"]`) for the 15 English-language genres (`CHART_GENRES` = `SEED_GENRES` minus Latin, K-Pop, World; `SEED_GENRES` itself stays as the CLAP genre-feature label set, so no `FEATURE_VERSION` bump). Songs whose title or artist uses a non-Latin script are rejected (`"script"`). The famous list drops those three genres (150 artists) and Andrea Bocelli (replaced by Philip Glass). Instrumentals stay. Rejected alternatives: detecting the sung language from audio (Whisper; ~150 MB model, +1–2 s/song) and filtering by artist origin country (MusicBrainz; would drop Drake, The Weeknd, AC/DC, Avicii). Measured: the UK Pop chart had 88 songs, 73 in the US store (lookups and previews stay `country=US`), 58 not on the US Pop chart.
 - Moving off Postgres. MongoDB was considered and rejected: same 512 MB free limit, ~3× larger vectors by default, and a rewrite of Tasks 2/6/7/8.
 
 ## Anti-goals: failure even if it "works"
@@ -113,6 +114,7 @@ Today the worker only reads 18 genre Top-Song charts. That tops out at about 1,8
 - `release_date` DATE NULL;
 - `last_charted_at` TIMESTAMPTZ NULL: set for stored tracks whenever they appear on a chart *(builder-check call: protection must not depend on every chart being readable in one run)*;
 - `artist_rank` SMALLINT NULL: the song's position in its artist's popularity list (1 = most popular), set by the back-catalog check (§4.5) and refreshed with it every 30 days. Songs that drop out of the list get NULL. Used for the top-10 protection;
+- `ranked_for_artist_id` BIGINT NULL (migration 0004): whose top list gave that rank. A joint song ("Eslabon Armado & Peso Pluma") is filed under the first-credited artist's id but can be in a co-artist's top list.
 - `last_used_at` TIMESTAMPTZ NULL. This is set by the API in Task 9 when a song is a search hit, a query or a recommendation. Until then it is NULL, and eviction uses `COALESCE(last_used_at, created_at)`.
 
 **`evicted_tracks`:** `itunes_track_id` BIGINT PK, `evicted_at`. It prevents thrashing: back-catalog planning skips songs evicted in the last **180 days**. Charts, new releases and on-demand searches may still bring a song back, because those are real demand.
@@ -159,9 +161,10 @@ The budget is the crawl's `--limit` (default 300). A **request budget** per plan
    - **Which artists:** those whose `backfill_checked_at` is NULL or older than 30 days, famous first, then oldest `created_at` first.
    - **Fetching:** `artist_top_songs(per_artist = target × 2)`, then the filter. The first `target` distinct originals are the artist's top list.
    - **Queued:** the ones not yet stored, minus songs backing off and songs evicted within 180 days.
-   - **Then:** set `backfill_checked_at`, and write `artist_rank` (1…target) on the artist's stored songs in the list, clearing it on the artist's songs no longer in it.
+   - **Then:** set `backfill_checked_at`, and write `artist_rank` + `ranked_for_artist_id` (1…target) on the artist's stored songs in the list, clearing it on the artist's songs no longer in it.
+   - **Collaborations (measured 2026-12-15):** a batched artist lookup lists each requested artist's row, then its results, so rows are grouped by position, not by their own `artistId`. A song counts for an artist if it is filed under their id **or** its credit names them among several artists ("KAROL G & Peso Pluma"). Features on someone else's song ("Beyoncé - Ego [feat. Kanye West]") stay with the main artist. A single-name credit that merely reads like the artist (a look-alike profile) is rejected. Features take result slots (Kanye's top 6: 5 features), so the planner fetches 3x the target.
    - **Why no counter:** a stored count drifts (evictions, new releases, songs added through other sources), but this rule recomputes the truth each time. New releases are extra: they don't use up the top-N slots *(builder-check call)*.
-6. **Fill the budget in order:** new releases → chart songs → back catalog, de-duplicated across sources, skipping ids already stored or backing off (as today). Each candidate keeps its **reason**, recorded in the report.
+6. **Fill the budget in order:** new releases → chart songs → back catalog (a quarter of each run (`chart_share`, 0.25) is kept for chart songs, because they are offered only while they chart; a share the charts can't fill goes back to the others; added after the final review, user), de-duplicated across sources, skipping ids already stored or backing off (as today). Each candidate keeps its **reason**, recorded in the report.
 
 ### 5. Ingest
 This is unchanged: `Ingestor.ingest_many(workers=4)`. After ingest, the stored rows get `itunes_artist_id` and `release_date` from the candidate's metadata (the `Ingestor` upsert writes the new `ItunesTrack` fields).
@@ -174,7 +177,7 @@ It runs inside the crawl, after ingest and before the stats refresh. There is al
    - songs with `last_charted_at` in the last **14 days**;
    - songs with a `release_date` in the last **90 days**;
    - `source = 'on_demand'` songs added in the last **30 days**;
-   - **each famous artist's top 10:** `artist_rank ≤ 10` and `artists.famous` (about 1,800 songs, under 4% of the cap). An artist removed from the curated list loses the protection, and the songs then compete on least-recently-used like any other (user).
+   - **each famous artist's top 10:** `artist_rank ≤ 10` and the artist in `ranked_for_artist_id` is famous (about 1,800 songs, under 4% of the cap). An artist removed from the curated list loses the protection, and the songs then compete on least-recently-used like any other (user).
 3. **Order:** `COALESCE(last_used_at, created_at)` ascending, then `id`. This is least recently used, not oldest released.
 4. **Delete** the `tracks` rows (features cascade), and record them in `evicted_tracks`.
 6. **Bulk deletes** run in one transaction per batch of ~1,000.
@@ -208,6 +211,7 @@ It runs inside the crawl, after ingest and before the stats refresh. There is al
 | `min_track_seconds` | 60 |
 | `plan_max_requests` | 60 |
 | `db_size_budget_mb` | 500 |
+| `chart_share` | 0.25 |
 
 ## Testing and verification
 - **TDD**, as for every task.
@@ -224,6 +228,9 @@ It runs inside the crawl, after ingest and before the stats refresh. There is al
   - set `tracks.last_used_at` for search hits, queries and recommendations. Batch the updates, because a page of 10 recommendations must not cost 10 writes;
   - create or refresh `artists` rows for songs users add on demand;
   - record usage per artist. That is what a later switch to **usage-based fame** (option C) will rank by.
+
+### Text from Apple
+Invisible format characters (zero-width spaces, left-to-right marks, BOMs) are stripped from every title, artist, album and genre where Apple's data enters (`clean_text` in `app/itunes/models.py`), with NFC normalisation. Found live: a look-alike profile named "\u200eThe \u200eWeeknd \u200e".
 
 ## Left to the builder
 - The exact regex lists (start from recon and tune from the rejection counts).

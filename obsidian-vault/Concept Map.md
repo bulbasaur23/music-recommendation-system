@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[Home]] · [[Task Log]] (what happened in each task) · [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **48 concepts · 45 written ✅ · 3 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **50 concepts · 47 written ✅ · 3 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -58,7 +58,7 @@ flowchart LR
     FUS --> EVAL[Evaluating Recommenders]
   end
 
-  subgraph BE["🟠 Backend (Tasks 1, 3, 6, 7, 9)"]
+  subgraph BE["🟠 Backend (Tasks 1, 3, 6, 7, 8b, 9)"]
     HTTP[HTTP and REST] --> RL[Rate Limiting]
     HTTP --> IDEM[Idempotency]
     HTTP --> SSRF[Safe Downloads and SSRF]
@@ -69,9 +69,10 @@ flowchart LR
     BG[Background Jobs and Schedulers]
     ING[Ingestion Pipelines and Failure Handling]
     THR[Threads, the GIL and Parallel IO]
+    INC[Incremental Crawling]
   end
 
-  subgraph DB["🔴 Databases (Tasks 2, 6)"]
+  subgraph DB["🔴 Databases (Tasks 2, 6, 7, 8b)"]
     REL[Relational Modelling] --> ORM[SQLAlchemy ORM]
     REL --> ALE[Alembic Migrations]
     REL --> IDX[Indexes and Query Plans]
@@ -80,6 +81,7 @@ flowchart LR
     REL --> UPS[Upserts and ON CONFLICT]
     ORM --> TXD[Transaction Design]
     TXD --> ADV[Advisory Locks]
+    TXD --> EVP["Eviction Policies (LRU)"]
   end
 
   subgraph SHIP["🩵 Shipping (Tasks 1, 11)"]
@@ -108,8 +110,12 @@ flowchart LR
   UPS & TXD & IDEM & SSRF --> ING
   ING --> BG
   THR & ADV --> BG
+  RL & IDEM --> INC
+  INC --> BG
+  INC --> EVP
+  EVP --> NORM
 
-  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,ANN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,DCK,MSB,HF,CI internal-link;
+  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,ANN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,INC,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,EVP,DCK,MSB,HF,CI internal-link;
 ```
 
 ## The data pipeline, mapped to concepts
@@ -163,6 +169,7 @@ flowchart LR
 | [[Ingestion Pipelines and Failure Handling]] | Backend | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 8 |
 | [[Background Jobs and Schedulers]] | Backend | [[Task 07 - Worker and cron\|7]] | ✅ written | 6 |
 | [[Threads, the GIL and Parallel IO]] | Backend | [[Task 07 - Worker and cron\|7]] | ✅ written | 6 |
+| [[Incremental Crawling]] | Backend | [[Task 08b - Catalog growth and retention\|8b]] | ✅ written | 6 |
 | [[Alembic Migrations]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
 | [[Fuzzy Search with pg_trgm]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 3 |
 | [[Indexes and Query Plans]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
@@ -172,6 +179,7 @@ flowchart LR
 | [[Transaction Design]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
 | [[Upserts and ON CONFLICT]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
 | [[Advisory Locks]] | Databases | [[Task 07 - Worker and cron\|7]] | ✅ written | 5 |
+| [[Eviction Policies (LRU)]] | Databases | [[Task 08b - Catalog growth and retention\|8b]] | ✅ written | 6 |
 | [[CI with GitHub Actions]] | Shipping | [[Task 01 - Backend skeleton\|1]] | ✅ written | 5 |
 | [[Docker Compose for Local Dev]] | Shipping | [[Task 01 - Backend skeleton\|1]] | ✅ written | 3 |
 | [[Deploying on Hugging Face Spaces]] | Shipping | [[Task 11 - Containerise and deploy\|11]] | 📌 planned | 4 |

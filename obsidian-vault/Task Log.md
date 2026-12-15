@@ -18,6 +18,7 @@ tags: [hub]
 | [[Task 06 - Ingestion pipeline\|06 · Ingestion pipeline]] | ✅ | 2026-12-13 | `f942ec2` | 133 + 10 slow | 3 | 4 |
 | [[Task 07 - Worker and cron\|07 · Worker and cron]] | ✅ | 2026-12-13 | `c2fbf16` | 156 + 10 slow | 3 | 10 |
 | [[Task 08 - Similarity engine\|08 · Similarity engine]] | ✅ | 2026-12-15 | `aae926c` + review fixes | 208 + 10 slow | 5 | 10 |
+| [[Task 08b - Catalog growth and retention\|08b · Catalog growth and retention]] | ✅ | 2026-12-15 | `bbc5a1a`…`8fae04c` (11 commits, branch `task-8b-catalog-growth`) | 385 + 11 slow | 2 | 20 |
 | [[Task 09 - API endpoints\|09 · API endpoints]] | ⏭ next | | | | | |
 | [[Task 10 - Frontend\|10 · Frontend]] | ⬜ | | | | | |
 | [[Task 11 - Containerise and deploy\|11 · Containerise and deploy]] | ⬜ | | | | 2 planned | |
@@ -39,7 +40,12 @@ Interludes, recorded inside the nearest task note:
 | **Pin everything:** interpreter, dependencies, model commit | [[Task 05 - CLAP embeddings and zero-shot genre]] (silent Python 3.14) · [[Task 01 - Backend skeleton]] (`uv.lock`) |
 | **Invisible bytes and platform quirks are real** | [[Task 01 - Backend skeleton]] (BOM) · [[Task 06 - Ingestion pipeline]] (cp1252 console) |
 | **Blame the right party; real runs find what fakes can't** | [[Task 07 - Worker and cron]] (a DNS outage benched 230 good tracks → `ItunesUnavailableError` + circuit breaker) |
-| **Test a hypothesis with a minimal experiment before fixing** | [[Task 07 - Worker and cron]] (truncated downloads: CPU/GIL starvation ruled out; environmental) |
+| **Test a hypothesis with a minimal experiment before fixing** | [[Task 07 - Worker and cron]] (truncated downloads: CPU/GIL starvation ruled out; environmental) · [[Task 08b - Catalog growth and retention]] (collaborations: guessed separate ids, raw rows showed first-credited artist) |
+| **A watermark or schedule advances only over work actually done** | [[Task 08b - Catalog growth and retention]] (songs cut by the run limit would never have been planned again) |
+| **A dry run must not change what later runs do** | [[Task 08b - Catalog growth and retention]] (planning rescheduled artists even on dry runs) |
+| **Compare timestamps from one clock;** order side effects after what they describe | [[Task 08b - Catalog growth and retention]] (DB `now()` vs Python clock; chart marks before the songs existed) |
+| **`NOT` over a NULL is NULL:** guard every branch of a negated condition | [[Task 08b - Catalog growth and retention]] (unguarded protection rules made 11 eviction tests fail) |
+| **Long jobs persist progress per item** | [[Task 08b - Catalog growth and retention]] (an out-of-memory kill lost a buffered run's whole output) |
 | **A test must make the right answer and the likely wrong answer differ** | [[Task 08 - Similarity engine]] (tie test with ids in row order let a missing tie-break survive) |
 | **Assert the right value, not just the absence of failure;** guards can mask each other | [[Task 08 - Similarity engine]] (no NaN, but the zero-norm guard had silently zeroed a whole group) |
 | **Measure every number that goes into docs** | [[Task 07 - Worker and cron]] (made-up lock key) · [[Task 08 - Similarity engine]] ("sorting is cheap" → 8.3 ms at 100k) |

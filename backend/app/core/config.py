@@ -9,7 +9,7 @@ Invalid values fail fast at startup instead of breaking later at runtime.
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -54,11 +54,46 @@ class Settings(BaseSettings):
     failure_backoff_max_days: float = Field(default=30.0, gt=0)
     stale_run_hours: float = Field(default=2.0, gt=0)  # "running" longer than this = dead
 
+    # Stores whose genre charts the crawl reads (Task 8b: English-language songs that
+    # chart in the US and the UK). Lookups and previews still use itunes_country.
+    chart_countries: list[str] = Field(default=["US", "GB"], min_length=1)
+
+    # Catalog growth and retention (Task 8b). Every threshold is a setting so it can be
+    # tuned without a code change; the defaults are the decisions in the 8b design.
+    catalog_cap: int = Field(default=50_000, gt=0)  # songs; ~6 KB each => ~300 MB
+    evict_start_fraction: float = Field(default=0.95, gt=0, le=1)  # evict above 95% of cap
+    evict_target_fraction: float = Field(default=0.90, gt=0, le=1)  # ... down to 90%
+    famous_top_songs: int = Field(default=50, gt=0)  # back-catalog depth, famous artists
+    other_top_songs: int = Field(default=10, gt=0)  # ... everyone else
+    release_check_days_famous: int = Field(default=1, gt=0)
+    release_check_days_other: int = Field(default=7, gt=0)
+    release_check_days_inactive: int = Field(default=30, gt=0)
+    inactive_after_days: int = Field(default=365, gt=0)  # no release this long = inactive
+    new_artist_release_window_days: int = Field(default=90, gt=0)  # 1st check: only this new
+    protect_recent_release_days: int = Field(default=90, gt=0)
+    protect_charted_days: int = Field(default=14, gt=0)
+    protect_user_add_days: int = Field(default=30, gt=0)
+    protect_famous_top_songs: int = Field(default=10, gt=0)  # never evicted
+    backfill_recheck_days: int = Field(default=30, gt=0)
+    evicted_cooldown_days: int = Field(default=180, gt=0)  # back catalog won't re-add sooner
+    min_track_seconds: int = Field(default=60, gt=0)  # shorter = intro/skit, skipped
+    plan_max_requests: int = Field(default=60, gt=0)  # iTunes calls for artist planning
+    # Share of each run kept for chart songs: they are offered only while they chart,
+    # while a new release cut by the limit waits for the next crawl. Unused -> others.
+    chart_share: float = Field(default=0.25, ge=0, le=1)
+    db_size_budget_mb: int = Field(default=500, gt=0)  # Supabase free tier
+
     # Uploads
     max_upload_mb: int = Field(default=25, gt=0, le=100)
 
     # CORS: allowed browser origins (Vite dev server by default)
     cors_origins: list[str] = ["http://localhost:5173"]
+
+    @model_validator(mode="after")
+    def _eviction_band_is_ordered(self) -> "Settings":
+        if self.evict_target_fraction >= self.evict_start_fraction:
+            raise ValueError("evict_target_fraction must be below evict_start_fraction")
+        return self
 
 
 @lru_cache
