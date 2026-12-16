@@ -295,6 +295,21 @@ class Ingestor:
             )
         return track_id, bool(inserted)
 
+    def save_preview(self, track_id: int, song: ItunesTrack | None, now: datetime) -> str | None:
+        """Task 9 preview refresh: store iTunes' current preview link for a song, or mark
+        it as having none (`song` is None: iTunes no longer has it). Returns the link."""
+        if song is None:
+            values = {"preview_missing_at": now}
+        else:
+            values = {
+                "preview_url": str(song.preview_url),
+                "artwork_url": str(song.artwork_url) if song.artwork_url else None,
+                "preview_missing_at": None,
+            }
+        with self._sessions.begin() as session:
+            session.execute(update(Track).where(Track.id == track_id).values(**values))
+        return values.get("preview_url")
+
     def record_failure(self, itunes_track_id: int, error: str) -> None:
         """Remember a failure; each repeat doubles the wait before the next retry.
 

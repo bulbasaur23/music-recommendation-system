@@ -565,3 +565,42 @@ def test_top_song_ids_can_read_another_stores_chart(client):
     )
     assert client.top_song_ids(21, limit=3, country="GB") == []
     assert route.called
+
+
+# ------------------------------------------------------------------ preview check (Task 9)
+
+
+@respx.mock
+def test_preview_is_live_true_on_200(client, limiter):
+    route = respx.head(PREVIEW_URL).mock(return_value=httpx.Response(200))
+    assert client.preview_is_live(PREVIEW_URL) is True
+    assert route.call_count == 1
+    assert limiter.calls == 0  # Apple's audio server, not the rate-limited Search API
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [403, 404, 410])
+def test_preview_is_live_false_when_gone(client, status):
+    respx.head(PREVIEW_URL).mock(return_value=httpx.Response(status))
+    assert client.preview_is_live(PREVIEW_URL) is False
+
+
+@respx.mock
+def test_preview_is_live_falls_back_to_ranged_get_on_405(client):
+    respx.head(PREVIEW_URL).mock(return_value=httpx.Response(405))
+    get = respx.get(PREVIEW_URL).mock(return_value=httpx.Response(206, content=b"\0"))
+    assert client.preview_is_live(PREVIEW_URL) is True
+    assert get.calls.last.request.headers["Range"] == "bytes=0-0"
+
+
+@respx.mock
+def test_preview_check_network_error_is_unavailable_without_retries(client, sleeps):
+    route = respx.head(PREVIEW_URL).mock(side_effect=httpx.ConnectError("down"))
+    with pytest.raises(ItunesUnavailableError):
+        client.preview_is_live(PREVIEW_URL)
+    assert route.call_count == 1 and sleeps == []
+
+
+def test_preview_is_live_rejects_non_apple_urls(client):
+    with pytest.raises(ItunesError, match="untrusted"):
+        client.preview_is_live("https://evil.example.com/p.m4a")
