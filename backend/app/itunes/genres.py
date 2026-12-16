@@ -34,6 +34,16 @@ SEED_GENRES: dict[int, str] = {
 # Genres whose charts are mostly not sung in English (user decision 2026-12-15)
 NON_ENGLISH_GENRES: frozenset[int] = frozenset({12, 51, 19})  # Latin, K-Pop, World
 
+# The same genres by name, as `primaryGenreName` gives them on a song (casefolded, accents
+# stripped), with the Apple sub-genres seen in the catalog cleanup (2026-12-16). Songs
+# visitors ask for in these genres are analysed but not stored (Task 9).
+NON_ENGLISH_GENRE_NAMES: frozenset[str] = frozenset(
+    {
+        "latin", "k-pop", "world", "worldwide", "urbano latino", "pop latino",
+        "musica mexicana", "musica tropical", "flamenco", "europe",
+    }
+)  # fmt: skip
+
 CHART_GENRES: dict[int, str] = {
     gid: name for gid, name in SEED_GENRES.items() if gid not in NON_ENGLISH_GENRES
 }
