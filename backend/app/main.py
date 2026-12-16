@@ -4,42 +4,87 @@ Run locally:  uv run uvicorn app.main:app --reload
 """
 
 import logging
-from collections.abc import AsyncIterator
+import threading
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import Engine
 
 from app import __version__
+from app.api.errors import install_error_handlers
 from app.api.routes import health
+from app.api.services import Services, build_services
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.session import make_engine, make_session_factory
 
 logger = logging.getLogger(__name__)
 
+ServicesFactory = Callable[[Settings, Engine], Services]
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # Startup: create the connection pool once (it connects lazily, on first use).
-    # Later tasks also load the CLAP model and similarity index here.
     settings: Settings = app.state.settings
+    factory: ServicesFactory = app.state.services_factory
+    # The connection pool connects lazily, on first use.
     app.state.engine = make_engine(settings.database_url)
     app.state.session_factory = make_session_factory(app.state.engine)
+    app.state.services = None
+    app.state.services_error = None
+    stop = threading.Event()
+
+    def load_services() -> None:
+        # CLAP + the whole catalog take a while: load in the background, so the server
+        # answers /api/health at once and /api/ready says "loading" meanwhile.
+        try:
+            services = factory(settings, app.state.engine)
+        except Exception as exc:
+            logger.exception("services_failed")
+            app.state.services_error = exc
+            return
+        if stop.is_set():  # shut down while loading
+            services.close()
+            return
+        app.state.services = services
+        logger.info("services_loaded")
+
+    def refresh_index() -> None:
+        # A crawl (another process) stores songs; check now and then and rebuild.
+        while not stop.wait(settings.index_check_minutes * 60):
+            services = app.state.services
+            if services is not None:
+                try:
+                    services.index.refresh_if_changed()
+                except Exception:
+                    logger.exception("index_refresh_failed")
+
+    threading.Thread(target=load_services, name="services-loader", daemon=True).start()
+    refresher = threading.Thread(target=refresh_index, name="index-refresh", daemon=True)
+    refresher.start()
+    app.state.refresh_thread = refresher
     logger.info("app_startup", extra={"environment": settings.environment})
     yield
-    # Shutdown: close pooled connections cleanly.
+    stop.set()
+    refresher.join(timeout=5)
+    if app.state.services is not None:
+        app.state.services.close()
     app.state.engine.dispose()
     logger.info("app_shutdown")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build a FastAPI app. Tests pass their own Settings for isolation."""
+def create_app(
+    settings: Settings | None = None, services_factory: ServicesFactory | None = None
+) -> FastAPI:
+    """Build a FastAPI app. Tests pass their own Settings and a services factory with fakes."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_json)
 
     app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
     app.state.settings = settings
+    app.state.services_factory = services_factory or build_services
     app.dependency_overrides[get_settings] = lambda: settings
 
     app.add_middleware(
@@ -48,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
+    install_error_handlers(app)
     app.include_router(health.router, prefix="/api")
     return app
 
