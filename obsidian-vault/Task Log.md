@@ -20,8 +20,8 @@ tags: [hub]
 | [[Task 08 - Similarity engine\|08 · Similarity engine]] | ✅ | 2026-12-15 | `aae926c` + review fixes | 208 + 10 slow | 5 | 10 |
 | [[Task 08b - Catalog growth and retention\|08b · Catalog growth and retention]] | ✅ | 2026-12-15 | `bbc5a1a`…`8fae04c` (11 commits, branch `task-8b-catalog-growth`) | 394 + 11 slow | 2 | 21 |
 | [[Task 08c - Half-precision CLAP storage\|08c · Half-precision CLAP storage]] | ✅ | 2026-12-16 | branch `task-8c-halfvec-clap` | 396 + 11 slow | 1 | 3 |
-| [[Task 09 - API endpoints\|09 · API endpoints]] | 🔄 design + plan | | | | | |
-| [[Task 10 - Frontend\|10 · Frontend]] | ⬜ | | | | | |
+| [[Task 09 - API endpoints\|09 · API endpoints]] | ✅ | 2026-12-16 | `d11df6f`…`c493138` (11 commits, branch `task-9-api`) | 489 + 11 slow | 2 (+2 deepened) | 10 |
+| [[Task 10 - Frontend\|10 · Frontend]] | ⏭ next | | | | | |
 | [[Task 11 - Containerise and deploy\|11 · Containerise and deploy]] | ⬜ | | | | 2 planned | |
 | [[Task 12 - Evaluation and README\|12 · Evaluation and README]] | ⬜ | | | | 1 planned | |
 

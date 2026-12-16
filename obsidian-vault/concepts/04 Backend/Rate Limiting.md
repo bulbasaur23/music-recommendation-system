@@ -59,6 +59,12 @@ $$\text{delay}(n) = \text{uniform}\big(0,\ \min(\text{cap},\ \text{base}\cdot 2^
 ### Testing it deterministically
 `RetryPolicy(rand=lambda lo, hi: hi)` pins the jitter to the maximum, so expected sleeps are exactly `[0.5, 1.0]`. The client takes `sleep=` too; tests record sleeps instead of waiting.
 
+## Part 3: Server-side, per visitor (Task 9)
+The iTunes bucket protects *Apple* from us. The API needs the opposite: protect our single CPU from one visitor. `VisitorLimiter` keeps **one token bucket per client IP**: capacity 5, refill `5/60` tokens per second (one every 12 s). It doesn't use `TokenBucket.acquire()`, because that *blocks* until a token is free and a web request should be told "429 `rate_limited`" at once. Each visitor's state is just `(tokens, last_update)`, refilled lazily on their next request: `tokens = min(5, tokens + Δt · 5/60)`.
+- **Idle sweep:** buckets idle for over 10 minutes are dropped, so memory stays bounded as visitors come and go. A dropped visitor comes back with a full bucket, which is what they'd have anyway.
+- **What counts:** only analyses that actually run. Catalog hits, cached analyses and requests refused as `busy` cost nothing ([[Backpressure and Load Shedding]] explains the gate-first order).
+- **Who is "a visitor":** the client IP. Behind a reverse proxy every request comes from the proxy, so uvicorn must trust the proxy's `X-Forwarded-For` (Task 11), and *only* the proxy's, or anyone could pretend to be anyone.
+
 ## Exercise
 1. Simulate 1,000 clients that all fail at t=0 and retry with (a) a fixed 1 s delay, (b) exponential backoff without jitter, (c) full jitter. Plot requests per 100 ms. Which flattens the spike?
 2. What's the maximum total time a failing `search()` can take with our settings? (Hint: 3 sleeps; Retry-After is capped at 30 s.)
@@ -69,3 +75,4 @@ $$\text{delay}(n) = \text{uniform}\big(0,\ \min(\text{cap},\ \text{base}\cdot 2^
 - [[Background Jobs and Schedulers]]
 - [[Structured Logging]]
 - [[Testing with Mocks]]
+- [[Backpressure and Load Shedding]]

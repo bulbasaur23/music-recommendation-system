@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[Home]] · [[Task Log]] (what happened in each task) · [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **51 concepts · 48 written ✅ · 3 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **53 concepts · 50 written ✅ · 3 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -70,6 +70,9 @@ flowchart LR
     ING[Ingestion Pipelines and Failure Handling]
     THR[Threads, the GIL and Parallel IO]
     INC[Incremental Crawling]
+    FAPI --> BP[Backpressure and Load Shedding]
+    RL --> BP
+    BP --> CACHE["Caching (TTL and LRU)"]
   end
 
   subgraph DB["🔴 Databases (Tasks 2, 6, 7, 8b, 8c)"]
@@ -115,7 +118,7 @@ flowchart LR
   INC --> EVP
   EVP --> NORM
 
-  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,ANN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,INC,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,EVP,FPP,DCK,MSB,HF,CI internal-link;
+  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,ANN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,INC,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,EVP,FPP,BP,CACHE,DCK,MSB,HF,CI internal-link;
 ```
 
 ## The data pipeline, mapped to concepts
@@ -170,6 +173,8 @@ flowchart LR
 | [[Background Jobs and Schedulers]] | Backend | [[Task 07 - Worker and cron\|7]] | ✅ written | 6 |
 | [[Threads, the GIL and Parallel IO]] | Backend | [[Task 07 - Worker and cron\|7]] | ✅ written | 6 |
 | [[Incremental Crawling]] | Backend | [[Task 08b - Catalog growth and retention\|8b]] | ✅ written | 6 |
+| [[Backpressure and Load Shedding]] | Backend | [[Task 09 - API endpoints\|9]] | ✅ written | 5 |
+| [[Caching (TTL and LRU)]] | Backend | [[Task 09 - API endpoints\|9]] | ✅ written | 5 |
 | [[Alembic Migrations]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |
 | [[Fuzzy Search with pg_trgm]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 3 |
 | [[Indexes and Query Plans]] | Databases | [[Task 02 - Database schema\|2]] | ✅ written | 5 |

@@ -45,8 +45,10 @@ tags: [hub]
 
 ## Track 4: Backend engineering (Tasks 1, 3, 6, 7, 8b, 9)
 - [[HTTP and REST]] ✅: methods, safe vs idempotent, status codes, keep-alive pools, timeouts, streaming
-- [[FastAPI Internals]] ✅: ASGI, the event loop, dependency injection, Pydantic, lifespan, liveness/readiness
-- [[Rate Limiting]] ✅: token bucket maths, thread safety, injectable clocks, exponential backoff + full jitter, thundering herd
+- [[FastAPI Internals]] ✅: ASGI, the event loop, dependency injection, Pydantic, lifespan, liveness/readiness; thread pool, background startup, uploads and body limits, exception handlers and middleware order (Task 9)
+- [[Rate Limiting]] ✅: token bucket maths, thread safety, injectable clocks, exponential backoff + full jitter, thundering herd; per-visitor buckets on the server (Task 9)
+- [[Backpressure and Load Shedding]] ✅: Little's law, bounded queues, 503 busy, shed early (body caps), check order
+- [[Caching (TTL and LRU)]] ✅: TTL, size bounds, FIFO vs LRU, hit ratio, unguessable keys
 - [[Idempotency]] ✅: safe retries across HTTP, DB and downloads; check-then-act races
 - [[Safe Downloads and SSRF]] ✅: finally-cleanup, size caps, SSRF allowlists
 - [[Testing with Mocks]] ✅: respx, fakes for time/randomness, why live smoke tests still matter

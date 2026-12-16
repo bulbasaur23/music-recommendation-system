@@ -7,7 +7,7 @@ status: written
 # FastAPI Internals
 
 > Track 4: Backend · Back to [[MENTOR]] · [[Concept Map]] · Used in Task 1 (`backend/app/main.py`)
-> 📒 Learned in: [[Task 01 - Backend skeleton]]
+> 📒 Learned in: [[Task 01 - Backend skeleton]] · deepened in [[Task 09 - API endpoints]]
 
 ## 1. The stack of layers
 ```
@@ -55,6 +55,18 @@ Why it matters: in tests we swap the real thing for a fake with `app.dependency_
 - **Liveness** (`/api/health`): is the process alive? If not, the platform restarts it.
 - **Readiness** (Task 2+): can it serve? (DB reachable, model loaded.) If not, the platform stops routing traffic but doesn't restart it.
 
+## 7. `def` vs `async def`: the thread pool (Task 9)
+FastAPI runs an `async def` endpoint on the **event loop** (one thread). Anything blocking inside it (a DB call, `librosa`, a 3 s analysis) freezes *every* request. A plain `def` endpoint runs in a **thread pool** instead (anyio's default limit: **40 threads**, checked in the installed source). The loop stays free while the threads block. All our song endpoints are plain `def`. The analysis itself is still one at a time (`serialized()`), and the thread pool only lets requests *wait* without blocking the loop. How many may wait is capped by the gate ([[Backpressure and Load Shedding]]).
+
+## 8. Slow startup without blocking HTTP
+Loading CLAP and the whole catalog index takes ~20 s. If the lifespan *awaited* it, the server wouldn't answer anything (not even `/api/health`) until done, and a platform health check could kill it. So the lifespan starts a **background thread** that builds `Services` and returns at once. `/api/ready` says `services: loading` (503) until the thread finishes, song routes answer 503 `starting`, and a failure is reported as `services: failed`. A second daemon thread wakes every 10 min (`Event.wait(timeout)`, which also makes shutdown instant) to rebuild the index if a crawl changed the catalog.
+
+## 9. Uploads and body size
+`UploadFile` needs `python-multipart`. FastAPI **parses the whole multipart body before calling the endpoint**: Starlette spools the file to a `SpooledTemporaryFile`, in memory up to 1 MB and on disk after that. So a size check inside the endpoint comes too late. The cap must sit in front of parsing, in an ASGI middleware that wraps `receive` (see `app/api/body_limit.py`). It rejects on `Content-Length` before reading, and counts the bytes of a chunked body as they arrive.
+
+## 10. Exception handlers and middleware order
+`app.add_exception_handler(Type, handler)` turns exceptions into responses: our `ApiError`, `RequestValidationError` (→ 422 `invalid`) and Starlette's `HTTPException` (404/405/413) all become `{"error", "message"}`. The stack, from the outside in: `ServerErrorMiddleware` (500s) → FastAPI's body-limit middleware → **user middleware** (CORS, ours) → `ExceptionMiddleware` (the handlers) → router. An exception raised in a middleware *outside* `ExceptionMiddleware` never reaches the handlers. That's why FastAPI's own limiter answers in plain text.
+
 ## Exercise
 Add `import time; time.sleep(5)` inside an **`async def`** test endpoint, then hit it from two browser tabs at once. The second waits ~10 s. Change it to a plain `def` and both finish in ~5 s. You've just seen the event loop block.
 
@@ -64,4 +76,7 @@ Add `import time; time.sleep(5)` inside an **`async def`** test endpoint, then h
 - [[Structured Logging]]
 - [[SQLAlchemy ORM]]
 - [[Transformers and HTSAT]]
+- [[Backpressure and Load Shedding]]
+- [[Caching (TTL and LRU)]]
+- [[Threads, the GIL and Parallel IO]]
 - [[Deploying on Hugging Face Spaces]]

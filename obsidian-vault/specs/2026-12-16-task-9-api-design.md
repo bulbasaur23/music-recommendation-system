@@ -1,7 +1,7 @@
 ---
 tags: [spec]
 task: 9
-status: approved
+status: implemented
 ---
 # Task 9 design: API endpoints
 
