@@ -1,5 +1,6 @@
 import os
 import time
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -203,31 +204,50 @@ def api_settings() -> Settings:
     return Settings(_env_file=None, environment="test", database_url=TEST_DATABASE_URL)
 
 
+@contextmanager
+def make_api(sessions, itunes, analyzer, settings: Settings):
+    """The real app over `sessions`, with fake iTunes and analyser; services loaded."""
+
+    def factory(s: Settings, engine) -> Services:
+        index = LiveIndex(sessions)
+        index.load()
+        return Services(
+            sessions=sessions,
+            itunes=itunes,
+            ingestor=Ingestor(sessions, itunes, analyzer),
+            analyze=analyzer,
+            index=index,
+            cache=AnalysisCache(s.analysis_cache_ttl_minutes * 60, s.analysis_cache_max),
+            gate=AnalysisGate(s.analysis_max_waiting),
+            limiter=VisitorLimiter(s.visitor_analyses_per_minute),
+            settings=s,
+            clock=FakeNow(),
+        )
+
+    with TestClient(create_app(settings, services_factory=factory)) as client:
+        wait_for_services(client)
+        yield client
+
+
 @pytest.fixture
 def api(db_session_factory, itunes, analyzer, api_settings):
     """The real app over the rolled-back test DB, with fake iTunes and analyser.
 
     Songs added to the DB after startup reach the index via `services.index.load()`.
     """
-
-    def factory(settings: Settings, engine) -> Services:
-        index = LiveIndex(db_session_factory)
-        index.load()
-        return Services(
-            sessions=db_session_factory,
-            itunes=itunes,
-            ingestor=Ingestor(db_session_factory, itunes, analyzer),
-            analyze=analyzer,
-            index=index,
-            cache=AnalysisCache(
-                settings.analysis_cache_ttl_minutes * 60, settings.analysis_cache_max
-            ),
-            gate=AnalysisGate(settings.analysis_max_waiting),
-            limiter=VisitorLimiter(settings.visitor_analyses_per_minute),
-            settings=settings,
-            clock=FakeNow(),
-        )
-
-    with TestClient(create_app(api_settings, services_factory=factory)) as client:
-        wait_for_services(client)
+    with make_api(db_session_factory, itunes, analyzer, api_settings) as client:
         yield client
+
+
+@pytest.fixture
+def committing_sessions(db_engine):
+    """Real commits on separate connections: threads must never share one connection,
+    so the rolled-back single-connection fixture can't be used here."""
+
+    def wipe():
+        with db_engine.begin() as conn:
+            conn.execute(text("TRUNCATE tracks, ingest_runs, failed_ingests CASCADE"))
+
+    wipe()
+    yield sessionmaker(bind=db_engine, expire_on_commit=False)
+    wipe()
