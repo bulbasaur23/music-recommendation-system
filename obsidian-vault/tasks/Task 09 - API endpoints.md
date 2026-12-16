@@ -4,7 +4,7 @@ task: 9
 status: done
 date: 2026-12-16
 commits: [d11df6f, bb1a352, 987706d, d9d410c, aee9513, ab5a4dc, 6f71b05, ebe03e9, 9df157a, d0202f9, c493138]
-tests: 504 passed + 11 slow
+tests: 506 passed + 11 slow
 ---
 # Task 09 · API endpoints
 
@@ -77,7 +77,7 @@ Behind them:
 | 15 | **review:** a visitor's pick from a live album or compilation could be stored | `catalog_rejection` reused the crawl's *track* rules but not its *album* rules | added the album rule | "the same rules as X": check you copied all of X |
 
 ## Verification
-- **Final review** (fresh reviewer, whole branch): 1 Critical + 4 Important fixed test-first (errors 11–15), 10 Minor deferred (listed in STATUS). After the fixes: **504 passed + 11 slow**.
+- **Final review** (fresh reviewer, whole branch): 1 Critical + 4 Important fixed test-first (errors 11–15), 10 Minor deferred (listed in STATUS). After the fixes: **504 passed + 11 slow**. Two minors then done at the user's request: the dead `max_upload_mb` setting deleted (`upload_max_mb` is the one; `le=100` kept), and `analyze_file` refuses files with more than 8 channels (`MAX_CHANNELS`) right after the probe, as `bad_audio`, before decoding anything: **506 passed**.
 - **Tests before the review:** 489 passed + 11 slow; ruff clean; `alembic check` clean (migration 0006 applied to dev). Mutation checks: gate size, limiter idle sweep, `with_catalog` replace, key dedupe, stored-release swap, limiter-before-gate order, `add_tracks`, body counting, temp-file unlink, query `last_used`. Each mutant made a test fail.
 - **Live run** (dev DB, real CLAP, real iTunes; 3.9 GB RAM free):
 

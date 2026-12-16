@@ -24,12 +24,14 @@ defaults in Settings class  <  .env file (local only)  <  real environment varia
 ```python
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MUSICREC_", env_file=".env")
-    max_upload_mb: int = Field(default=25, gt=0, le=100)
+    upload_max_mb: int = Field(default=25, gt=0, le=100)
 ```
-`MUSICREC_MAX_UPLOAD_MB="10"` (env vars are *always strings*) is **parsed** to `int 10` and **validated** (`0 < x ≤ 100`).
+`MUSICREC_UPLOAD_MAX_MB="10"` (env vars are *always strings*) is **parsed** to `int 10` and **validated** (`0 < x ≤ 100`).
 
 ## Fail fast
-`MUSICREC_MAX_UPLOAD_MB=abc` raises a `ValidationError` **at startup**. Compare that with a plain `os.getenv`: you'd get the string `"abc"` and a crash an hour later in the middle of an upload. Tested in `tests/test_config.py`.
+`MUSICREC_UPLOAD_MAX_MB=abc` raises a `ValidationError` **at startup**. Compare that with a plain `os.getenv`: you'd get the string `"abc"` and a crash an hour later in the middle of an upload. Tested in `tests/test_config.py`.
+
+**One name per setting.** Task 1 added `max_upload_mb` for uploads; Task 9 added `upload_max_mb` and used that one, so for a while `.env.example` set a setting nothing read: changing it did nothing, silently. The Task 9 review caught it, the old name was deleted, and a test checks it stays gone. A dead setting is worse than none, because it looks like it works.
 
 ## Secrets
 - Locally: `backend/.env` (git-ignored). `.env.example` documents every variable with no real values, and *is* committed.

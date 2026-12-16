@@ -6,21 +6,21 @@ from app.core.config import Settings
 
 def test_env_vars_override_defaults(monkeypatch):
     monkeypatch.setenv("MUSICREC_LOG_LEVEL", "DEBUG")
-    monkeypatch.setenv("MUSICREC_MAX_UPLOAD_MB", "10")
+    monkeypatch.setenv("MUSICREC_UPLOAD_MAX_MB", "10")
     monkeypatch.setenv("MUSICREC_CORS_ORIGINS", '["https://example.com"]')
 
     s = Settings(_env_file=None)
 
     assert s.log_level == "DEBUG"
-    assert s.max_upload_mb == 10  # parsed from string to int
+    assert s.upload_max_mb == 10  # parsed from string to int
     assert s.cors_origins == ["https://example.com"]
 
 
 @pytest.mark.parametrize(
     ("var", "value"),
     [
-        ("MUSICREC_MAX_UPLOAD_MB", "abc"),  # not an int
-        ("MUSICREC_MAX_UPLOAD_MB", "0"),  # must be > 0
+        ("MUSICREC_UPLOAD_MAX_MB", "abc"),  # not an int
+        ("MUSICREC_UPLOAD_MAX_MB", "0"),  # must be > 0
         ("MUSICREC_ITUNES_COUNTRY", "USA"),  # must be a 2-letter code
         ("MUSICREC_ENVIRONMENT", "staging"),  # not an allowed value
     ],
@@ -94,3 +94,8 @@ def test_api_settings_defaults():
 def test_api_settings_reject_nonsense(field):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **field)
+
+
+def test_old_upload_setting_name_is_gone():
+    """`max_upload_mb` was a dead duplicate of `upload_max_mb` (Task 9 review)."""
+    assert "max_upload_mb" not in Settings.model_fields

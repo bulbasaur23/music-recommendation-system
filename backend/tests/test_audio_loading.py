@@ -126,3 +126,21 @@ def test_analyze_file_with_clap_produces_all_six_db_groups(tmp_path):
     assert seen_rates == [[480_000, 480_000, 480_000]]
     assert features.raw["clap_chunks"] == 3
     assert len(features.raw["genre_top3"]) == 3
+
+
+def test_files_with_too_many_channels_are_refused_before_decoding(tmp_path, monkeypatch):
+    """Task 9 review: decoding keeps every channel until the downmix, so a file with
+    hundreds of channels could use gigabytes per window. Refuse it after the probe."""
+    from app.audio import analyze as analyze_module
+
+    sr = 22_050
+    tone = 0.1 * np.sin(2 * np.pi * 440 * np.arange(5 * sr) / sr)
+    path = tmp_path / "ten_channels.wav"
+    sf.write(path, np.tile(tone[:, None], (1, 10)), sr)
+    assert probe(path).channels == 10
+
+    decoded = []
+    monkeypatch.setattr(analyze_module, "decode", lambda *a, **k: decoded.append(a))
+    with pytest.raises(AudioDecodeError, match="channels"):
+        analyze_file(path)
+    assert decoded == []  # nothing was decoded
