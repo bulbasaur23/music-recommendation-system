@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine
 
 from app import __version__
+from app.api.body_limit import BodyLimitMiddleware
 from app.api.errors import install_error_handlers
 from app.api.routes import analyze, health, search
 from app.api.services import Services, build_services
@@ -23,6 +24,8 @@ from app.db.session import make_engine, make_session_factory
 logger = logging.getLogger(__name__)
 
 ServicesFactory = Callable[[Settings, Engine], Services]
+MIB = 1024 * 1024
+FORM_OVERHEAD_BYTES = 64 * 1024  # multipart boundaries and part headers around the file
 
 
 @asynccontextmanager
@@ -82,7 +85,11 @@ def create_app(
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_json)
 
-    app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
+    app = FastAPI(
+        title=settings.app_name,
+        version=__version__,
+        lifespan=lifespan,
+    )
     app.state.settings = settings
     app.state.services_factory = services_factory or build_services
     app.dependency_overrides[get_settings] = lambda: settings
@@ -92,6 +99,10 @@ def create_app(
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
+    )
+    # Only the upload takes a body: cap every body before multipart parsing reads it.
+    app.add_middleware(
+        BodyLimitMiddleware, max_bytes=settings.upload_max_mb * MIB + FORM_OVERHEAD_BYTES
     )
     install_error_handlers(app)
     app.include_router(health.router, prefix="/api")

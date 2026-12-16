@@ -12,11 +12,16 @@ Plain `def`s: they run in FastAPI's thread pool; the analysis itself is serializ
 """
 
 import logging
+import os
+import shutil
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, UploadFile
+from fastapi import Path as PathParam
 
 from app.api.deps import get_services, visitor_ip
 from app.api.errors import ApiError
@@ -24,10 +29,16 @@ from app.api.limits import BusyError
 from app.api.queries import catalog_by_key, song_out
 from app.api.schemas import AnalyzeOut
 from app.api.services import Services
+from app.audio.errors import AudioError
 from app.db.models import Track
-from app.ingest.pipeline import EXPECTED_FAILURES, Outcome
+from app.ingest.pipeline import (
+    EXPECTED_FAILURES,
+    FeatureValidationError,
+    Outcome,
+    validate_features,
+)
 from app.ingest.rules import catalog_rejection
-from app.itunes.client import ItunesError, ItunesUnavailableError
+from app.itunes.client import PREVIEW_PREFIX, PREVIEW_SUFFIX, ItunesError, ItunesUnavailableError
 from app.similarity.catalog import song_key
 
 logger = logging.getLogger(__name__)
@@ -64,7 +75,7 @@ def _stored(services: Services, track_id: int) -> AnalyzeOut:
 
 @router.post("/analyze/itunes/{itunes_track_id}", response_model=AnalyzeOut)
 def analyze_itunes(
-    itunes_track_id: Annotated[int, Path(gt=0)],
+    itunes_track_id: Annotated[int, PathParam(gt=0)],
     services: Annotated[Services, Depends(get_services)],
     visitor: Annotated[str, Depends(visitor_ip)],
 ) -> AnalyzeOut:
@@ -117,3 +128,41 @@ def analyze_itunes(
             "analyzed_not_stored", extra={"itunes_track_id": itunes_track_id, "rule": rejection}
         )
         return AnalyzeOut(track_id=None, analysis_id=key, song=out, stored=False)
+
+
+@router.post("/analyze/upload", response_model=AnalyzeOut)
+def analyze_upload(
+    file: UploadFile,
+    services: Annotated[Services, Depends(get_services)],
+    visitor: Annotated[str, Depends(visitor_ip)],
+) -> AnalyzeOut:
+    """Analyse an uploaded song for this visitor only: never stored, deleted afterwards.
+
+    The size cap is enforced before this runs (`max_body_size` in `create_app`). The
+    copy uses our preview naming (`musicrec-*.m4a`), so a hard-killed process's leftover
+    is removed by the crawl's `sweep_orphaned_previews`; ffmpeg reads the real format
+    from the content, not the name.
+    """
+    path: Path | None = None
+    try:
+        fd, name = tempfile.mkstemp(prefix=PREVIEW_PREFIX, suffix=PREVIEW_SUFFIX)
+        path = Path(name)
+        with os.fdopen(fd, "wb") as out:
+            shutil.copyfileobj(file.file, out, length=1024 * 1024)
+        if path.stat().st_size == 0:
+            raise ApiError(422, "bad_audio", "That file is empty.")
+        with analysis_slot(services, visitor):
+            try:
+                features = services.analyze(path)
+                validate_features(features, services.ingestor.feature_version)
+            except (AudioError, FeatureValidationError):
+                logger.info("upload_analysis_failed", exc_info=True)
+                raise ApiError(
+                    422, "bad_audio", "We couldn't read that file as audio. Try an MP3 or M4A."
+                ) from None
+        key = services.cache.put(features.groups)
+        logger.info("upload_analyzed", extra={"bytes": path.stat().st_size})
+        return AnalyzeOut(track_id=None, analysis_id=key, song=None, stored=False)
+    finally:
+        if path is not None:
+            path.unlink(missing_ok=True)
