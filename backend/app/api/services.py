@@ -54,14 +54,18 @@ class Services:
             close()
 
 
-def _warm_up(analyze: Analyzer) -> None:
-    """Analyse 1 s of a 440 Hz tone, so the first visitor doesn't wait for lazy loading."""
+WARM_UP_SECONDS = 5  # above librosa's 3 s minimum per window, so CLAP is reached too
+
+
+def _warm_up(analyze: Analyzer) -> bool:
+    """Analyse a short 440 Hz tone, so the first visitor doesn't wait for lazy loading
+    (the CLAP model loads on its first use). True if the whole analysis ran."""
     fd, name = tempfile.mkstemp(prefix="musicrec-warmup-", suffix=".wav")
     os.close(fd)
     path = Path(name)
     try:
         rate = 22_050
-        t = np.arange(rate) / rate
+        t = np.arange(WARM_UP_SECONDS * rate) / rate
         samples = (0.3 * np.sin(2 * math.pi * 440 * t) * 32767).astype("<i2")
         with wave.open(str(path), "wb") as f:
             f.setnchannels(1)
@@ -70,8 +74,10 @@ def _warm_up(analyze: Analyzer) -> None:
             f.writeframes(samples.tobytes())
         try:
             analyze(path)
-        except Exception:  # too short for some features: the models are loaded either way
-            logger.info("warm_up_analysis_skipped", exc_info=True)
+        except Exception:  # startup goes on; the first visitor just waits longer
+            logger.warning("warm_up_analysis_failed", exc_info=True)
+            return False
+        return True
     finally:
         path.unlink(missing_ok=True)
 
