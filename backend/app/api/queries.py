@@ -1,0 +1,89 @@
+"""Catalog queries and response mapping shared by the song endpoints (Task 9)."""
+
+from collections.abc import Iterable
+
+from sqlalchemy import func, literal, select
+from sqlalchemy.orm import Session
+
+from app.api.schemas import SongOut
+from app.audio.features import FEATURE_VERSION
+from app.db.models import Track, TrackFeatures
+from app.itunes.models import ItunesTrack
+from app.similarity.catalog import song_key
+
+# The same expression as the GIN trigram index `ix_tracks_search_trgm` (migration 0001),
+# so Postgres can use the index for `<%`.
+SEARCH_TEXT = func.lower(Track.title + " " + Track.artist)
+
+
+def _current(stmt):
+    """Only songs with features at the current FEATURE_VERSION (the ones in the index)."""
+    return stmt.join(TrackFeatures).where(TrackFeatures.feature_version == FEATURE_VERSION)
+
+
+def search_catalog(session: Session, q: str, limit: int = 20) -> list[Track]:
+    """Fuzzy match on "title artist", best first.
+
+    `word_similarity(q, text)` compares the query with the best-matching run of words in
+    the text, so a short query ("hello") matches a long title, and a typo ("helo adel")
+    still scores ~0.67. `q <% text` keeps rows above pg_trgm's word-similarity threshold
+    (0.6 by default) and can use the trigram index.
+    """
+    q = q.strip().lower()
+    score = func.word_similarity(q, SEARCH_TEXT)
+    stmt = (
+        _current(select(Track))
+        .where(literal(q).op("<%")(SEARCH_TEXT))
+        .order_by(score.desc(), func.similarity(q, SEARCH_TEXT).desc(), Track.id)
+        .limit(limit)
+    )
+    return list(session.scalars(stmt))
+
+
+def catalog_by_key(session: Session, songs: Iterable[ItunesTrack]) -> dict[str, Track]:
+    """Catalog songs that are the same song as any of `songs` (same iTunes id, or another
+    release: same `song_key`), keyed by song_key."""
+    songs = list(songs)
+    if not songs:
+        return {}
+    artists = {s.artist.casefold() for s in songs}
+    ids = [s.itunes_track_id for s in songs]
+    rows = session.scalars(
+        _current(select(Track)).where(
+            func.lower(Track.artist).in_(artists) | Track.itunes_track_id.in_(ids)
+        )
+    )
+    found: dict[str, Track] = {}
+    for track in rows:
+        found.setdefault(song_key(track.artist, track.title), track)
+    by_id = {t.itunes_track_id: t for t in found.values()}
+    for s in songs:  # same iTunes id but a retitled entry: still that stored song
+        if s.itunes_track_id in by_id:
+            found.setdefault(song_key(s.artist, s.title), by_id[s.itunes_track_id])
+    return found
+
+
+def song_out(song: Track | ItunesTrack) -> SongOut:
+    if isinstance(song, Track):
+        return SongOut(
+            track_id=song.id,
+            itunes_track_id=song.itunes_track_id,
+            title=song.title,
+            artist=song.artist,
+            album=song.album,
+            itunes_genre=song.itunes_genre,
+            artwork_url=song.artwork_url,
+            preview_url=None if song.preview_missing_at else song.preview_url,
+            track_view_url=song.track_view_url,
+        )
+    return SongOut(
+        track_id=None,
+        itunes_track_id=song.itunes_track_id,
+        title=song.title,
+        artist=song.artist,
+        album=song.album,
+        itunes_genre=song.itunes_genre,
+        artwork_url=str(song.artwork_url) if song.artwork_url else None,
+        preview_url=str(song.preview_url),
+        track_view_url=str(song.track_view_url) if song.track_view_url else None,
+    )
