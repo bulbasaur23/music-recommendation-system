@@ -7,7 +7,7 @@ tags: [hub]
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-15
-**Current task:** Task 9 (API endpoints) 🔄 design approved 2026-12-16 ([[2026-12-16-task-9-api-design]]); next: implementation plan. Task 8b ✅ merged (PR #1, dash fix PR #2).
+**Current task:** Task 8c (CLAP as `halfvec`) ✅ done 2026-12-16 on branch `task-8c-halfvec-clap` (waiting for push/PR). **Next: Task 9 (API endpoints)**, design + plan approved, building natively (user).
 - **Task 8 built** `backend/app/similarity/`:
   - `feature_stats` (z-score stats for all 6 groups), refreshed at the end of every crawl if stale (even after a failed run) and by `python -m app.worker stats`;
   - `SimilarityIndex`: immutable; z-score → unit length; score = mean cosine over the enabled groups; breakdown of all 6; skips the query and its duplicate releases (`song_key`); ties ordered by id.
@@ -35,6 +35,7 @@ tags: [hub]
 | 7 | Worker CLI + GitHub Actions cron; seed ~300 tracks locally | ✅ done |
 | 8 | Similarity engine: normalisation stats, in-memory index, toggle-aware kNN | ✅ done |
 | 8b | Catalog growth + retention: new releases → US/UK charts → back catalog under one budget; originals only; curated famous list; LRU eviction above 95% of a 50k cap; stronger stats staleness; DB size warning | ✅ done (branch `task-8b-catalog-growth`, not merged yet) |
+| 8c | Half-precision CLAP storage: `track_features.clap` as `halfvec` (migration 0005), `scripts/precision_check.py` | ✅ 2026-12-16 |
 | 9 | API endpoints: search, ingest, recommendations, analyze/upload, Error path | 🔄 design approved |
 | 10 | Frontend: search, upload, toggles, results, preview player, breakdown | ⬜ |
 | 11 | Containerise + deploy: Dockerfile, HF Space, Supabase, secrets | ⬜ |
@@ -57,6 +58,7 @@ tags: [hub]
 | 2026-12-16 | Remasters and re-issues stay, new releases included ("[Remastered 2026]", "(Original 1976 Masters)"); `song_key` still keeps one copy per song. En/em dashes count as " - " in both the originals filter and `song_key` ("Giant Steps (226 bpm – Live from The Tiberi Tapes)" got through the live filter) | user: remasters are different versions themselves; the dash fix enforces the agreed originals-only rule |
 | 2026-12-16 | CodeRabbit review of the 8b code (31 files): 0 critical/major; 1 minor (an artist's release watermark moves on even if one of its new songs fails to ingest) left as is; 4 unverified findings checked and refuted or noted | user: leave it. All 251 real failures are "no playable preview" (permanent); the suggested fix would keep artists due every run |
 | 2026-12-16 | Task 9 design approved ([[2026-12-16-task-9-api-design]]): the request waits (spinner) with 1 analysis running + 3 waiting, else 503 "busy"; ~5 analyses/min per IP; songs breaking the catalog rules are analysed and recommended from but not stored; search asks iTunes only under 5 catalog matches; preview refresh checks the stored link first, iTunes lookup only if broken | user; simplest option that fits a 5–10 s wait on a small free CPU |
+| 2026-12-16 | **Task 8c:** `track_features.clap` stored as `halfvec` (16-bit), the other five groups stay `vector` (float32); in-place migration 0005, no `FEATURE_VERSION` bump, stats recomputed by hand; pass mark set before switching (top-10 overlap ≥ 9.9/10, same order more often than the one-song-removed baseline) | user (via a side chat that measured it); −1,024 B/song (~17%), rankings: overlap 10.000/10, same order 99.8% vs 86.2% baseline |
 | 2026-12-15 | `SimilarityIndex` immutable (read-only arrays); refresh = build + swap (Task 9); ties by `lexsort((ids, -scores))` | lock-free reads from API threads; reproducible order. Full sort measured 8.3 ms @ 100k → argpartition first if the catalog ever gets that big |
 | 2026-12-15 | Task 8b eviction = least-recently-used, not oldest-first (protect charts, recent releases, recent user adds; on-demand fallback brings evicted songs back); stats staleness = count changed **or** a song stored after `computed_at` (user agreed) | a classic that people still use stays; at the cap every run evicts and adds about the same number, so a count-only check would never fire. Optional: protect each artist's top N back-catalog songs (decide in 8b) |
 | 2026-12-15 | **English-language catalog** (user, option A): charts from the US + UK stores, only the 15 English-language genres (`CHART_GENRES`; Latin, K-Pop, World dropped), non-Latin-script titles/artists rejected, instrumentals kept. `SEED_GENRES` unchanged (CLAP genre labels: no feature change). Famous list 150 artists. Alternatives rejected: audio language detection (Whisper, heavy), artist origin via MusicBrainz (drops Drake, The Weeknd, AC/DC). Joint credits count for every credited artist; features stay with the main artist (user asked to handle collaborations). |
@@ -158,6 +160,8 @@ cd backend
 cp .env.example .env                      # optional; defaults work locally
 uv sync                                   # install exact locked deps into backend/.venv
 uv run alembic upgrade head               # create/upgrade the schema in the dev DB
+uv run python -m app.worker stats         # after 0005 on a DB with songs: recompute stats (halfvec CLAP)
+uv run python scripts/precision_check.py simulate   # would 16-bit storage change rankings? (Task 8c)
 uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/api/health  ·  /api/ready  ·  docs: /docs
 uv run python -m app.worker crawl --limit 50 --dry-run   # which songs would be fetched
 uv run python -m app.worker crawl --limit 50             # grow the local catalog (4 parallel downloads)

@@ -4,7 +4,7 @@ tags: [hub]
 # Concept Map
 
 > Every concept in the project and how they connect. Related: [[Home]] · [[Task Log]] (what happened in each task) · [[MENTOR]] (learning order) · [[STATUS]] · [[PROJECT_IDEA]] · [[How the system works]]
-> **50 concepts · 47 written ✅ · 3 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
+> **51 concepts · 48 written ✅ · 3 planned 📌** (planned notes already have a summary and links; they get written in depth when their task lands)
 
 ## How to explore it
 - **Diagram below:** the big picture. Click a box to open its note.
@@ -72,12 +72,12 @@ flowchart LR
     INC[Incremental Crawling]
   end
 
-  subgraph DB["🔴 Databases (Tasks 2, 6, 7, 8b)"]
+  subgraph DB["🔴 Databases (Tasks 2, 6, 7, 8b, 8c)"]
     REL[Relational Modelling] --> ORM[SQLAlchemy ORM]
     REL --> ALE[Alembic Migrations]
     REL --> IDX[Indexes and Query Plans]
     IDX --> TRGM[Fuzzy Search with pg_trgm]
-    PGV[pgvector]
+    PGV[pgvector] --> FPP[Floating-Point Precision]
     REL --> UPS[Upserts and ON CONFLICT]
     ORM --> TXD[Transaction Design]
     TXD --> ADV[Advisory Locks]
@@ -115,7 +115,7 @@ flowchart LR
   INC --> EVP
   EVP --> NORM
 
-  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,ANN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,INC,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,EVP,DCK,MSB,HF,CI internal-link;
+  class DAB,STFT,WIN,MEL,MFCC,SPEC,ONS,TGM,CHR,KEY,TON,RMS,EMB,CL,CLAP,TR,ZS,NORM,COS,KNN,ANN,FUS,EVAL,HTTP,RL,IDEM,SSRF,FAPI,CFG,LOG,MOCK,BG,ING,THR,INC,REL,ORM,ALE,IDX,TRGM,PGV,UPS,TXD,ADV,EVP,FPP,DCK,MSB,HF,CI internal-link;
 ```
 
 ## The data pipeline, mapped to concepts
@@ -180,6 +180,7 @@ flowchart LR
 | [[Upserts and ON CONFLICT]] | Databases | [[Task 06 - Ingestion pipeline\|6]] | ✅ written | 6 |
 | [[Advisory Locks]] | Databases | [[Task 07 - Worker and cron\|7]] | ✅ written | 5 |
 | [[Eviction Policies (LRU)]] | Databases | [[Task 08b - Catalog growth and retention\|8b]] | ✅ written | 6 |
+| [[Floating-Point Precision]] | Databases | [[Task 08c - Half-precision CLAP storage\|8c]] | ✅ written | 5 |
 | [[CI with GitHub Actions]] | Shipping | [[Task 01 - Backend skeleton\|1]] | ✅ written | 5 |
 | [[Docker Compose for Local Dev]] | Shipping | [[Task 01 - Backend skeleton\|1]] | ✅ written | 3 |
 | [[Deploying on Hugging Face Spaces]] | Shipping | [[Task 11 - Containerise and deploy\|11]] | 📌 planned | 4 |

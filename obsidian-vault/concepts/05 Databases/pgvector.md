@@ -52,8 +52,11 @@ If the catalog ever outgrows memory (millions of tracks), a migration can fix di
   - **IVFFlat**: cluster vectors into lists; search only the nearest clusters.
   - **HNSW**: a multi-layer "small world" graph; walk greedily toward the query.
 
+## halfvec: 16-bit storage (Task 8c)
+`halfvec` stores each element as a **16-bit float** (~3 significant digits, range ±65,504): a 512-dim CLAP vector is 512 × 2 = **1 KB** (+ 8-byte header) instead of 2 KB. Same distance operators. We store only `track_features.clap` this way: it's L2-normalised (every component small and well-scaled), and rankings didn't change (top-10 overlap 10.000/10, same order 99.8% over 21,546 searches). The other groups keep `vector`: their raw values reach thousands or fall below float16's normal range. Why so little changes: [[Floating-Point Precision]]. A type change rewrites the table (free space ≈ its size, an exclusive lock), so do it while the table is small.
+
 ## In Python
-`pgvector.sqlalchemy.VECTOR` maps the column. Values come back as `list[float]` (pgvector-python 0.5). We convert to numpy when building the in-memory index.
+`pgvector.sqlalchemy.VECTOR` / `HALFVEC` map the columns. Both come back as `list[float]` (pgvector-python 0.5; `HALFVEC` converts its `HalfVector` with `_from_db`). We convert to numpy when building the in-memory index.
 
 ## Exercise
 In `psql`: `SELECT '[3,4]'::vector <-> '[0,0]'::vector;` (expect 5: the 3-4-5 triangle). Then predict `SELECT '[1,0]'::vector <=> '[0,1]'::vector;` before running it. (Hint: perpendicular.)
@@ -64,4 +67,5 @@ In `psql`: `SELECT '[3,4]'::vector <-> '[0,0]'::vector;` (expect 5: the 3-4-5 tr
 - [[Embeddings]]
 - [[Indexes and Query Plans]]
 - [[Relational Modelling]]
+- [[Floating-Point Precision]]
 - [[Exact vs Approximate Nearest Neighbour Search]]

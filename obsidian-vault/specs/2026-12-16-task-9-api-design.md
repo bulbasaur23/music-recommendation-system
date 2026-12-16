@@ -75,7 +75,7 @@ Every song in a response carries what the page shows: title, artist, album, iTun
   - a stored on-demand song is added to the in-memory index right away (a new index with one more row is swapped in; the stats aren't recomputed);
   - every 10 minutes the API checks whether the catalog changed (song count and the newest `created_at`, i.e. the crawl ran) and, if so, rebuilds the index in the background and swaps it in.
 - **Startup:** build the index, load CLAP, and run one tiny analysis to warm librosa/numba (the first one otherwise takes ~3.5 s; [[Task 04 - librosa feature extraction]]). `/api/ready` turns 200 only after that.
-- **"No preview" needs a column:** `preview_url` is NOT NULL today, so a new migration (0005) adds `preview_missing_at` (nullable timestamp). A song with it set is still recommendable; the page just shows no player.
+- **"No preview" needs a column:** `preview_url` is NOT NULL today, so a new migration (0006; 0005 is Task 8c's) adds `preview_missing_at` (nullable timestamp). A song with it set is still recommendable; the page just shows no player.
 - **Visitor identity for the per-visitor limit** is the client IP. Behind Hugging Face's proxy that comes from `X-Forwarded-For`, so the server must trust the proxy's header (and only the proxy's). The limit is a token bucket per IP in memory (we already have `TokenBucket`), with idle buckets dropped.
 - **No needless analyses:**
   - an iTunes candidate that is another release of a catalog song (same `song_key`) is answered with the catalog song's `track_id`; search results drop such duplicates too;

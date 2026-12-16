@@ -141,7 +141,7 @@ obsidian-vault/, CLAUDE.md, README.md
     - a catalog cap (~50k) with eviction: least-recently-used first, not oldest first; charts, recent releases and recent user adds protected; an evicted song returns on demand via the iTunes fallback;
     - stats staleness also checks for songs stored after `feature_stats.computed_at` (at the cap, the count stays the same);
     - DB-size monitoring;
-    - a `halfvec` evaluation.
+    - a `halfvec` evaluation (done as **Task 8c**, 2026-12-16: `track_features.clap` is `halfvec`; see `specs/2026-12-16-task-8c-halfvec-clap-design.md`).
 9. **API endpoints**: search, ingest, recommendations, analyze/upload; the "Error" path; upload limits; API tests.
 10. **Frontend**: search, upload drop-zone, filter toggles, results with artwork, preview player, similarity breakdown.
 11. **Containerise + deploy**: Dockerfile, HF Space, Supabase, secrets, crawl workflow against production.

@@ -8,7 +8,7 @@ tests: 385 passed + 11 slow
 ---
 # Task 08b · Catalog growth and retention
 
-> [[Task Log]] · ← [[Task 08 - Similarity engine]] · next → [[Task 09 - API endpoints]]
+> [[Task Log]] · ← [[Task 08 - Similarity engine]] · next → [[Task 08c - Half-precision CLAP storage]]
 > Design: `specs/2026-12-15-task-8b-catalog-growth-design.md` · Plan: `plans/2026-12-15-task-8b-catalog-growth.md`
 
 ## Goal

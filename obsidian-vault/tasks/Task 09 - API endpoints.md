@@ -5,7 +5,7 @@ status: planned
 ---
 # Task 09 · API endpoints
 
-> [[Task Log]] · ← [[Task 08 - Similarity engine]] · next → [[Task 10 - Frontend]]
+> [[Task Log]] · ← [[Task 08c - Half-precision CLAP storage]] · next → [[Task 10 - Frontend]]
 
 ## Goal
 Search, ingest, recommendations and upload analysis, including the "Error" path.

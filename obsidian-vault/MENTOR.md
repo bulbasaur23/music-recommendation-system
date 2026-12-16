@@ -61,12 +61,13 @@ tags: [hub]
 - [[Relational Modelling]] ✅: keys (surrogate vs natural, composite), constraints, ON CONFLICT idempotency, normalisation, types
 - [[SQLAlchemy ORM]] ✅: engine, pool, session, ACID, identity map, transaction-per-test
 - [[Alembic Migrations]] ✅: versioned schema, op.f naming, drift detection
-- [[pgvector]] ✅: float32 storage, distance operators (worked maths), fixed vs flexible dims, exact vs ANN
+- [[pgvector]] ✅: float32 / `halfvec` storage, distance operators (worked maths), fixed vs flexible dims, exact vs ANN
 - [[Fuzzy Search with pg_trgm]] ✅: trigrams, Jaccard similarity, GIN inverted index
 - [[Indexes and Query Plans]] ✅: B-tree vs GIN vs ANN, expression indexes, EXPLAIN ANALYZE
 - [[Upserts and ON CONFLICT]] ✅: arbiter index, `excluded`, DO NOTHING vs DO UPDATE + RETURNING, the MVCC `xmax` trick, mutation-checking tests
 - [[Transaction Design]] ✅: transaction boundaries = one fact, short transactions, isolation levels, races and deadlocks, savepoints in tests
 - [[Advisory Locks]] ✅: a mutex inside Postgres, try vs blocking, session vs transaction scope, why not a lock row, AUTOCOMMIT, poolers
+- [[Floating-Point Precision]] ✅: float16 vs float32 (mantissa, exponent, unit roundoff), why cosine rankings survive 16-bit CLAP, range pitfalls
 - [[Eviction Policies (LRU)]] ✅: FIFO vs LFU vs LRU, hysteresis (high/low watermarks), pinning, tombstones against thrashing, NULL in NOT conditions, why deletes don't shrink the database (MVCC, VACUUM)
 
 ## Track 6: Shipping (Tasks 10–12)
