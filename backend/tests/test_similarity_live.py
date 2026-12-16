@@ -100,3 +100,22 @@ def test_catalog_version_counts_feature_rows(db_session_factory):
         count, newest = catalog_version(s, FEATURE_VERSION)
     assert count == 1
     assert newest is not None
+
+
+def test_adding_a_visitor_song_does_not_hide_a_crawl_from_the_refresh(db_session_factory):
+    """Final review C1: add_tracks must not mark the crawl's rows as already indexed."""
+    with db_session_factory() as s:
+        for n in range(1, 4):
+            add_track(s, n)
+        s.commit()
+    index = LiveIndex(db_session_factory)
+    index.load()
+    with db_session_factory() as s:
+        crawled = add_track(s, 4)  # stored by a crawl in another process
+        visitor = add_track(s, 5)  # stored on demand by this API
+        s.commit()
+
+    index.add_tracks([visitor])
+
+    assert index.refresh_if_changed() is True
+    assert crawled in index.current._row_of

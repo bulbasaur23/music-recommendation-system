@@ -4,7 +4,7 @@ task: 9
 status: done
 date: 2026-12-16
 commits: [d11df6f, bb1a352, 987706d, d9d410c, aee9513, ab5a4dc, 6f71b05, ebe03e9, 9df157a, d0202f9, c493138]
-tests: 489 passed + 11 slow
+tests: 504 passed + 11 slow
 ---
 # Task 09 · API endpoints
 
@@ -52,6 +52,7 @@ Behind them:
 | Own `BodyLimitMiddleware` | FastAPI 0.167's `max_body_size`; check in the endpoint | the endpoint runs after parsing (too late); FastAPI's limiter answers an over-long Content-Length in plain text, outside our error shape |
 | Preview refresh checks the stored link first (user) | always look up; re-download | one ~0.4 s request, no iTunes budget spent unless the link is broken |
 | `word_similarity` + `<%` on the existing trigram index | `similarity` / `%` | a short query inside a long "title artist" still scores high; "helo adel" → 0.67 |
+| iTunes calls on the request path: wait ≤ 3 s for the shared limit, 2 attempts, 10 per visitor a minute (final review) | the crawl's client (waits as long as needed) | a visitor shouldn't hang for minutes; one visitor shouldn't spend everyone's 20/min |
 | `last_used_at` written inside the request, one UPDATE | background task after the response | a few ms; nothing to lose if the process dies |
 | Error code `starting` (503) before services load | reuse `busy` | the page can say "waking up" instead of "busy" |
 | Cache keeps the song's details with its features | look the song up again | a repeat answer matches the first without spending iTunes' 20/min |
@@ -69,9 +70,15 @@ Behind them:
 | 8 | ruff B008 (`Depends` as a default) in a test | old-style dependency default | `Annotated[..., Depends(...)]` | |
 | 9 | live script: `UID: readonly variable` | `UID` is a bash built-in | renamed the variable | |
 | 10 | reading the server log from Python with a `/c/...` path failed | Git Bash converts paths only in arguments, not inside `-c` code | used the Windows path | |
+| 11 | **final review (Critical):** songs a crawl stored could stay out of the index for hours | `add_tracks` saved a catalog version read *after* the insert, which also counted the crawl's rows, so the next check said "unchanged" | `add_tracks` leaves the version alone (one extra rebuild per on-demand song) | a "version seen" must describe exactly what was loaded, nothing read later |
+| 12 | **review:** search could offer a crawl song the index didn't have yet → 404 on click | search reads the DB; the index catches up every 10 min | recommendations adds a missing song on demand, then retries | two views of the same data drift; repair on the read path |
+| 13 | **review:** iTunes could stall the whole server | the API used the crawl's client: unbounded wait for the 20/min token bucket, 4 attempts; searches held a DB connection while waiting; no per-visitor limit on iTunes calls; a "no preview" song was looked up on every click | request-path client (≤ 3 s wait then 503, 2 attempts); 10 iTunes calls/min per visitor (429); session closed before calling iTunes; 24 h re-check cooldown for missing previews | a shared, slow dependency needs bounded waits and per-user shares, not just the CPU-heavy part ([[Backpressure and Load Shedding]]) |
+| 14 | **review:** one failed startup load (DB or model download hiccup) needed a manual restart | the loader tried once | retried with a doubling pause (30 s → 10 min); routes answer 503 `unavailable` meanwhile | startup is a network operation too: retry it |
+| 15 | **review:** a visitor's pick from a live album or compilation could be stored | `catalog_rejection` reused the crawl's *track* rules but not its *album* rules | added the album rule | "the same rules as X": check you copied all of X |
 
 ## Verification
-- **Tests:** 489 passed + 11 slow; ruff clean; `alembic check` clean (migration 0006 applied to dev). Mutation checks: gate size, limiter idle sweep, `with_catalog` replace, key dedupe, stored-release swap, limiter-before-gate order, `add_tracks`, body counting, temp-file unlink, query `last_used`. Each mutant made a test fail.
+- **Final review** (fresh reviewer, whole branch): 1 Critical + 4 Important fixed test-first (errors 11–15), 10 Minor deferred (listed in STATUS). After the fixes: **504 passed + 11 slow**.
+- **Tests before the review:** 489 passed + 11 slow; ruff clean; `alembic check` clean (migration 0006 applied to dev). Mutation checks: gate size, limiter idle sweep, `with_catalog` replace, key dedupe, stored-release swap, limiter-before-gate order, `add_tracks`, body counting, temp-file unlink, query `last_used`. Each mutant made a test fail.
 - **Live run** (dev DB, real CLAP, real iTunes; 3.9 GB RAM free):
 
 | Step | Result | Time |
@@ -92,7 +99,7 @@ Behind them:
 - Side effect: the dev catalog gained "Mr. Blue Sky" (ELO) as an `on_demand` song.
 
 ## Hand-offs
-- **Task 10:** error codes to handle: `not_found`, `expired` (analyse again), `busy`, `rate_limited`, `too_large`, `bad_audio`, `itunes_unavailable`, `starting`, `invalid`. Call `POST /api/tracks/{id}/preview` when the audio element errors; hide the player when `preview_url` is null.
+- **Task 10:** error codes to handle: `not_found`, `expired` (analyse again), `busy`, `rate_limited`, `too_large`, `bad_audio`, `itunes_unavailable`, `starting`, `unavailable` (startup load failing, retrying), `invalid`. Call `POST /api/tracks/{id}/preview` when the audio element errors; hide the player when `preview_url` is null.
 - **Task 11:** run uvicorn with **one worker** (in-memory cache, gate and limits) and `--proxy-headers --forwarded-allow-ips=<HF proxy>` so the per-visitor limit sees visitors, not the proxy.
 - Observation: the dev catalog still has some K-Pop artists (BTS, PSY appear in recommendations) whose songs are labelled with other genres; the genre rule only sees `primaryGenreName`.
 

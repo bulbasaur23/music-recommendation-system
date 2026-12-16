@@ -116,3 +116,11 @@ def test_last_used_is_set_for_query_and_results(api, catalog, db_session_factory
         used = dict(s.execute(select(Track.id, Track.last_used_at)).all())
     touched = {i for i, at in used.items() if at == services.clock.now}
     assert touched == {catalog[0], *returned}
+
+
+def test_song_stored_since_the_last_refresh_is_recommendable(api, catalog, db_session_factory):
+    """Final review I1: search reads the DB, so it can offer a crawl song the index
+    hasn't picked up yet; asking for it must not 404."""
+    new = store_song(db_session_factory, 50, "Fresh", artist="Crawled")  # no reload
+    results = ids_of(api.get(URL, params={"track_id": new, "k": 3}))
+    assert len(results) == 3 and new not in results

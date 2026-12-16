@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, UploadFile
 from fastapi import Path as PathParam
 
 from app.api.deps import get_services, visitor_ip
-from app.api.errors import ApiError
+from app.api.errors import ApiError, itunes_limited
 from app.api.limits import BusyError
 from app.api.queries import catalog_by_key, song_out
 from app.api.schemas import AnalyzeOut
@@ -89,6 +89,8 @@ def analyze_itunes(
         song = services.cache.song(cached)
         return AnalyzeOut(track_id=None, analysis_id=cached, song=song, stored=False)
 
+    if not services.itunes_limiter.allow(visitor):  # each lookup spends the shared budget
+        raise itunes_limited()
     try:
         song = services.itunes.lookup_one(itunes_track_id)
     except ItunesError as exc:

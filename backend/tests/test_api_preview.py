@@ -1,6 +1,8 @@
 """POST /api/tracks/{track_id}/preview (Task 9): check the stored link, look up only if
 it's broken, mark the song when iTunes no longer has it."""
 
+from datetime import timedelta
+
 from app.db.models import Track
 from app.itunes.client import ItunesUnavailableError
 from tests.api_helpers import store_song
@@ -54,6 +56,7 @@ def test_a_marked_song_that_comes_back_is_restored(api, db_session_factory, itun
     itunes.dead_previews.add(OLD)
     refresh(api, track_id)  # marked missing
     itunes.catalog[700_001] = itrack(1, itunes_track_id=700_001, preview_url=NEW)
+    api.app.state.services.clock.now += timedelta(hours=25)  # past the re-check cooldown
     assert refresh(api, track_id).json() == {"preview_url": NEW}
     with db_session_factory() as s:
         assert s.get(Track, track_id).preview_missing_at is None
@@ -74,3 +77,25 @@ def test_check_failing_is_503_and_changes_nothing(api, db_session_factory, itune
     with db_session_factory() as s:
         row = s.get(Track, track_id)
         assert (row.preview_url, row.preview_missing_at) == (OLD, None)
+
+
+def test_a_recently_marked_song_is_not_looked_up_again(api, db_session_factory, itunes):
+    """Final review I2: without a cooldown every click on a marked song spends a lookup."""
+    track_id = store_song(db_session_factory, 1, "Hello", artist="Adele")
+    itunes.dead_previews.add(OLD)
+    refresh(api, track_id)  # marked missing: one lookup
+    for _ in range(5):
+        assert refresh(api, track_id).json() == {"preview_url": None}
+    assert len(itunes.lookups) == 1
+
+
+def test_preview_lookups_are_limited_per_visitor(api, db_session_factory, itunes):
+    limit = api.app.state.services.settings.visitor_itunes_per_minute
+    ids = [store_song(db_session_factory, n, f"Song {n}", artist="A") for n in range(1, limit + 2)]
+    for n in range(1, limit + 2):
+        itunes.dead_previews.add(f"https://audio-ssl.itunes.apple.com/previews/{n}.m4a")
+    for track_id in ids[:limit]:
+        assert refresh(api, track_id).status_code == 200
+    response = refresh(api, ids[limit])
+    assert response.status_code == 429
+    assert len(itunes.lookups) == limit

@@ -26,7 +26,7 @@ import httpx
 
 from app.core.config import Settings
 from app.itunes.models import ItunesAlbum, ItunesTrack
-from app.itunes.rate_limiter import TokenBucket
+from app.itunes.rate_limiter import LimiterBusyError, TokenBucket
 from app.itunes.retry import RETRYABLE_STATUS, RetryPolicy
 
 logger = logging.getLogger(__name__)
@@ -108,6 +108,7 @@ class ItunesClient:
         max_preview_bytes: int = 10 * 1024 * 1024,
         timeout_seconds: float = 15.0,
         connect_timeout_seconds: float = 5.0,
+        max_wait_seconds: float | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.country = country.upper()
@@ -122,20 +123,29 @@ class ItunesClient:
         self._retry = retry or RetryPolicy()
         self._max_preview_bytes = max_preview_bytes
         self.api_calls = 0  # HTTP requests made (the crawl planner budgets these)
+        self._max_wait = max_wait_seconds  # None: wait as long as the limit needs (crawl)
         self._sleep = sleep
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> "ItunesClient":
+    def from_settings(cls, settings: Settings, *, request_path: bool = False) -> "ItunesClient":
+        """`request_path=True` is the API's client (a visitor is waiting): it waits at
+        most `api_itunes_max_wait_seconds` for the rate limit and retries once, quickly,
+        then reports iTunes as unavailable. The crawl's client waits as long as needed."""
         return cls(
             country=settings.itunes_country,
             api_base=settings.itunes_api_base,
-            timeout_seconds=settings.itunes_timeout_seconds,
+            timeout_seconds=min(settings.itunes_timeout_seconds, 8.0)
+            if request_path
+            else settings.itunes_timeout_seconds,
             connect_timeout_seconds=settings.itunes_connect_timeout_seconds,
             limiter=TokenBucket.per_minute(
                 settings.itunes_requests_per_minute, burst=settings.itunes_burst
             ),
-            retry=RetryPolicy(max_attempts=settings.itunes_max_attempts),
+            retry=RetryPolicy(max_attempts=2, max_delay=2.0)
+            if request_path
+            else RetryPolicy(max_attempts=settings.itunes_max_attempts),
             max_preview_bytes=settings.max_preview_mb * 1024 * 1024,
+            max_wait_seconds=settings.api_itunes_max_wait_seconds if request_path else None,
         )
 
     # ------------------------------------------------------------ lifecycle
@@ -280,7 +290,13 @@ class ItunesClient:
         self.api_calls += 1  # one per request we make; retries don't count
 
         def call() -> dict[str, Any]:
-            self._limiter.acquire()
+            if self._max_wait is None:
+                self._limiter.acquire()
+            else:
+                try:
+                    self._limiter.acquire(max_wait=self._max_wait)
+                except LimiterBusyError as exc:
+                    raise ItunesUnavailableError(f"rate limit busy: {exc}") from exc
             response = self._http.get(url, params=params)
             _raise_for_status(response)
             try:

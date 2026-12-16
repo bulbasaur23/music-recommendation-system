@@ -15,7 +15,7 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 | `GET /api/recommendations` | `track_id` or `analysis_id`, `groups=` switches, `k` 1–50; scores with a per-group breakdown |
 | `POST /api/tracks/{id}/preview` | repair a preview link that stopped playing |
 
-Errors share one shape: `{"error": "<code>", "message": "<text>"}`. Analyses run one at a time (up to 3 waiting, then 503 `busy`), 5 per minute per visitor.
+Errors share one shape: `{"error": "<code>", "message": "<text>"}`. Analyses run one at a time (up to 3 waiting, then 503 `busy`), 5 per minute per visitor; iTunes searches and lookups are capped at 10 per minute per visitor (Apple allows the whole server about 20).
 
 ## Run locally
 ```bash

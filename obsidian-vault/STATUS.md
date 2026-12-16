@@ -7,7 +7,7 @@ tags: [hub]
 > Related: [[Home]] · [[Task Log]] (per-task story: decisions, errors, fixes) · [[PROJECT_IDEA]] · [[ENGINEERING_GUIDE]] · [[MENTOR]] · [[Concept Map]] · [[specs/2026-12-10-music-recsys-design|Design spec]]
 
 **Last updated:** 2026-12-15
-**Current task:** Task 9 (API endpoints) ✅ built 2026-12-16 on branch `task-9-api` (stacked on `task-8c-halfvec-clap`, both waiting for push/PR): search, analyse an iTunes song, upload, recommendations with switches, preview refresh; 489 tests + 11 slow; live run passed (see `tasks/Task 09 - API endpoints.md`). Final whole-branch review next. **Next: Task 10 (Frontend)** after the user's go-ahead.
+**Current task:** Task 9 (API endpoints) ✅ built 2026-12-16 on branch `task-9-api` (stacked on `task-8c-halfvec-clap`, both waiting for push/PR): search, analyse an iTunes song, upload, recommendations with switches, preview refresh; final whole-branch review done, its 1 Critical + 4 Important fixed test-first; 504 tests + 11 slow; live run passed (see `tasks/Task 09 - API endpoints.md`). **Next: Task 10 (Frontend)** after the user's go-ahead.
 - **Task 8 built** `backend/app/similarity/`:
   - `feature_stats` (z-score stats for all 6 groups), refreshed at the end of every crawl if stale (even after a failed run) and by `python -m app.worker stats`;
   - `SimilarityIndex`: immutable; z-score → unit length; score = mean cosine over the enabled groups; breakdown of all 6; skips the query and its duplicate releases (`song_key`); ties ordered by id.
@@ -181,6 +181,17 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Hand-offs waiting on the user
 - [x] `git push -u origin main` (done 2026-12-11)
+- [ ] **Deferred minors from the Task 9 final review** (decide which to do, maybe with Task 10/11):
+  - JSON 413 has no CORS headers (BodyLimitMiddleware wraps CORS; dev only, production is same-origin)
+  - unhandled exceptions → plain-text 500; ffmpeg/ffprobe `TimeoutExpired` not mapped to `bad_audio`
+  - dead duplicate setting `max_upload_mb` (the API uses `upload_max_mb`; `.env.example` sets the dead one)
+  - `catalog_version` ignores `feature_stats.computed_at` (a manual `stats` run isn't picked up until the next crawl)
+  - stale `analyze_upload` docstring (mentions `max_body_size`)
+  - two concurrent requests for the same new song both analyse it (single-flight would save one)
+  - uploads with many channels can use ~1.5 GB per window (reject > 8 channels)
+  - warm-up temp file isn't matched by the orphan sweep; the sweep never runs on the API host
+  - `preview_is_live` treats 403 as gone, the client treats Apple 403 as throttling
+  - `_stored()` 500 if a song is evicted mid-request; `rules._fold` duplicates `originals._fold`
 - [ ] **Deferred minors from the 8b final review** (decide which to do, maybe with Task 9):
   1. a charting song stored under another release id isn't marked charted (match by `song_key` too);
   2. ~~`python -m app.worker evict` doesn't refresh stats~~ **done 2026-12-15 (user):** it now refreshes them when stale, after a real run only (`evict_now`);

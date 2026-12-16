@@ -33,9 +33,15 @@ We ask the gate first, without blocking, and ask the bucket only once admitted. 
 - `/api/ready` returns 503 while CLAP and the index load. The platform keeps traffic away instead of letting it pile up on a server that can't answer yet.
 - One process: the gate's counter is in memory, so this assumes a single uvicorn worker (the Hugging Face Space runs one).
 
+**Shared slow dependencies need the same treatment** (found in the final review). iTunes allows 20 calls a minute for the *whole* server. A request that blocks until a token frees up can wait minutes, and 40 of them fill the thread pool, so even `/api/health` queues. Three fixes, all in this project:
+- **Bounded wait:** the API's client waits at most 3 s for a token (`acquire(max_wait=3)`), then answers 503 `itunes_unavailable`. The crawl, which nobody watches, still waits as long as it takes.
+- **Fair share:** each visitor gets 10 iTunes calls a minute (429 after that), so one visitor can't spend everyone's budget.
+- **Don't hold scarce things while waiting:** search closes its DB session *before* calling iTunes. Otherwise 10 slow searches would hold all 10 pooled connections and every other request would time out on the pool.
+
 ## Pitfalls
 - **Unbounded queues hide overload** until memory or timeouts explode. Always bound them.
 - **Blocking admission** (waiting for a slot) turns overload into long hangs. Shed with a fast, explicit error the page can show ("busy, try again").
+- **Holding a pooled resource (DB connection, lock) while waiting on the network.**
 - **Charging before admitting** wastes the visitor's allowance (see the order above).
 - **Retry storms:** clients that retry 503s immediately keep the overload going. The message asks for a pause, and [[Rate Limiting]]'s jittered backoff is the client-side half.
 

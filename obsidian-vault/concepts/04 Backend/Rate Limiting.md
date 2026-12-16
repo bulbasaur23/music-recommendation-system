@@ -63,6 +63,8 @@ $$\text{delay}(n) = \text{uniform}\big(0,\ \min(\text{cap},\ \text{base}\cdot 2^
 The iTunes bucket protects *Apple* from us. The API needs the opposite: protect our single CPU from one visitor. `VisitorLimiter` keeps **one token bucket per client IP**: capacity 5, refill `5/60` tokens per second (one every 12 s). It doesn't use `TokenBucket.acquire()`, because that *blocks* until a token is free and a web request should be told "429 `rate_limited`" at once. Each visitor's state is just `(tokens, last_update)`, refilled lazily on their next request: `tokens = min(5, tokens + Δt · 5/60)`.
 - **Idle sweep:** buckets idle for over 10 minutes are dropped, so memory stays bounded as visitors come and go. A dropped visitor comes back with a full bucket, which is what they'd have anyway.
 - **What counts:** only analyses that actually run. Catalog hits, cached analyses and requests refused as `busy` cost nothing ([[Backpressure and Load Shedding]] explains the gate-first order).
+- **Two budgets per visitor:** 5 analyses a minute (CPU) and 10 iTunes calls a minute (the shared 20/min Search API budget: search fallbacks, lookups, preview repairs).
+- **Never block a web request on a limiter for long:** `TokenBucket.acquire(max_wait=3)` raises `LimiterBusyError` instead of sleeping; the API reports iTunes as busy. The crawl calls `acquire()` with no cap.
 - **Who is "a visitor":** the client IP. Behind a reverse proxy every request comes from the proxy, so uvicorn must trust the proxy's `X-Forwarded-For` (Task 11), and *only* the proxy's, or anyone could pretend to be anyone.
 
 ## Exercise

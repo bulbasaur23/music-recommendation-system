@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 ServicesFactory = Callable[[Settings, Engine], Services]
 MIB = 1024 * 1024
+MAX_RETRY_SECONDS = 600  # a failed startup load is retried at least every 10 min
 FORM_OVERHEAD_BYTES = 64 * 1024  # multipart boundaries and part headers around the file
 
 
@@ -41,17 +42,25 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     def load_services() -> None:
         # CLAP + the whole catalog take a while: load in the background, so the server
-        # answers /api/health at once and /api/ready says "loading" meanwhile.
-        try:
-            services = factory(settings, app.state.engine)
-        except Exception as exc:
-            logger.exception("services_failed")
-            app.state.services_error = exc
-            return
+        # answers /api/health at once and /api/ready says "loading" meanwhile. A failure
+        # (database or model download briefly unreachable) is retried with a doubling
+        # pause, so a hiccup at startup never needs a manual restart.
+        delay = settings.services_retry_seconds
+        while True:
+            try:
+                services = factory(settings, app.state.engine)
+                break
+            except Exception as exc:
+                logger.exception("services_failed", extra={"retry_in_seconds": delay})
+                app.state.services_error = exc
+                if stop.wait(delay):
+                    return
+                delay = min(delay * 2, MAX_RETRY_SECONDS)
         if stop.is_set():  # shut down while loading
             services.close()
             return
         app.state.services = services
+        app.state.services_error = None
         logger.info("services_loaded")
 
     def refresh_index() -> None:

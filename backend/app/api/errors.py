@@ -55,3 +55,10 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApiError, _api_error)
     app.add_exception_handler(RequestValidationError, _invalid)
     app.add_exception_handler(StarletteHTTPException, _http_error)
+
+
+def itunes_limited() -> ApiError:
+    """429 for a visitor over their share of the iTunes budget (searches, lookups)."""
+    return ApiError(
+        429, "rate_limited", "You've asked iTunes a lot in the last minute. Wait a moment."
+    )

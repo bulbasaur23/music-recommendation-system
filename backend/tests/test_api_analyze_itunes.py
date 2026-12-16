@@ -177,3 +177,13 @@ def test_two_requests_for_one_new_song_store_one_row(committing_sessions, api_se
     assert len(results) == 2
     assert results[0]["track_id"] == results[1]["track_id"] is not None
     assert count(committing_sessions, Track) == 1
+
+
+def test_itunes_lookups_are_limited_per_visitor(api, itunes, analyzer):
+    """Final review I2: unknown ids cost an iTunes lookup each, before the analysis gate."""
+    limit = api.app.state.services.settings.visitor_itunes_per_minute
+    for n in range(limit):
+        assert post(api, 990_000 + n).status_code == 404
+    response = post(api, 999_999)
+    assert response.status_code == 429
+    assert len(itunes.lookups) == limit

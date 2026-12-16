@@ -9,8 +9,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import get_services
-from app.api.errors import ApiError
+from app.api.deps import get_services, visitor_ip
+from app.api.errors import ApiError, itunes_limited
 from app.api.queries import catalog_by_key, search_catalog, song_out
 from app.api.schemas import SearchOut
 from app.api.services import Services
@@ -27,6 +27,7 @@ ITUNES_RESULTS = 10
 def search(
     q: Annotated[str, Query(min_length=2, max_length=100)],
     services: Annotated[Services, Depends(get_services)],
+    visitor: Annotated[str, Depends(visitor_ip)],
 ) -> SearchOut:
     q = q.strip()
     if len(q) < 2:
@@ -41,25 +42,34 @@ def search(
                 seen.add(key)
                 catalog.append(song_out(track))
 
-        itunes, itunes_failed = [], False
-        if len(catalog) < services.settings.search_min_catalog_matches:
+    # The session is closed here: a slow iTunes call never holds a pooled connection.
+    itunes, itunes_failed, limited = [], False, False
+    if len(catalog) < services.settings.search_min_catalog_matches:
+        candidates = []
+        if not services.itunes_limiter.allow(visitor):  # the 20/min budget is shared
+            limited = True
+        else:
             try:
                 candidates = services.itunes.search(q, limit=ITUNES_RESULTS)
             except ItunesError as exc:
                 logger.warning("search_itunes_failed", extra={"error": type(exc).__name__})
-                candidates, itunes_failed = [], True
-            stored = catalog_by_key(session, candidates)
-            for song in candidates:
-                key = song_key(song.artist, song.title)
-                if key in seen:
-                    continue
-                seen.add(key)
-                if key in stored:  # a release of a stored song: offer the catalog row
-                    catalog.append(song_out(stored[key]))
-                else:
-                    itunes.append(song_out(song))
+                itunes_failed = True
+        if candidates:
+            with services.sessions() as session:
+                stored = catalog_by_key(session, candidates)
+                for song in candidates:
+                    key = song_key(song.artist, song.title)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    if key in stored:  # a release of a stored song: offer the catalog row
+                        catalog.append(song_out(stored[key]))
+                    else:
+                        itunes.append(song_out(song))
 
     if not catalog and not itunes:
+        if limited:
+            raise itunes_limited()
         if itunes_failed:
             raise ApiError(
                 503, "itunes_unavailable", "We couldn't reach iTunes. Try again in a minute."
