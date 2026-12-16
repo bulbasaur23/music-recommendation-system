@@ -108,3 +108,10 @@ def test_cache_finds_by_itunes_id():
     assert cache.find_itunes(456) is None
     clock.now += 61
     assert cache.find_itunes(123) is None
+
+
+def test_cache_keeps_what_the_page_shows():
+    cache = AnalysisCache(ttl_seconds=60, max_entries=10, clock=FakeClock())
+    key = cache.put({"clap": np.zeros(1)}, itunes_track_id=123, song={"title": "Hello"})
+    assert cache.song(key) == {"title": "Hello"}
+    assert cache.song(cache.put({"clap": np.zeros(1)})) is None
