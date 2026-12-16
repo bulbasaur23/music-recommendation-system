@@ -217,3 +217,18 @@ def test_songs_stored_before_the_stats_were_computed_do_not_make_them_stale(db_s
 
     with db_session_factory() as s:
         assert not stats_are_stale(s)
+
+
+def test_load_catalog_reads_half_precision_clap_as_float32(db_session_factory):
+    """Task 8c: clap comes back from Postgres as pgvector's HalfVector, which numpy
+    can't convert directly; the matrix must still be float32 (fast matmul)."""
+    clap = np.full(GROUP_DIMS["clap"], 0.123456789, dtype=np.float64)
+    with db_session_factory() as session:
+        track_id = add_track(session, 1, clap=clap.tolist())
+        session.commit()
+        catalog = load_catalog(session, FEATURE_VERSION)
+    row = list(catalog.track_ids).index(track_id)
+    assert catalog.groups["clap"].dtype == np.float32
+    # float16's value, not float32's: proves it went through halfvec storage
+    assert catalog.groups["clap"][row, 0] == np.float32(np.float16(0.123456789))
+    assert catalog.groups["timbre"].dtype == np.float32

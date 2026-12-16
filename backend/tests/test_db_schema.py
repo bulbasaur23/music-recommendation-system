@@ -56,6 +56,21 @@ def test_trigram_index_exists_with_gin_trgm_ops(db):
     assert "gin_trgm_ops" in definition
 
 
+def test_clap_is_half_precision_and_the_other_groups_are_not(db):
+    """Task 8c: CLAP is 2,048 of a song's 2,643 vector bytes; float16 halves it. The
+    small groups keep float32 (their values fall outside float16's comfortable range)."""
+    types = dict(
+        db.execute(
+            text(
+                "SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a "
+                "WHERE a.attrelid = 'track_features'::regclass AND a.attnum > 0"
+            )
+        ).all()
+    )
+    assert types["clap"] == "halfvec"
+    assert {types[g] for g in FEATURE_GROUPS if g != "clap"} == {"vector"}
+
+
 def test_extensions_installed(db):
     names = set(db.scalars(text("SELECT extname FROM pg_extension")))
     assert {"vector", "pg_trgm"} <= names

@@ -14,7 +14,7 @@ these classes must match it, which ``tests/test_db_schema.py`` checks.
 from datetime import date, datetime
 from typing import Any
 
-from pgvector.sqlalchemy import VECTOR
+from pgvector.sqlalchemy import HALFVEC, VECTOR
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -114,7 +114,9 @@ class TrackFeatures(Base):
     harmony: Mapped[list[float]] = mapped_column(VECTOR())
     dynamics: Mapped[list[float]] = mapped_column(VECTOR())
     genre: Mapped[list[float]] = mapped_column(VECTOR())
-    clap: Mapped[list[float]] = mapped_column(VECTOR())
+    # 16-bit floats (Task 8c): ~1 KB/song saved, rankings unchanged; the small groups
+    # keep float32 (values outside float16's comfortable range)
+    clap: Mapped[list[float]] = mapped_column(HALFVEC())
 
     # Human-readable values (tempo, key, genre label...) for display and debugging
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
