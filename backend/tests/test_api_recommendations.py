@@ -1,0 +1,118 @@
+"""GET /api/recommendations (Task 9): switches re-rank instantly; last used is recorded."""
+
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+
+from app.api.analysis_cache import AnalysisCache
+from app.db.models import FEATURE_GROUPS, Track
+from tests.api_helpers import store_song
+from tests.ingest_fakes import fake_features, itrack
+
+URL = "/api/recommendations"
+
+
+class Tick:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def catalog(api, db_session_factory) -> list[int]:
+    ids = [
+        store_song(db_session_factory, n, f"Song {n}", artist=f"Artist {n}") for n in range(1, 9)
+    ]
+    api.app.state.services.index.load()
+    return ids
+
+
+def ids_of(response) -> list[int]:
+    assert response.status_code == 200, response.text
+    return [r["song"]["track_id"] for r in response.json()["results"]]
+
+
+def test_recommendations_for_a_catalog_song(api, catalog):
+    response = api.get(URL, params={"track_id": catalog[0], "k": 3})
+    results = ids_of(response)
+    assert len(results) == 3
+    assert catalog[0] not in results
+    body = response.json()
+    assert body["groups"] == list(FEATURE_GROUPS)
+    first = body["results"][0]
+    assert first["song"]["title"].startswith("Song ")
+    assert -1.0 <= first["score"] <= 1.0
+
+
+def test_switches_change_the_ranking(api, catalog):
+    timbre = ids_of(api.get(URL, params={"track_id": catalog[0], "groups": "timbre"}))
+    rhythm = ids_of(api.get(URL, params={"track_id": catalog[0], "groups": "rhythm"}))
+    both = api.get(URL, params={"track_id": catalog[0], "groups": "timbre, rhythm"})
+    assert timbre != rhythm
+    assert both.json()["groups"] == ["timbre", "rhythm"]
+
+
+def test_breakdown_lists_all_six_groups(api, catalog):
+    body = api.get(URL, params={"track_id": catalog[0], "groups": "clap"}).json()
+    for result in body["results"]:
+        assert set(result["breakdown"]) == set(FEATURE_GROUPS)
+        assert result["score"] == pytest.approx(result["breakdown"]["clap"], abs=1e-6)
+
+
+def test_toggling_after_an_analysis_needs_no_new_analysis(api, catalog, itunes, analyzer):
+    song = itrack(50, itunes_genre="K-Pop")  # breaks the rules: analysed, kept in memory
+    itunes.catalog[song.itunes_track_id] = song
+    analysis_id = api.post(f"/api/analyze/itunes/{song.itunes_track_id}").json()["analysis_id"]
+    calls = len(analyzer.calls)
+    for groups in ("timbre", "rhythm,harmony", "clap"):
+        results = ids_of(api.get(URL, params={"analysis_id": analysis_id, "groups": groups}))
+        assert len(results) == 8  # every catalog song is a candidate (k=10 > 8)
+    assert len(analyzer.calls) == calls
+
+
+def test_expired_analysis_is_404_expired(api, catalog):
+    services = api.app.state.services
+    tick = Tick()
+    services.cache = AnalysisCache(60 * 60, 500, clock=tick)
+    analysis_id = services.cache.put(fake_features(seed=1).groups)
+    assert api.get(URL, params={"analysis_id": analysis_id}).status_code == 200
+    tick.now += 61 * 60
+    response = api.get(URL, params={"analysis_id": analysis_id})
+    assert response.status_code == 404
+    assert response.json()["error"] == "expired"
+
+
+def test_unknown_track_is_404_not_found(api, catalog):
+    response = api.get(URL, params={"track_id": 999_999})
+    assert response.status_code == 404
+    assert response.json()["error"] == "not_found"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"track_id": 1, "analysis_id": "abc"},
+        {"track_id": 1, "groups": ""},
+        {"track_id": 1, "groups": "timbre,melody"},
+        {"track_id": 1, "k": 0},
+        {"track_id": 1, "k": 51},
+    ],
+)
+def test_bad_parameters_are_422(api, catalog, params):
+    response = api.get(URL, params=params)
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid"
+
+
+def test_last_used_is_set_for_query_and_results(api, catalog, db_session_factory):
+    services = api.app.state.services
+    services.clock.now += timedelta(days=3)
+    returned = ids_of(api.get(URL, params={"track_id": catalog[0], "k": 3}))
+    with db_session_factory() as s:
+        used = dict(s.execute(select(Track.id, Track.last_used_at)).all())
+    touched = {i for i, at in used.items() if at == services.clock.now}
+    assert touched == {catalog[0], *returned}

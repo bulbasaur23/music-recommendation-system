@@ -1,8 +1,9 @@
 """Catalog queries and response mapping shared by the song endpoints (Task 9)."""
 
 from collections.abc import Iterable
+from datetime import datetime
 
-from sqlalchemy import func, literal, select
+from sqlalchemy import func, literal, select, update
 from sqlalchemy.orm import Session
 
 from app.api.schemas import SongOut
@@ -87,3 +88,17 @@ def song_out(song: Track | ItunesTrack) -> SongOut:
         preview_url=str(song.preview_url),
         track_view_url=str(song.track_view_url) if song.track_view_url else None,
     )
+
+
+def songs_by_id(session: Session, track_ids: Iterable[int]) -> dict[int, Track]:
+    ids = list(track_ids)
+    if not ids:
+        return {}
+    return {t.id: t for t in session.scalars(select(Track).where(Track.id.in_(ids)))}
+
+
+def touch_last_used(session: Session, track_ids: Iterable[int], now: datetime) -> None:
+    """One UPDATE for the whole set: eviction removes least recently used songs first."""
+    ids = sorted(set(track_ids))
+    if ids:
+        session.execute(update(Track).where(Track.id.in_(ids)).values(last_used_at=now))
