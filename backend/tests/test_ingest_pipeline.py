@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from app.audio.analyze import GROUP_DIMS
 from app.audio.errors import AudioTooShortError
 from app.audio.features import FEATURE_VERSION
-from app.db.models import IngestRun, Track, TrackFeatures
+from app.db.models import FailedIngest, IngestRun, Track, TrackFeatures
 from app.ingest.pipeline import (
     FeatureValidationError,
     Ingestor,
@@ -300,3 +300,25 @@ def test_unexpected_error_aborts_the_run_and_marks_it_failed(
         assert (run.tracks_added, run.tracks_failed) == (1, 0)  # progress before the abort
         assert run.finished_at is not None
         assert count(s, Track) == 1  # track 1 committed, track 3 never started
+
+
+def test_analyze_track_stores_nothing(db_session_factory, itunes, analyzer):
+    """Task 9: a song that breaks the catalog rules is analysed for one visitor only."""
+    track = itrack(1, itunes_genre="K-Pop")
+    itunes.catalog[track.itunes_track_id] = track
+    features = Ingestor(db_session_factory, itunes, analyzer).analyze_track(track)
+    assert set(features.groups) == set(GROUP_DIMS)
+    assert itunes.downloads == [str(track.preview_url)]
+    with db_session_factory() as s:
+        assert count(s, Track) == 0
+        assert count(s, FailedIngest) == 0
+
+
+def test_analyze_track_failure_records_no_backoff(db_session_factory, itunes, analyzer):
+    """A visitor's one-off analysis failing must not stop the crawl from trying the song."""
+    track = itrack(1)
+    analyzer.results["1.m4a"] = AudioTooShortError("only 1.2 s of audio")
+    with pytest.raises(AudioTooShortError):
+        Ingestor(db_session_factory, itunes, analyzer).analyze_track(track)
+    with db_session_factory() as s:
+        assert count(s, FailedIngest) == 0

@@ -226,13 +226,20 @@ class Ingestor:
                 )
             )
 
+    def analyze_track(self, track: ItunesTrack) -> AudioFeatures:
+        """Download, analyse and validate, storing nothing and recording no backoff
+        (Task 9: a song that breaks the catalog rules, analysed for one visitor).
+        Raises what the store path catches: `ItunesError`, `AudioError`, ..."""
+        # The temp file exists only inside this block; it is deleted on exit,
+        # whether analysis succeeds or raises (download_preview's `finally`).
+        with self._itunes.download_preview(str(track.preview_url)) as path:
+            features = self._analyze(path)
+        validate_features(features, self.feature_version)
+        return features
+
     def _fetch_analyze_store(self, track: ItunesTrack, source: str, start: float) -> IngestResult:
         try:
-            # The temp file exists only inside this block; it is deleted on exit,
-            # whether analysis succeeds or raises (download_preview's `finally`).
-            with self._itunes.download_preview(str(track.preview_url)) as path:
-                features = self._analyze(path)
-            validate_features(features, self.feature_version)
+            features = self.analyze_track(track)
         except ItunesUnavailableError as exc:
             # The network's fault, not the track's: no backoff, it stays a candidate
             return self._done(
