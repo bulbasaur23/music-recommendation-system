@@ -14,7 +14,7 @@ from sqlalchemy import Engine
 
 from app import __version__
 from app.api.errors import install_error_handlers
-from app.api.routes import health
+from app.api.routes import health, search
 from app.api.services import Services, build_services
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
@@ -95,6 +95,7 @@ def create_app(
     )
     install_error_handlers(app)
     app.include_router(health.router, prefix="/api")
+    app.include_router(search.router, prefix="/api")
     return app
 
 
