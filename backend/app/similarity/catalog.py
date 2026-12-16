@@ -7,10 +7,11 @@ list one song twice. Found in the real catalog: identical audio under two track 
 
 import logging
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.orm import Session
 
 from app.audio.analyze import GROUP_DIMS
@@ -76,8 +77,10 @@ class CatalogVectors:
         return len(self.track_ids)
 
 
-def load_catalog(session: Session, feature_version: int) -> CatalogVectors:
-    """Every song with features at `feature_version`, ordered by track id.
+def load_catalog(
+    session: Session, feature_version: int, track_ids: Collection[int] | None = None
+) -> CatalogVectors:
+    """Every song with features at `feature_version` (or only `track_ids`), by track id.
 
     A row with a wrong-sized or non-finite vector is skipped and logged: one bad row
     must not stop the API from starting (ingestion validates, so this means corruption).
@@ -91,6 +94,7 @@ def load_catalog(session: Session, feature_version: int) -> CatalogVectors:
         )
         .join(TrackFeatures)
         .where(TrackFeatures.feature_version == feature_version)
+        .where(Track.id.in_(list(track_ids)) if track_ids is not None else true())
         .order_by(Track.id)
     ).all()
 
