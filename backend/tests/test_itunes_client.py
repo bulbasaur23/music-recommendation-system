@@ -565,3 +565,73 @@ def test_top_song_ids_can_read_another_stores_chart(client):
     )
     assert client.top_song_ids(21, limit=3, country="GB") == []
     assert route.called
+
+
+# ------------------------------------------------------------------ preview check (Task 9)
+
+
+@respx.mock
+def test_preview_is_live_true_on_200(client, limiter):
+    route = respx.head(PREVIEW_URL).mock(return_value=httpx.Response(200))
+    assert client.preview_is_live(PREVIEW_URL) is True
+    assert route.call_count == 1
+    assert limiter.calls == 0  # Apple's audio server, not the rate-limited Search API
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [403, 404, 410])
+def test_preview_is_live_false_when_gone(client, status):
+    respx.head(PREVIEW_URL).mock(return_value=httpx.Response(status))
+    assert client.preview_is_live(PREVIEW_URL) is False
+
+
+@respx.mock
+def test_preview_is_live_falls_back_to_ranged_get_on_405(client):
+    respx.head(PREVIEW_URL).mock(return_value=httpx.Response(405))
+    get = respx.get(PREVIEW_URL).mock(return_value=httpx.Response(206, content=b"\0"))
+    assert client.preview_is_live(PREVIEW_URL) is True
+    assert get.calls.last.request.headers["Range"] == "bytes=0-0"
+
+
+@respx.mock
+def test_preview_check_network_error_is_unavailable_without_retries(client, sleeps):
+    route = respx.head(PREVIEW_URL).mock(side_effect=httpx.ConnectError("down"))
+    with pytest.raises(ItunesUnavailableError):
+        client.preview_is_live(PREVIEW_URL)
+    assert route.call_count == 1 and sleeps == []
+
+
+def test_preview_is_live_rejects_non_apple_urls(client):
+    with pytest.raises(ItunesError, match="untrusted"):
+        client.preview_is_live("https://evil.example.com/p.m4a")
+
+
+@respx.mock
+def test_request_path_client_gives_up_quickly_when_the_budget_is_used():
+    """Final review I2: the API's client waits at most a few seconds for a token, then
+    reports iTunes as unavailable instead of hanging the request."""
+    from app.core.config import Settings
+    from app.itunes.rate_limiter import TokenBucket
+
+    route = respx.get(f"{API}/search").mock(return_value=httpx.Response(200, json={"results": []}))
+    s = Settings(_env_file=None, itunes_requests_per_minute=20, itunes_burst=1)
+    c = ItunesClient.from_settings(s, request_path=True)
+    c._limiter = TokenBucket.per_minute(20, burst=1, clock=lambda: 0.0, sleep=lambda x: None)
+    try:
+        c.search("x")
+        with pytest.raises(ItunesUnavailableError):
+            c.search("y")
+    finally:
+        c.close()
+    assert route.call_count == 1
+    assert c._retry.max_attempts == 2 and c._retry.max_delay <= 2
+
+
+def test_crawl_client_still_waits_as_long_as_it_takes():
+    from app.core.config import Settings
+
+    c = ItunesClient.from_settings(Settings(_env_file=None))
+    try:
+        assert c._max_wait is None
+    finally:
+        c.close()

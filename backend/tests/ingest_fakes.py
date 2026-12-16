@@ -55,6 +55,25 @@ class FakeItunes:
         self.downloads: list[str] = []
         self.lookups: list[int] = []
         self.during_download = None  # optional hook, runs while the "file" exists
+        self.search_results: list[ItunesTrack] = []  # what search() returns (Task 9)
+        self.search_error: Exception | None = None
+        self.searches: list[str] = []
+        self.dead_previews: set[str] = set()  # preview URLs Apple no longer serves
+        self.preview_checks: list[str] = []
+        self.preview_check_error: Exception | None = None
+
+    def preview_is_live(self, url: str) -> bool:
+        self.preview_checks.append(url)
+        if self.preview_check_error:
+            raise self.preview_check_error
+        return url not in self.dead_previews
+
+    def search(self, term: str, limit: int = 10) -> list[ItunesTrack]:
+        self.searches.append(term)
+        self.api_calls += 1
+        if self.search_error:
+            raise self.search_error
+        return self.search_results[:limit]
 
     def _batches(self, ids: Iterable[int]) -> Iterator[list[int]]:
         unique = list(dict.fromkeys(ids))

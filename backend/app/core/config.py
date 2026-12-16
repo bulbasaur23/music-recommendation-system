@@ -83,8 +83,19 @@ class Settings(BaseSettings):
     chart_share: float = Field(default=0.25, ge=0, le=1)
     db_size_budget_mb: int = Field(default=500, gt=0)  # Supabase free tier
 
-    # Uploads
-    max_upload_mb: int = Field(default=25, gt=0, le=100)
+    # API (Task 9): limits for a small shared CPU
+    search_min_catalog_matches: int = Field(default=5, gt=0)  # fewer -> also ask iTunes
+    analysis_max_waiting: int = Field(default=3, ge=0)  # beyond 1 running + this: "busy"
+    visitor_analyses_per_minute: int = Field(default=5, gt=0)  # per client IP
+    analysis_cache_ttl_minutes: float = Field(default=60, gt=0)  # unstored songs/uploads
+    analysis_cache_max: int = Field(default=500, gt=0)
+    upload_max_mb: int = Field(default=25, gt=0, le=100)
+    index_check_minutes: float = Field(default=10, gt=0)  # did a crawl add songs?
+    # iTunes on the request path (final review): the 20/min budget is shared by everyone
+    visitor_itunes_per_minute: int = Field(default=10, gt=0)  # searches/lookups per IP
+    api_itunes_max_wait_seconds: float = Field(default=3, gt=0)  # else "unavailable"
+    preview_recheck_hours: float = Field(default=24, gt=0)  # a song with no preview
+    services_retry_seconds: float = Field(default=30, gt=0)  # failed startup load, doubling
 
     # CORS: allowed browser origins (Vite dev server by default)
     cors_origins: list[str] = ["http://localhost:5173"]

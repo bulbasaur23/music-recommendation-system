@@ -1,13 +1,14 @@
 """Health probes.
 
 - Liveness  ``/api/health``: is the process up and answering HTTP?
-- Readiness ``/api/ready``:  can it serve real traffic (database reachable)?
+- Readiness ``/api/ready``:  can it serve real traffic (database reachable, CLAP and
+  the similarity index loaded)?
 """
 
 import logging
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import Engine
@@ -31,6 +32,13 @@ class HealthResponse(BaseModel):
 class ReadyResponse(BaseModel):
     status: Literal["ready", "not_ready"]
     database: Literal["ok", "unreachable"]
+    services: Literal["loaded", "loading", "failed"]  # CLAP + similarity index (Task 9)
+
+
+def _services_state(request: Request) -> str:
+    if request.app.state.services is not None:
+        return "loaded"
+    return "failed" if request.app.state.services_error is not None else "loading"
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -41,14 +49,17 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> HealthRespon
 @router.get(
     "/ready",
     response_model=ReadyResponse,
-    responses={503: {"model": ReadyResponse, "description": "Database unreachable"}},
+    responses={503: {"model": ReadyResponse, "description": "Not ready (yet)"}},
 )
-def ready(engine: Annotated[Engine, Depends(get_engine)]):
+def ready(request: Request, engine: Annotated[Engine, Depends(get_engine)]):
+    services = _services_state(request)
     try:
         ping(engine)
+        database = "ok"
     except SQLAlchemyError as exc:
         logger.warning("readiness_failed", extra={"error": type(exc).__name__})
-        return JSONResponse(
-            status_code=503, content={"status": "not_ready", "database": "unreachable"}
-        )
-    return ReadyResponse(status="ready", database="ok")
+        database = "unreachable"
+    body = {"database": database, "services": services}
+    if database != "ok" or services != "loaded":
+        return JSONResponse(status_code=503, content={"status": "not_ready", **body})
+    return ReadyResponse(status="ready", **body)

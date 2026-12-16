@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import delete, func, select, text
-from sqlalchemy.orm import sessionmaker
 
 from app.db.models import Artist, FailedIngest, FeatureStats, IngestRun, Track
 from app.ingest.pipeline import Ingestor, Outcome, serialized
@@ -355,20 +354,6 @@ def test_a_second_crawl_is_locked_out(db_engine, db_session_factory, charts_itun
 
 
 # ------------------------------------------------------ parallel batches
-
-
-@pytest.fixture
-def committing_sessions(db_engine):
-    """Real commits on separate connections: threads must never share one connection,
-    so the rolled-back single-connection fixture can't be used here."""
-
-    def wipe():
-        with db_engine.begin() as conn:
-            conn.execute(text("TRUNCATE tracks, ingest_runs, failed_ingests CASCADE"))
-
-    wipe()
-    yield sessionmaker(bind=db_engine, expire_on_commit=False)
-    wipe()
 
 
 class SlowItunes(FakeItunes):

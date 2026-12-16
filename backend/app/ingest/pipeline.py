@@ -226,13 +226,20 @@ class Ingestor:
                 )
             )
 
+    def analyze_track(self, track: ItunesTrack) -> AudioFeatures:
+        """Download, analyse and validate, storing nothing and recording no backoff
+        (Task 9: a song that breaks the catalog rules, analysed for one visitor).
+        Raises what the store path catches: `ItunesError`, `AudioError`, ..."""
+        # The temp file exists only inside this block; it is deleted on exit,
+        # whether analysis succeeds or raises (download_preview's `finally`).
+        with self._itunes.download_preview(str(track.preview_url)) as path:
+            features = self._analyze(path)
+        validate_features(features, self.feature_version)
+        return features
+
     def _fetch_analyze_store(self, track: ItunesTrack, source: str, start: float) -> IngestResult:
         try:
-            # The temp file exists only inside this block; it is deleted on exit,
-            # whether analysis succeeds or raises (download_preview's `finally`).
-            with self._itunes.download_preview(str(track.preview_url)) as path:
-                features = self._analyze(path)
-            validate_features(features, self.feature_version)
+            features = self.analyze_track(track)
         except ItunesUnavailableError as exc:
             # The network's fault, not the track's: no backoff, it stays a candidate
             return self._done(
@@ -287,6 +294,21 @@ class Ingestor:
                 delete(FailedIngest).where(FailedIngest.itunes_track_id == track.itunes_track_id)
             )
         return track_id, bool(inserted)
+
+    def save_preview(self, track_id: int, song: ItunesTrack | None, now: datetime) -> str | None:
+        """Task 9 preview refresh: store iTunes' current preview link for a song, or mark
+        it as having none (`song` is None: iTunes no longer has it). Returns the link."""
+        if song is None:
+            values = {"preview_missing_at": now}
+        else:
+            values = {
+                "preview_url": str(song.preview_url),
+                "artwork_url": str(song.artwork_url) if song.artwork_url else None,
+                "preview_missing_at": None,
+            }
+        with self._sessions.begin() as session:
+            session.execute(update(Track).where(Track.id == track_id).values(**values))
+        return values.get("preview_url")
 
     def record_failure(self, itunes_track_id: int, error: str) -> None:
         """Remember a failure; each repeat doubles the wait before the next retry.

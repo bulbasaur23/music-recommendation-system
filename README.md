@@ -6,6 +6,17 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 
 > 🚧 Work in progress. See [`obsidian-vault/STATUS.md`](obsidian-vault/STATUS.md) for current progress and [`obsidian-vault/PROJECT_IDEA.md`](obsidian-vault/PROJECT_IDEA.md) for the idea.
 
+## API
+| Endpoint | What it does |
+|---|---|
+| `GET /api/search?q=` | catalog matches (fuzzy), iTunes when the catalog has fewer than 5; 404 when neither has it |
+| `POST /api/analyze/itunes/{id}` | analyse an iTunes song: stored if it fits the catalog (English originals), otherwise kept in memory for an hour |
+| `POST /api/analyze/upload` | analyse an uploaded file (≤ 25 MB); never stored, deleted after analysis |
+| `GET /api/recommendations` | `track_id` or `analysis_id`, `groups=` switches, `k` 1–50; scores with a per-group breakdown |
+| `POST /api/tracks/{id}/preview` | repair a preview link that stopped playing |
+
+Errors share one shape: `{"error": "<code>", "message": "<text>"}`. Analyses run one at a time (up to 3 waiting, then 503 `busy`), 5 per minute per visitor; iTunes searches and lookups are capped at 10 per minute per visitor (Apple allows the whole server about 20).
+
 ## Run locally
 ```bash
 docker compose up -d --wait db                 # Postgres 16 + pgvector (localhost:5435)

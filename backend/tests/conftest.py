@@ -1,4 +1,7 @@
 import os
+import time
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -9,9 +12,13 @@ from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.analysis_cache import AnalysisCache
+from app.api.limits import AnalysisGate, VisitorLimiter
+from app.api.services import Services
 from app.core.config import Settings
 from app.ingest.pipeline import Ingestor
 from app.main import create_app
+from app.similarity.live import LiveIndex
 from tests.ingest_fakes import FakeAnalyzer, FakeItunes
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -30,7 +37,7 @@ def settings() -> Settings:
 @pytest.fixture
 def client(settings: Settings):
     # "with" runs the lifespan (startup/shutdown) just like a real server
-    with TestClient(create_app(settings)) as c:
+    with TestClient(create_app(settings, services_factory=stub_services)) as c:
         yield c
 
 
@@ -138,3 +145,111 @@ def analyzer() -> FakeAnalyzer:
 @pytest.fixture
 def ingestor(db_session_factory, itunes, analyzer) -> Ingestor:
     return Ingestor(db_session_factory, itunes, analyzer)
+
+
+# ---------------------------------------------------------------- API (Task 9)
+
+
+class FakeNow:
+    """A settable wall clock for `Services.clock` (last_used_at, preview_missing_at)."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+class StubIndex:
+    """Stands in for LiveIndex where a test needs no catalog."""
+
+    def __init__(self) -> None:
+        self.refreshes = 0
+
+    def refresh_if_changed(self) -> bool:
+        self.refreshes += 1
+        return False
+
+
+def stub_services(settings: Settings, engine=None) -> Services:
+    """Services for tests that never touch songs (health, startup, error shape)."""
+    return Services(
+        sessions=None,
+        itunes=None,
+        ingestor=None,
+        analyze=None,
+        index=StubIndex(),
+        cache=AnalysisCache(60, 10),
+        gate=AnalysisGate(0),
+        limiter=VisitorLimiter(5),
+        itunes_limiter=VisitorLimiter(10),
+        settings=settings,
+        clock=FakeNow(),
+    )
+
+
+def wait_for_services(client: TestClient, timeout: float = 10) -> Services:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        services = client.app.state.services
+        if services is not None:
+            return services
+        time.sleep(0.01)  # a failed load is retried, so an error alone isn't final
+    if client.app.state.services_error is not None:
+        raise client.app.state.services_error
+    raise TimeoutError("services did not load")
+
+
+@pytest.fixture
+def api_settings() -> Settings:
+    return Settings(_env_file=None, environment="test", database_url=TEST_DATABASE_URL)
+
+
+@contextmanager
+def make_api(sessions, itunes, analyzer, settings: Settings):
+    """The real app over `sessions`, with fake iTunes and analyser; services loaded."""
+
+    def factory(s: Settings, engine) -> Services:
+        index = LiveIndex(sessions)
+        index.load()
+        return Services(
+            sessions=sessions,
+            itunes=itunes,
+            ingestor=Ingestor(sessions, itunes, analyzer),
+            analyze=analyzer,
+            index=index,
+            cache=AnalysisCache(s.analysis_cache_ttl_minutes * 60, s.analysis_cache_max),
+            gate=AnalysisGate(s.analysis_max_waiting),
+            limiter=VisitorLimiter(s.visitor_analyses_per_minute),
+            itunes_limiter=VisitorLimiter(s.visitor_itunes_per_minute),
+            settings=s,
+            clock=FakeNow(),
+        )
+
+    with TestClient(create_app(settings, services_factory=factory)) as client:
+        wait_for_services(client)
+        yield client
+
+
+@pytest.fixture
+def api(db_session_factory, itunes, analyzer, api_settings):
+    """The real app over the rolled-back test DB, with fake iTunes and analyser.
+
+    Songs added to the DB after startup reach the index via `services.index.load()`.
+    """
+    with make_api(db_session_factory, itunes, analyzer, api_settings) as client:
+        yield client
+
+
+@pytest.fixture
+def committing_sessions(db_engine):
+    """Real commits on separate connections: threads must never share one connection,
+    so the rolled-back single-connection fixture can't be used here."""
+
+    def wipe():
+        with db_engine.begin() as conn:
+            conn.execute(text("TRUNCATE tracks, ingest_runs, failed_ingests CASCADE"))
+
+    wipe()
+    yield sessionmaker(bind=db_engine, expire_on_commit=False)
+    wipe()
