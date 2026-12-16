@@ -29,6 +29,7 @@ Whenever anything in the project changes, update **every** affected markdown fil
 - Threads never share a DB connection or session (one session per call via `sessionmaker`); CPU-bound analysis is wrapped in `serialized()` (one at a time), only downloads run in parallel. The crawl takes the Postgres advisory lock (`advisory_lock()`) on a dedicated AUTOCOMMIT connection; the worker needs a direct/session-mode DB connection, never a transaction-mode pooler.
 - GitHub Actions: pass workflow inputs to scripts through `env:` variables, never `${{ }}` inside `run:`.
 - Schema changes only via new Alembic migrations (never edit an applied one); wrap constraint names in `op.f()`.
+- `track_features.clap` is `halfvec` (16-bit, Task 8c); the other five groups stay `vector` (float32: their values fall outside float16's range). Before changing any vector's storage precision, run `scripts/precision_check.py` (`simulate`, or `snapshot` + `compare`) against the written pass mark, and recompute stats afterwards.
 - Don't write files with PowerShell 5.1 `Set-Content` (it adds a BOM that breaks TOML). Use the editor tools or bash.
 
 ## Commands
@@ -50,7 +51,8 @@ Whenever anything in the project changes, update **every** affected markdown fil
     - `catalog.py`: `load_catalog` (current `FEATURE_VERSION` only), `song_key` (drops a bracket/" - " suffix only if all of it is a release marker);
     - `index.py`: `SimilarityIndex` (immutable; z-score → unit length per group; score = mean cosine over the enabled groups; breakdown of all 6 groups; skips the query and its duplicate releases), `build_index(sessions)`, `TrackNotIndexedError`;
     - tests: `test_similarity_index.py` (no DB), `test_similarity_store.py`.
-  - `migrations/versions/0002_failed_ingests.py`: `failed_ingests` (attempts, `next_retry_at`)
+  - `migrations/versions/0002_failed_ingests.py`: `failed_ingests` (attempts, `next_retry_at`); `0003`/`0004`: artists, eviction, rank owner (8b); `0005_clap_halfvec.py`: CLAP as `halfvec` (8c)
+  - `scripts/precision_check.py`: does lower storage precision change top-10 rankings? (`simulate` / `snapshot` / `compare`)
 - `.github/workflows/crawl.yml`: catalog crawl every 6 h + manual; runs only if repo variable `CRAWL_ENABLED=true` and secret `MUSICREC_DATABASE_URL` exist (Task 11); caches the HF model by revision; `HF_HUB_OFFLINE=1` on cache hit
 - `docker-compose.yml`: local Postgres 16 + pgvector on **localhost:5435**
 - `.github/workflows/ci.yml`: ruff, `alembic upgrade head && alembic check`, pytest (pgvector service container) on push

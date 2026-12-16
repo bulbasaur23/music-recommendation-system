@@ -47,7 +47,11 @@ def test_new_track_is_added_with_all_six_feature_groups(ingestor, db_session_fac
         for group, dim in GROUP_DIMS.items():
             stored = np.asarray(getattr(row, group))
             assert stored.shape == (dim,)
-            np.testing.assert_allclose(stored, expected.groups[group], rtol=1e-6)
+            if group == "clap":  # stored as halfvec (Task 8c): float16's rounding, exactly
+                half = expected.groups[group].astype(np.float16).astype(np.float32)
+                np.testing.assert_array_equal(stored.astype(np.float32), half)
+            else:
+                np.testing.assert_allclose(stored, expected.groups[group], rtol=1e-6)
         assert row.raw == {"tempo_bpm": 120.0, "key": "C major"}
 
 
