@@ -83,6 +83,15 @@ class Settings(BaseSettings):
     chart_share: float = Field(default=0.25, ge=0, le=1)
     db_size_budget_mb: int = Field(default=500, gt=0)  # Supabase free tier
 
+    # API (Task 9): limits for a small shared CPU
+    search_min_catalog_matches: int = Field(default=5, gt=0)  # fewer -> also ask iTunes
+    analysis_max_waiting: int = Field(default=3, ge=0)  # beyond 1 running + this: "busy"
+    visitor_analyses_per_minute: int = Field(default=5, gt=0)  # per client IP
+    analysis_cache_ttl_minutes: float = Field(default=60, gt=0)  # unstored songs/uploads
+    analysis_cache_max: int = Field(default=500, gt=0)
+    upload_max_mb: int = Field(default=25, gt=0)
+    index_check_minutes: float = Field(default=10, gt=0)  # did a crawl add songs?
+
     # Uploads
     max_upload_mb: int = Field(default=25, gt=0, le=100)
 

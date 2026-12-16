@@ -235,3 +235,14 @@ def test_track_remembers_whose_top_list_ranked_it(db):
     db.flush()
     db.refresh(track)
     assert (track.itunes_artist_id, track.ranked_for_artist_id) == (1482429034, 1500139475)
+
+
+def test_tracks_have_preview_missing_at(db):
+    """Task 9: when iTunes no longer has a song's preview, the song is marked, not deleted."""
+    row = db.execute(
+        text(
+            "SELECT data_type, is_nullable FROM information_schema.columns "
+            "WHERE table_name = 'tracks' AND column_name = 'preview_missing_at'"
+        )
+    ).one_or_none()
+    assert row == ("timestamp with time zone", "YES")

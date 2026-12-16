@@ -75,6 +75,8 @@ class Track(Base):
     # artist (itunes_artist_id) but can be in a co-artist's top list (Task 8b).
     ranked_for_artist_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Task 9
+    # Set when iTunes no longer has a working preview for the song (Task 9)
+    preview_missing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     features: Mapped[list["TrackFeatures"]] = relationship(
         back_populates="track", cascade="all, delete-orphan", passive_deletes=True
