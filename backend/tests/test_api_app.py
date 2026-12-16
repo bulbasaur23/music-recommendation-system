@@ -109,3 +109,32 @@ def test_index_refresh_thread_stops_on_shutdown():
         thread = app.state.refresh_thread
     thread.join(timeout=5)
     assert not thread.is_alive()
+
+
+def test_warm_up_runs_a_full_analysis_so_clap_is_loaded():
+    """The warm-up must get past librosa's minimum length, or CLAP never loads and the
+    first visitor waits for it (found in the Task 9 live run)."""
+    import tempfile
+    from pathlib import Path
+
+    import numpy as np
+
+    from app.api.services import _warm_up
+    from app.audio.clap import ClapEmbedder
+    from app.ingest.pipeline import make_analyzer
+    from tests.test_audio_clap import FakeBackend
+
+    embedded = []
+
+    class Backend512(FakeBackend):
+        def embed_audio(self, chunks):
+            embedded.append(len(chunks))
+            return np.tile(np.eye(512)[0], (len(chunks), 1))
+
+        def embed_text(self, texts):
+            return np.tile(np.eye(512)[1], (len(texts), 1))
+
+    before = set(Path(tempfile.gettempdir()).glob("musicrec-warmup-*"))
+    assert _warm_up(make_analyzer(ClapEmbedder(Backend512))) is True
+    assert embedded  # CLAP actually ran
+    assert set(Path(tempfile.gettempdir()).glob("musicrec-warmup-*")) <= before
