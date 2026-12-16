@@ -1,0 +1,71 @@
+"""GET /api/recommendations: the top k songs like a catalog song or an analysis (Task 9).
+
+Milliseconds: one matrix-vector product per enabled group over the in-memory index.
+The page calls it again whenever a switch changes; nothing is re-analysed.
+"""
+
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+
+from app.api.deps import get_services
+from app.api.errors import ApiError
+from app.api.queries import song_out, songs_by_id, touch_last_used
+from app.api.schemas import RecommendationOut, RecommendationsOut
+from app.api.services import Services
+from app.db.models import FEATURE_GROUPS
+from app.similarity.index import TrackNotIndexedError, validate_groups
+
+logger = logging.getLogger(__name__)
+router = APIRouter(tags=["songs"])
+
+
+def _parse_groups(groups: str | None) -> tuple[str, ...]:
+    if groups is None:
+        return FEATURE_GROUPS
+    names = [g.strip() for g in groups.split(",") if g.strip()]
+    try:
+        return validate_groups(names)
+    except ValueError as exc:
+        raise ApiError(422, "invalid", f"groups: {exc}") from None
+
+
+@router.get("/recommendations", response_model=RecommendationsOut)
+def recommendations(
+    services: Annotated[Services, Depends(get_services)],
+    track_id: Annotated[int | None, Query(gt=0)] = None,
+    analysis_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+    groups: Annotated[str | None, Query(description="comma-separated, default all six")] = None,
+    k: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> RecommendationsOut:
+    if (track_id is None) == (analysis_id is None):
+        raise ApiError(422, "invalid", "Give exactly one of track_id and analysis_id.")
+    enabled = _parse_groups(groups)
+    index = services.index.current  # one immutable snapshot for this request
+
+    if track_id is not None:
+        try:
+            hits = index.similar_to_track(track_id, groups=enabled, k=k)
+        except TrackNotIndexedError:
+            raise ApiError(404, "not_found", "We couldn't find that song.") from None
+    else:
+        raw = services.cache.get(analysis_id)
+        if raw is None:
+            raise ApiError(404, "expired", "That analysis has expired. Analyse the song again.")
+        hits = index.similar_to_features(raw, groups=enabled, k=k)
+
+    with services.sessions() as session:
+        tracks = songs_by_id(session, [h.track_id for h in hits])
+        results = [
+            RecommendationOut(
+                song=song_out(tracks[h.track_id]), score=h.score, breakdown=h.breakdown
+            )
+            for h in hits
+            if h.track_id in tracks  # evicted since the index was built: skip it
+        ]
+        # Eviction keeps what visitors use: the song asked about and every song shown.
+        used = [r.song.track_id for r in results] + ([track_id] if track_id else [])
+        touch_last_used(session, used, services.clock())
+        session.commit()
+    return RecommendationsOut(results=results, groups=list(enabled))
