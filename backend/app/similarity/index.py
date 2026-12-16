@@ -84,6 +84,27 @@ class SimilarityIndex:
     def size(self) -> int:
         return len(self._ids)
 
+    def with_catalog(self, extra: CatalogVectors) -> "SimilarityIndex":
+        """A new index with `extra`'s songs added (a song already here is replaced), under
+        the same stats. This index is unchanged: readers holding it see no partial state."""
+        keep = ~np.isin(self._ids, extra.track_ids)
+        ids = np.concatenate([self._ids[keep], extra.track_ids.astype(np.int64)])
+        order = np.argsort(ids, kind="stable")  # keep rows in track-id order
+        new = object.__new__(SimilarityIndex)
+        new.stats = self.stats
+        new._ids = ids[order]
+        new._ids.setflags(write=False)
+        keys = [k for k, kept in zip(self._keys, keep, strict=True) if kept] + list(extra.song_keys)
+        new._keys = [keys[i] for i in order]
+        new._row_of = {int(t): i for i, t in enumerate(new._ids)}
+        new._matrices = {}
+        for g in FEATURE_GROUPS:
+            added = _zscore_unit(extra.groups[g], self.stats[g])
+            m = np.concatenate([self._matrices[g][keep], added])[order]
+            m.setflags(write=False)
+            new._matrices[g] = m
+        return new
+
     def matrix(self, group: str) -> np.ndarray:
         """The normalised (read-only) matrix of one group."""
         return self._matrices[group]
