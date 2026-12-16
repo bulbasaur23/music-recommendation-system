@@ -19,6 +19,9 @@ from tests.ingest_fakes import itrack
         ({"title": "Song (Live)"}, "marker"),
         ({"duration_ms": 45_000}, "short"),
         ({"title": "봄날"}, "script"),  # Hangul
+        ({"album": "Greatest Hits"}, "album"),  # final review I4: the crawl's album rules
+        ({"album": "Live at Wembley"}, "album"),
+        ({"album": "21"}, None),
     ],
 )
 def test_catalog_rejection(overrides, reason):

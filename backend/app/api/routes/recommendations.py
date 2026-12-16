@@ -48,7 +48,14 @@ def recommendations(
         try:
             hits = index.similar_to_track(track_id, groups=enabled, k=k)
         except TrackNotIndexedError:
-            raise ApiError(404, "not_found", "We couldn't find that song.") from None
+            # Search reads the database, so it can offer a song a crawl stored since the
+            # last index check. Add it now (a no-op if it isn't in the catalog) and retry.
+            services.index.add_tracks([track_id])
+            index = services.index.current
+            try:
+                hits = index.similar_to_track(track_id, groups=enabled, k=k)
+            except TrackNotIndexedError:
+                raise ApiError(404, "not_found", "We couldn't find that song.") from None
     else:
         raw = services.cache.get(analysis_id)
         if raw is None:

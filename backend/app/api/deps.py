@@ -23,6 +23,8 @@ def get_db(request: Request) -> Iterator[Session]:
 def get_services(request: Request) -> Services:
     services = request.app.state.services
     if services is None:
+        if request.app.state.services_error is not None:  # the loader is retrying
+            raise ApiError(503, "unavailable", "The server couldn't load its data and is retrying.")
         raise ApiError(503, "starting", "The server is starting up. Try again in a minute.")
     return services
 

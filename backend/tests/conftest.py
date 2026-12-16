@@ -182,6 +182,7 @@ def stub_services(settings: Settings, engine=None) -> Services:
         cache=AnalysisCache(60, 10),
         gate=AnalysisGate(0),
         limiter=VisitorLimiter(5),
+        itunes_limiter=VisitorLimiter(10),
         settings=settings,
         clock=FakeNow(),
     )
@@ -193,9 +194,9 @@ def wait_for_services(client: TestClient, timeout: float = 10) -> Services:
         services = client.app.state.services
         if services is not None:
             return services
-        if client.app.state.services_error is not None:
-            raise client.app.state.services_error
-        time.sleep(0.01)
+        time.sleep(0.01)  # a failed load is retried, so an error alone isn't final
+    if client.app.state.services_error is not None:
+        raise client.app.state.services_error
     raise TimeoutError("services did not load")
 
 
@@ -220,6 +221,7 @@ def make_api(sessions, itunes, analyzer, settings: Settings):
             cache=AnalysisCache(s.analysis_cache_ttl_minutes * 60, s.analysis_cache_max),
             gate=AnalysisGate(s.analysis_max_waiting),
             limiter=VisitorLimiter(s.visitor_analyses_per_minute),
+            itunes_limiter=VisitorLimiter(s.visitor_itunes_per_minute),
             settings=s,
             clock=FakeNow(),
         )

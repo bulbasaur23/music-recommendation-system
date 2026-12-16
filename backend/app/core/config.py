@@ -91,6 +91,11 @@ class Settings(BaseSettings):
     analysis_cache_max: int = Field(default=500, gt=0)
     upload_max_mb: int = Field(default=25, gt=0)
     index_check_minutes: float = Field(default=10, gt=0)  # did a crawl add songs?
+    # iTunes on the request path (final review): the 20/min budget is shared by everyone
+    visitor_itunes_per_minute: int = Field(default=10, gt=0)  # searches/lookups per IP
+    api_itunes_max_wait_seconds: float = Field(default=3, gt=0)  # else "unavailable"
+    preview_recheck_hours: float = Field(default=24, gt=0)  # a song with no preview
+    services_retry_seconds: float = Field(default=30, gt=0)  # failed startup load, doubling
 
     # Uploads
     max_upload_mb: int = Field(default=25, gt=0, le=100)

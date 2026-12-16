@@ -91,3 +91,15 @@ def test_concurrent_threads_cannot_overdraw_the_bucket():
 def test_invalid_configuration_is_rejected(rate, capacity):
     with pytest.raises(ValueError):
         TokenBucket(rate_per_second=rate, capacity=capacity)
+
+
+def test_acquire_with_max_wait_refuses_instead_of_waiting_long():
+    """Final review I2: a web request must not queue for minutes behind the shared budget."""
+    from app.itunes.rate_limiter import LimiterBusyError
+
+    bucket, clock = make_bucket(rpm=20, burst=1)  # one token every 3 s
+    assert bucket.acquire(max_wait=1.0) == 0
+    with pytest.raises(LimiterBusyError):
+        bucket.acquire(max_wait=1.0)  # needs 3 s
+    assert clock.sleeps == []
+    assert bucket.acquire(max_wait=5.0) == pytest.approx(3.0)  # the refused call took nothing

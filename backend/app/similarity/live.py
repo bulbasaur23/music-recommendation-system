@@ -66,9 +66,10 @@ class LiveIndex:
         with self._lock:
             with self._sessions() as session:
                 extra = load_catalog(session, self._feature_version, track_ids=track_ids)
-                version = catalog_version(session, self._feature_version)
             self.current = self.current.with_catalog(extra)
-            self._seen = version  # this change is already in the index
+            # `_seen` stays as it was: the version read now would also count songs a
+            # crawl stored meanwhile, and the next check would wrongly skip the rebuild.
+            # The cost: one rebuild after each on-demand addition.
 
     def refresh_if_changed(self) -> bool:
         """Rebuild if the catalog changed since the last build. Never raises: on error

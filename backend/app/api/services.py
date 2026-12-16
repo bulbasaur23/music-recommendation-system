@@ -44,7 +44,8 @@ class Services:
     index: LiveIndex
     cache: AnalysisCache
     gate: AnalysisGate
-    limiter: VisitorLimiter
+    limiter: VisitorLimiter  # analyses per visitor
+    itunes_limiter: VisitorLimiter  # iTunes searches/lookups per visitor (shared 20/min)
     settings: Settings
     clock: Callable[[], datetime] = utc_now
 
@@ -87,7 +88,7 @@ def build_services(settings: Settings, engine: Engine) -> Services:
     sessions = make_session_factory(engine)
     index = LiveIndex(sessions)
     index.load()  # first: a database problem fails fast, before the slow model load
-    itunes = ItunesClient.from_settings(settings)
+    itunes = ItunesClient.from_settings(settings, request_path=True)
     analyze = make_analyzer(ClapEmbedder.from_settings(settings))
     _warm_up(analyze)
     return Services(
@@ -105,5 +106,6 @@ def build_services(settings: Settings, engine: Engine) -> Services:
         cache=AnalysisCache(settings.analysis_cache_ttl_minutes * 60, settings.analysis_cache_max),
         gate=AnalysisGate(settings.analysis_max_waiting),
         limiter=VisitorLimiter(settings.visitor_analyses_per_minute),
+        itunes_limiter=VisitorLimiter(settings.visitor_itunes_per_minute),
         settings=settings,
     )

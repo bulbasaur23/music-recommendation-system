@@ -87,3 +87,42 @@ def test_itunes_hit_for_a_stored_song_returns_the_stored_song(api, db_session_fa
     body = api.get("/api/search", params={"q": "sly adele 2011"}).json()
     assert [s["track_id"] for s in body["catalog"]] == [stored]
     assert [s["title"] for s in body["itunes"]] == ["Rolling in the Deep"]
+
+
+def test_no_db_connection_is_held_while_asking_itunes(api, itunes):
+    """Final review I2: a slow iTunes call must not hold one of the pool's connections."""
+    from contextlib import contextmanager
+
+    services = api.app.state.services
+    inner, open_sessions, seen = services.sessions, [0], []
+
+    @contextmanager
+    def tracking():
+        open_sessions[0] += 1
+        try:
+            with inner() as session:
+                yield session
+        finally:
+            open_sessions[0] -= 1
+
+    services.sessions = tracking
+
+    def search(term, limit=10):
+        seen.append(open_sessions[0])
+        return [itrack(1, title="Hello", artist="Adele")]
+
+    itunes.search = search
+    assert api.get("/api/search", params={"q": "hello adele"}).status_code == 200
+    assert seen == [0]
+
+
+def test_itunes_fallback_is_limited_per_visitor(api, itunes):
+    """Final review I2: each fallback spends the shared 20/min iTunes budget."""
+    itunes.search_results = [itrack(1, title="Hello", artist="Adele")]
+    limit = api.app.state.services.settings.visitor_itunes_per_minute
+    for _ in range(limit):
+        assert api.get("/api/search", params={"q": "hello adele"}).status_code == 200
+    response = api.get("/api/search", params={"q": "hello adele"})
+    assert response.status_code == 429
+    assert response.json()["error"] == "rate_limited"
+    assert len(itunes.searches) == limit

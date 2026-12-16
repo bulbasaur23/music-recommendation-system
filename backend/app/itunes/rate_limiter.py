@@ -13,6 +13,10 @@ import time
 from collections.abc import Callable
 
 
+class LimiterBusyError(Exception):
+    """acquire(max_wait=...) would have had to wait longer than allowed."""
+
+
 class TokenBucket:
     def __init__(
         self,
@@ -40,8 +44,10 @@ class TokenBucket:
         self._tokens = min(self.capacity, self._tokens + (now - self._updated) * self.rate)
         self._updated = now
 
-    def acquire(self) -> float:
-        """Block until a token is available. Returns the seconds spent waiting."""
+    def acquire(self, max_wait: float | None = None) -> float:
+        """Block until a token is available. Returns the seconds spent waiting.
+        With `max_wait`, raise `LimiterBusyError` (taking nothing) instead of waiting
+        longer than that in total: a web request can't queue for minutes."""
         waited = 0.0
         while True:
             with self._lock:
@@ -50,6 +56,8 @@ class TokenBucket:
                     self._tokens -= 1
                     return waited
                 wait = (1 - self._tokens) / self.rate
+            if max_wait is not None and waited + wait > max_wait:
+                raise LimiterBusyError(f"would wait {waited + wait:.1f} s for the rate limit")
             # Sleep OUTSIDE the lock so other threads can still check/refill
             self._sleep(wait)
             waited += wait

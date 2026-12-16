@@ -138,3 +138,33 @@ def test_warm_up_runs_a_full_analysis_so_clap_is_loaded():
     assert _warm_up(make_analyzer(ClapEmbedder(Backend512))) is True
     assert embedded  # CLAP actually ran
     assert set(Path(tempfile.gettempdir()).glob("musicrec-warmup-*")) <= before
+
+
+def test_failed_service_load_is_retried(db_engine):
+    """Final review I3: one failed load (DB or Hub hiccup) must not need a manual restart."""
+    calls = []
+
+    def flaky(s, engine):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("database not reachable yet")
+        return stub_services(s)
+
+    with TestClient(create_app(settings(services_retry_seconds=0.05), flaky)) as client:
+        wait_for_services(client)
+        assert client.get("/api/ready").status_code == 200
+        assert client.app.state.services_error is None
+    assert len(calls) == 2
+
+
+def test_song_routes_say_unavailable_while_loading_keeps_failing(db_engine):
+    def broken(s, engine):
+        raise RuntimeError("CLAP download failed")
+
+    with TestClient(create_app(settings(), services_factory=broken)) as client:
+        deadline = time.monotonic() + 5
+        while client.app.state.services_error is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        response = client.get("/api/search", params={"q": "hello"})
+    assert response.status_code == 503
+    assert response.json()["error"] == "unavailable"
