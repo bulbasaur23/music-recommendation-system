@@ -124,3 +124,13 @@ def test_song_stored_since_the_last_refresh_is_recommendable(api, catalog, db_se
     new = store_song(db_session_factory, 50, "Fresh", artist="Crawled")  # no reload
     results = ids_of(api.get(URL, params={"track_id": new, "k": 3}))
     assert len(results) == 3 and new not in results
+
+
+def test_touch_false_leaves_last_used_alone(api, catalog, db_session_factory):
+    """Task 10: the hero tour asks for recommendations by itself; that isn't 'use'."""
+    services = api.app.state.services
+    services.clock.now += timedelta(days=3)
+    ids_of(api.get(URL, params={"track_id": catalog[0], "k": 3, "touch": "false"}))
+    with db_session_factory() as s:
+        used = s.scalars(select(Track.last_used_at)).all()
+    assert services.clock.now not in used

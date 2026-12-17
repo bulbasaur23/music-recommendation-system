@@ -6,9 +6,9 @@ from datetime import datetime
 from sqlalchemy import func, literal, select, update
 from sqlalchemy.orm import Session
 
-from app.api.schemas import SongOut
+from app.api.schemas import MapPoint, SongOut
 from app.audio.features import FEATURE_VERSION
-from app.db.models import Track, TrackFeatures
+from app.db.models import Track, TrackFeatures, TrackMap
 from app.itunes.models import ItunesTrack
 from app.similarity.catalog import song_key
 
@@ -64,9 +64,10 @@ def catalog_by_key(session: Session, songs: Iterable[ItunesTrack]) -> dict[str, 
     return found
 
 
-def song_out(song: Track | ItunesTrack) -> SongOut:
+def song_out(song: Track | ItunesTrack, point: MapPoint | None = None) -> SongOut:
     if isinstance(song, Track):
         return SongOut(
+            map=point,
             track_id=song.id,
             itunes_track_id=song.itunes_track_id,
             title=song.title,
@@ -88,6 +89,19 @@ def song_out(song: Track | ItunesTrack) -> SongOut:
         preview_url=str(song.preview_url),
         track_view_url=str(song.track_view_url) if song.track_view_url else None,
     )
+
+
+def map_points(session: Session, track_ids: Iterable[int]) -> dict[int, MapPoint]:
+    """Map positions of these songs (current feature maths only); missing = not laid out."""
+    ids = list(set(track_ids))
+    if not ids:
+        return {}
+    rows = session.execute(
+        select(TrackMap.track_id, TrackMap.x, TrackMap.y)
+        .where(TrackMap.track_id.in_(ids))
+        .where(TrackMap.feature_version == FEATURE_VERSION)
+    )
+    return {t: MapPoint(x=x, y=y) for t, x, y in rows}
 
 
 def songs_by_id(session: Session, track_ids: Iterable[int]) -> dict[int, Track]:

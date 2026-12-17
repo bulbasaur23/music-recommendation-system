@@ -26,7 +26,7 @@ from fastapi import Path as PathParam
 from app.api.deps import get_services, visitor_ip
 from app.api.errors import ApiError, itunes_limited
 from app.api.limits import BusyError
-from app.api.queries import catalog_by_key, song_out
+from app.api.queries import catalog_by_key, map_points, song_out
 from app.api.schemas import AnalyzeOut
 from app.api.services import Services
 from app.audio.errors import AudioError
@@ -70,7 +70,10 @@ def analysis_slot(services: Services, visitor: str) -> Iterator[None]:
 def _stored(services: Services, track_id: int) -> AnalyzeOut:
     with services.sessions() as session:
         track = session.get(Track, track_id)
-        return AnalyzeOut(track_id=track_id, analysis_id=None, song=song_out(track), stored=True)
+        point = map_points(session, [track_id]).get(track_id)
+        return AnalyzeOut(
+            track_id=track_id, analysis_id=None, song=song_out(track, point), stored=True
+        )
 
 
 @router.post("/analyze/itunes/{itunes_track_id}", response_model=AnalyzeOut)

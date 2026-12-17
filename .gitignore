@@ -50,3 +50,6 @@ CLAUDE.md
 
 # ---- Claude Code local settings ----
 .claude/settings.local.json
+
+# ---- Local scratch: plan ledgers, brainstorm mockups ----
+.superpowers/

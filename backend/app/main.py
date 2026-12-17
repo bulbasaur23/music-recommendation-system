@@ -15,7 +15,9 @@ from sqlalchemy import Engine
 from app import __version__
 from app.api.body_limit import BodyLimitMiddleware
 from app.api.errors import install_error_handlers
+from app.api.map_cache import MapCache
 from app.api.routes import analyze, health, recommendations, search, tracks
+from app.api.routes import map as map_route
 from app.api.services import Services, build_services
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
@@ -101,6 +103,7 @@ def create_app(
     )
     app.state.settings = settings
     app.state.services_factory = services_factory or build_services
+    app.state.map_cache = MapCache()
     app.dependency_overrides[get_settings] = lambda: settings
 
     app.add_middleware(
@@ -119,6 +122,7 @@ def create_app(
     app.include_router(analyze.router, prefix="/api")
     app.include_router(recommendations.router, prefix="/api")
     app.include_router(tracks.router, prefix="/api")
+    app.include_router(map_route.router, prefix="/api")
     return app
 
 

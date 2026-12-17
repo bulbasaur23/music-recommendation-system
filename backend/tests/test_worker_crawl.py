@@ -806,3 +806,39 @@ def test_a_zero_chart_share_keeps_releases_first(db_engine, db_session_factory, 
     )
 
     assert report.candidates_by_reason == {"release": 4}
+
+
+# ------------------------------------------------------------------ song map (Task 10)
+
+
+def _prefill(sessions, count: int) -> None:
+    from tests.test_map_store import add_song
+
+    with sessions() as s:
+        for n in range(1, count + 1):
+            add_song(s, n)
+        s.commit()
+
+
+def test_crawl_refreshes_the_map(db_engine, db_session_factory, charts_itunes):
+    _prefill(db_session_factory, 8)
+
+    report = run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    assert report.map_tracks == 12  # 8 already stored + the 4 it added
+    assert summarise(report)["map_tracks"] == 12
+
+
+def test_crawl_survives_map_failure(
+    db_engine, db_session_factory, charts_itunes, monkeypatch, caplog
+):
+    _prefill(db_session_factory, 8)
+
+    def out_of_memory(*args, **kwargs):
+        raise MemoryError
+
+    monkeypatch.setattr("app.similarity.map_store.recompute_map", out_of_memory)
+    report = run_crawl(db_engine, db_session_factory, charts_itunes)
+
+    assert report.stats_tracks == 12 and report.map_tracks == 0
+    assert "map_refresh_failed" in caplog.text

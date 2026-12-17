@@ -1,6 +1,13 @@
-"""Response models of the song endpoints (Task 9)."""
+"""Response models of the song endpoints (Task 9) and the song map (Task 10)."""
+
+from datetime import datetime
 
 from pydantic import BaseModel
+
+
+class MapPoint(BaseModel):
+    x: float  # 0..1, left to right
+    y: float  # 0..1, top to bottom
 
 
 class SongOut(BaseModel):
@@ -13,6 +20,9 @@ class SongOut(BaseModel):
     artwork_url: str | None
     preview_url: str | None  # None: iTunes no longer has a working preview
     track_view_url: str | None
+    map: MapPoint | None = (
+        None  # None: not laid out yet (stored since the last layout) or iTunes-only
+    )
 
 
 class SearchOut(BaseModel):
@@ -42,3 +52,24 @@ class RecommendationsOut(BaseModel):
 
 class PreviewOut(BaseModel):
     preview_url: str | None
+
+
+class MapSongs(BaseModel):
+    """One list per field, same order (a column layout: about half the size of a list
+    of objects for 3,000 songs, because the keys aren't repeated)."""
+
+    id: list[int]
+    x: list[float]
+    y: list[float]
+    nearest: list[int | None]  # the song's top recommendation (all switches on), if any
+    title: list[str]
+    artist: list[str]
+    artwork_url: list[str | None]
+    itunes_genre: list[str | None]
+    tour: list[bool]  # the hero's tour visits these: famous artists' top 10 and charting songs
+
+
+class MapOut(BaseModel):
+    total: int  # songs in the catalog (the map sends a sample of at most map_sample_size)
+    computed_at: datetime | None  # None: no layout yet
+    songs: MapSongs

@@ -1,5 +1,7 @@
 """Integration tests against a real Postgres + pgvector (the migrated test DB)."""
 
+from datetime import UTC, datetime
+
 import numpy as np
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -16,6 +18,7 @@ from app.db.models import (
     FeatureStats,
     Track,
     TrackFeatures,
+    TrackMap,
 )
 
 
@@ -246,3 +249,38 @@ def test_tracks_have_preview_missing_at(db):
         )
     ).one_or_none()
     assert row == ("timestamp with time zone", "YES")
+
+
+def test_track_map_follows_track_deletes(db):
+    """Task 10: a deleted song takes its map row with it (cascade), and songs whose
+    closest match it was point at nothing (SET NULL), never at a missing id."""
+    now = datetime(2026, 12, 17, tzinfo=UTC)
+    a, b = make_track(itunes_track_id=1), make_track(itunes_track_id=2)
+    db.add_all([a, b])
+    db.flush()
+    db.add_all(
+        [
+            TrackMap(
+                track_id=a.id,
+                feature_version=1,
+                x=0.1,
+                y=0.2,
+                nearest_track_id=b.id,
+                computed_at=now,
+            ),
+            TrackMap(
+                track_id=b.id,
+                feature_version=1,
+                x=0.3,
+                y=0.4,
+                nearest_track_id=a.id,
+                computed_at=now,
+            ),
+        ]
+    )
+    db.flush()
+    a_id, b_id = a.id, b.id
+    db.execute(text("DELETE FROM tracks WHERE id = :id"), {"id": b_id})
+    db.expire_all()
+    assert db.get(TrackMap, b_id) is None
+    assert db.get(TrackMap, a_id).nearest_track_id is None

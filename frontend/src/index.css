@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* Self-hosted type: Bricolage Grotesque (display), Atkinson Hyperlegible (text) */
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource/atkinson-hyperlegible/400.css";
+@import "@fontsource/atkinson-hyperlegible/700.css";
+
+@theme inline {
+  --font-heading: 'Bricolage Grotesque Variable', ui-sans-serif, sans-serif;
+  --font-sans: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-link: var(--theme-secondary);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * The theme's colours arrive as --theme-* variables, set on <html> by ThemeProvider
+ * from src/theme/palettes.ts (the one source of truth). The values below are Hashita's
+ * (the default theme),
+ * so the first paint before the script runs is already on-theme.
+ */
+:root {
+  color-scheme: dark;
+  --theme-bg: #151419;
+  --theme-surface: #1e2a73;
+  --theme-text: #f8e9d1;
+  --theme-muted: #c2b6a2;
+  --theme-accent: #d0a85f;
+  --theme-on-accent: #151419;
+  --theme-secondary: #8b5499;
+
+  --background: var(--theme-bg);
+  --foreground: var(--theme-text);
+  --card: var(--theme-surface);
+  --card-foreground: var(--theme-text);
+  --popover: var(--theme-surface);
+  --popover-foreground: var(--theme-text);
+  --primary: var(--theme-accent);
+  --primary-foreground: var(--theme-on-accent);
+  --secondary: var(--theme-surface);
+  --secondary-foreground: var(--theme-text);
+  --muted: var(--theme-surface);
+  --muted-foreground: var(--theme-muted);
+  --accent: color-mix(in oklab, var(--theme-surface) 80%, var(--theme-text));
+  --accent-foreground: var(--theme-text);
+  --destructive: #ff8a80;
+  --border: color-mix(in oklab, var(--theme-text) 22%, transparent);
+  --input: color-mix(in oklab, var(--theme-text) 28%, transparent);
+  --ring: var(--theme-accent);
+  --radius: 0.625rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-heading;
+    text-wrap: balance;
+  }
+  /* Keyboard focus is always visible, in the accent colour */
+  :focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -46,3 +46,39 @@ jobs:
         run: uv run alembic upgrade head && uv run alembic check
       - name: Test
         run: uv run pytest
+      # The frontend's API types are generated from this API: fail if they're out of date
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend API types match the API (run `npm run gen:api` in frontend/ if this fails)
+        run: |
+          npm ci --prefix ../frontend
+          uv run python scripts/export_openapi.py ../frontend/node_modules/.tmp/openapi.json
+          cd ../frontend
+          npx openapi-typescript node_modules/.tmp/openapi.json -o src/api/schema.d.ts
+          git diff --exit-code src/api/schema.d.ts
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies (exact versions from package-lock.json)
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build

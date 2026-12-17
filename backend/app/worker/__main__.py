@@ -17,6 +17,7 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.audio.clap import ClapEmbedder
@@ -26,6 +27,7 @@ from app.db.session import make_engine, make_session_factory
 from app.ingest.pipeline import Ingestor, make_analyzer
 from app.itunes.client import ItunesClient
 from app.itunes.genres import CHART_GENRES
+from app.similarity.map_store import recompute_map, safe_refresh_map
 from app.similarity.stats import recompute_stats, refresh_stats_if_stale
 from app.worker.crawl import CrawlReport, advisory_lock, crawl
 from app.worker.evict import EvictSettings, evict
@@ -55,6 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("stats", help="recompute feature_stats (z-score mean/std) from the catalog")
     e = commands.add_parser("evict", help="delete least recently used songs above the catalog cap")
     e.add_argument("--dry-run", action="store_true", help="report what would go, delete nothing")
+    commands.add_parser("map", help="recompute the 2D song map (track_map) from the catalog")
     return parser
 
 
@@ -69,6 +72,33 @@ def run_stats() -> int:
         engine.dispose()
     print(json.dumps({"stats_tracks": tracks}))
     return 0
+
+
+def run_map() -> int:
+    """Recompute the song map now (crawls and evictions do this when it is stale)."""
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+    engine = make_engine(settings.database_url)
+    try:
+        result = map_now(make_session_factory(engine), engine=engine)
+    finally:
+        engine.dispose()
+    print(json.dumps(result))
+    return 1 if result.get("locked_out") else 0
+
+
+def map_now(
+    sessions: sessionmaker[Session], *, engine: Engine | None = None
+) -> dict[str, int | bool]:
+    """Recompute the map. With `engine`, only under the crawl lock: a crawl or eviction
+    refreshes the map itself, and two recomputes at once would race (both delete and
+    re-insert every row: duplicate keys, or a song deleted between layout and insert)."""
+    if engine is None:
+        return {"map_tracks": recompute_map(sessions)}
+    with advisory_lock(engine) as acquired:
+        if not acquired:
+            return {"locked_out": True}
+        return {"map_tracks": recompute_map(sessions)}
 
 
 def select_genres(names: list[str] | None) -> dict[int, str]:
@@ -88,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_stats()
     if args.command == "evict":
         return run_evict(dry_run=args.dry_run)
+    if args.command == "map":
+        return run_map()
     if args.limit < 1:
         raise SystemExit("--limit must be at least 1")
     settings = get_settings()
@@ -157,7 +189,12 @@ def evict_now(
     only), so search never ranks with stats from a catalog that no longer exists."""
     report = evict(sessions, now=now, cfg=cfg, dry_run=dry_run)
     stats_tracks = 0 if dry_run else refresh_stats_if_stale(sessions)
-    return asdict(report) | {"dry_run": dry_run, "stats_tracks": stats_tracks}
+    map_tracks = 0 if dry_run else safe_refresh_map(sessions)  # after the stats it uses
+    return asdict(report) | {
+        "dry_run": dry_run,
+        "stats_tracks": stats_tracks,
+        "map_tracks": map_tracks,
+    }
 
 
 def summarise(report: CrawlReport) -> dict[str, object]:
@@ -177,6 +214,7 @@ def summarise(report: CrawlReport) -> dict[str, object]:
         "db_mb": round(report.db_bytes / 1024**2, 1),
         "db_size_warning": report.db_size_warning,
         "stats_tracks": report.stats_tracks,
+        "map_tracks": report.map_tracks,
     }
     if report.summary:
         s = report.summary

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_services, visitor_ip
 from app.api.errors import ApiError, itunes_limited
-from app.api.queries import catalog_by_key, search_catalog, song_out
+from app.api.queries import catalog_by_key, map_points, search_catalog, song_out
 from app.api.schemas import SearchOut
 from app.api.services import Services
 from app.itunes.client import ItunesError
@@ -35,12 +35,13 @@ def search(
 
     with services.sessions() as session:
         matches = search_catalog(session, q)
+        points = map_points(session, (t.id for t in matches))
         catalog, seen = [], set()
         for track in matches:  # one row per song: drop other releases of a listed song
             key = song_key(track.artist, track.title)
             if key not in seen:
                 seen.add(key)
-                catalog.append(song_out(track))
+                catalog.append(song_out(track, points.get(track.id)))
 
     # The session is closed here: a slow iTunes call never holds a pooled connection.
     itunes, itunes_failed, limited = [], False, False
@@ -57,13 +58,14 @@ def search(
         if candidates:
             with services.sessions() as session:
                 stored = catalog_by_key(session, candidates)
+                points = map_points(session, (t.id for t in stored.values()))
                 for song in candidates:
                     key = song_key(song.artist, song.title)
                     if key in seen:
                         continue
                     seen.add(key)
                     if key in stored:  # a release of a stored song: offer the catalog row
-                        catalog.append(song_out(stored[key]))
+                        catalog.append(song_out(stored[key], points.get(stored[key].id)))
                     else:
                         itunes.append(song_out(song))
 
