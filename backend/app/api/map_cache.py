@@ -1,9 +1,10 @@
 """The /api/map answer, built once per layout (Task 10).
 
 Building it reads up to `map_sample_size` rows and joins tracks + artists: cheap, but
-not something to redo on every page load. The answer only changes when the worker
-writes a new layout, the catalog's size changes, or the day changes (the tour's
-"charted in the last 14 days" rule), so that is the cache key.
+not something to redo on every page load. The cache key: the layout (count + time), the
+catalog's size, the sample size, and a 10-minute time slot. The slot covers what the
+counts can't see (a title, artwork or tour flag that changed, the tour's "charted in the
+last 14 days" rule moving on) without a rebuild on every request.
 """
 
 import threading
@@ -18,6 +19,9 @@ from app.db.models import Artist, Track, TrackFeatures, TrackMap
 from app.worker.evict import EvictSettings, protected_condition
 
 DECIMALS = 4  # 0.0001 of the map's width: well under a pixel on any screen
+REFRESH_EVERY = timedelta(
+    minutes=10
+)  # song edits (titles, artwork, tour flags) show up within this
 
 
 def tour_condition(now: datetime, cfg: EvictSettings):
@@ -42,20 +46,31 @@ class MapCache:
         self._value: MapOut | None = None
 
     def get(self, session: Session, sample_size: int, now: datetime, cfg: EvictSettings) -> MapOut:
-        total = session.scalar(
-            select(func.count()).where(TrackFeatures.feature_version == FEATURE_VERSION)
-        )
-        laid_out, computed_at = session.execute(
-            select(func.count(), func.max(TrackMap.computed_at)).where(
-                TrackMap.feature_version == FEATURE_VERSION
+        # One request at a time checks (and if needed rebuilds) the answer. A request that
+        # arrives meanwhile gets the previous answer at once instead of queueing: queued
+        # requests would each hold a pooled DB connection for the length of the rebuild.
+        # Only the very first request (nothing to serve yet) has to wait.
+        if not self._lock.acquire(blocking=self._value is None):
+            return self._value
+        try:
+            # The key is read under the lock, so the answer stored is always built from
+            # the same rows the key describes.
+            total = session.scalar(
+                select(func.count()).where(TrackFeatures.feature_version == FEATURE_VERSION)
             )
-        ).one()
-        key = (total, laid_out, computed_at, sample_size, now.date())
-        with self._lock:  # one rebuild at a time; everyone else gets the result
+            laid_out, computed_at = session.execute(
+                select(func.count(), func.max(TrackMap.computed_at)).where(
+                    TrackMap.feature_version == FEATURE_VERSION
+                )
+            ).one()
+            slot = int(now.timestamp() // REFRESH_EVERY.total_seconds())
+            key = (total, laid_out, computed_at, sample_size, slot)
             if key != self._key:
                 self._value = _build(session, total, computed_at, sample_size, now, cfg)
                 self._key = key
             return self._value
+        finally:
+            self._lock.release()
 
 
 def _build(

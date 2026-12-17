@@ -134,7 +134,15 @@ function SongMap() {
   }
   const { songs, total, computed_at } = map.data
   if (songs.id.length === 0) {
-    return <p className="text-muted-foreground">The map appears once the catalog has 10 songs.</p>
+    // Fewer than 10 songs: t-SNE needs at least 10 (MIN_LAYOUT_SONGS). Otherwise the worker
+    // just hasn't laid this catalog out yet (first run, or right after a feature change).
+    return (
+      <p className="text-muted-foreground">
+        {total < 10
+          ? 'The map appears once the catalog has 10 songs.'
+          : `The catalog has ${total} songs, but the map hasn't been laid out yet. The worker draws it after its next crawl.`}
+      </p>
+    )
   }
   return (
     <figure className="space-y-3">

@@ -16,7 +16,7 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.audio.features import FEATURE_VERSION
-from app.db.models import TrackFeatures, TrackMap
+from app.db.models import FeatureStats, TrackFeatures, TrackMap
 from app.similarity.index import build_index
 from app.similarity.layout import MIN_LAYOUT_SONGS, align_to, fit_unit_box, tsne_layout
 
@@ -31,8 +31,10 @@ def _now() -> datetime:
 
 def map_is_stale(session: Session, feature_version: int = FEATURE_VERSION) -> bool:
     """True if the stored map no longer describes the catalog: no rows, a different
-    number of songs, rows from other feature maths, a song stored after the layout,
-    or a song whose closest match was deleted since (its nearest_track_id went NULL)."""
+    number of songs, rows from other feature maths, a song stored (or re-ingested) after
+    the layout, a song whose closest match was deleted since (its nearest_track_id went
+    NULL), or z-score stats newer than the layout (new stats move every song, so the old
+    positions and closest matches would disagree with the recommendations)."""
     songs, newest = session.execute(
         select(func.count(), func.max(TrackFeatures.created_at)).where(
             TrackFeatures.feature_version == feature_version
@@ -48,7 +50,12 @@ def map_is_stale(session: Session, feature_version: int = FEATURE_VERSION) -> bo
     ).one()
     if rows == 0 or rows != songs or other_version or no_match:
         return True
-    return newest is not None and newest > computed
+    stats_at = session.scalar(
+        select(func.max(FeatureStats.computed_at)).where(
+            FeatureStats.feature_version == feature_version
+        )
+    )
+    return any(t is not None and t > computed for t in (newest, stats_at))
 
 
 def recompute_map(

@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from app.db.models import Artist, EvictedTrack, Track, TrackFeatures, TrackMap
 from app.similarity.stats import recompute_stats, stats_are_stale
 from app.worker.__main__ import build_parser, evict_now, map_now
+from app.worker.crawl import advisory_lock
 from app.worker.evict import EvictSettings, evict
 from tests.ingest_fakes import itrack
 
@@ -270,3 +271,16 @@ def test_map_command_lays_out_the_catalog(db_session_factory, ingestor):
     recompute_stats(db_session_factory)
 
     assert map_now(db_session_factory) == {"map_tracks": 11}
+
+
+def test_map_command_skips_while_a_crawl_holds_the_lock(db_engine, db_session_factory, ingestor):
+    """Review minor 2: two recomputes at once raced (duplicate key / foreign key errors)."""
+    fill(ingestor, db_session_factory, 11)
+    recompute_stats(db_session_factory)
+
+    with advisory_lock(db_engine):  # a crawl or eviction is running elsewhere
+        assert map_now(db_session_factory, engine=db_engine) == {"locked_out": True}
+    with db_session_factory() as s:
+        assert s.scalar(select(func.count()).select_from(TrackMap)) == 0
+
+    assert map_now(db_session_factory, engine=db_engine) == {"map_tracks": 11}

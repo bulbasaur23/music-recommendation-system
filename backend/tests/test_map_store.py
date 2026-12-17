@@ -1,13 +1,14 @@
 """The song map in Postgres (Task 10): recompute, staleness, alignment between runs."""
 
 import logging
+from datetime import timedelta
 
 import numpy as np
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.audio.analyze import GROUP_DIMS
 from app.audio.features import FEATURE_VERSION
-from app.db.models import Track, TrackMap
+from app.db.models import FeatureStats, Track, TrackFeatures, TrackMap
 from app.similarity.map_store import (
     map_is_stale,
     recompute_map,
@@ -77,6 +78,42 @@ def test_map_staleness_rules(db_session_factory):
         )
         s.commit()
         assert map_is_stale(s)  # laid out from other feature maths
+
+
+def _map_time(session):
+    return session.scalar(select(func.min(TrackMap.computed_at)))
+
+
+def test_a_reingested_song_makes_the_map_stale(db_session_factory):
+    """Review minor 7: a re-ingest rewrites a song's features (its created_at moves on)."""
+    fill(db_session_factory, range(1, 13))
+    recompute_map(db_session_factory)
+    with db_session_factory() as s:
+        later = _map_time(s) + timedelta(seconds=1)
+        s.execute(
+            update(TrackFeatures)
+            .where(TrackFeatures.track_id == select(TrackMap.track_id).limit(1).scalar_subquery())
+            .values(created_at=later)
+        )
+        s.commit()
+        assert map_is_stale(s)
+
+
+def test_new_feature_stats_make_the_map_stale(db_session_factory):
+    """Review minor 3: new z-score stats move every song, so the old layout and closest
+    matches no longer agree with the recommendations."""
+    fill(db_session_factory, range(1, 13))
+    recompute_map(db_session_factory)
+    with db_session_factory() as s:
+        assert not map_is_stale(s)
+        later = _map_time(s) + timedelta(seconds=1)
+        s.execute(
+            update(FeatureStats)
+            .where(FeatureStats.feature_version == FEATURE_VERSION)
+            .values(computed_at=later)
+        )
+        s.commit()
+        assert map_is_stale(s)
 
 
 def test_refresh_only_recomputes_a_stale_map(db_session_factory):

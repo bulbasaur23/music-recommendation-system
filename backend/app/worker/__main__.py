@@ -17,6 +17,7 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.audio.clap import ClapEmbedder
@@ -79,15 +80,25 @@ def run_map() -> int:
     configure_logging(settings.log_level, settings.log_json)
     engine = make_engine(settings.database_url)
     try:
-        result = map_now(make_session_factory(engine))
+        result = map_now(make_session_factory(engine), engine=engine)
     finally:
         engine.dispose()
     print(json.dumps(result))
-    return 0
+    return 1 if result.get("locked_out") else 0
 
 
-def map_now(sessions: sessionmaker[Session]) -> dict[str, int]:
-    return {"map_tracks": recompute_map(sessions)}
+def map_now(
+    sessions: sessionmaker[Session], *, engine: Engine | None = None
+) -> dict[str, int | bool]:
+    """Recompute the map. With `engine`, only under the crawl lock: a crawl or eviction
+    refreshes the map itself, and two recomputes at once would race (both delete and
+    re-insert every row: duplicate keys, or a song deleted between layout and insert)."""
+    if engine is None:
+        return {"map_tracks": recompute_map(sessions)}
+    with advisory_lock(engine) as acquired:
+        if not acquired:
+            return {"locked_out": True}
+        return {"map_tracks": recompute_map(sessions)}
 
 
 def select_genres(names: list[str] | None) -> dict[int, str]:

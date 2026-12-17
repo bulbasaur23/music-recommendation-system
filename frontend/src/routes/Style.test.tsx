@@ -14,7 +14,7 @@ test("shows the three themes' source colours and switches theme", async () => {
   answer(FOUR_SONGS)
   renderWithProviders(<App />, { route: '/style' })
   expect(screen.getByRole('heading', { level: 1, name: 'Style' })).toBeInTheDocument()
-  for (const name of ['Grayish lavender', 'Khaki', 'Eosine pink', 'Dark slate purple']) {
+  for (const name of ['Aconite violet', 'Cinnamon buff', 'Black', 'Deep Lyons blue']) {
     expect(screen.getByText(name)).toBeInTheDocument()
   }
   await act(() => userEvent.click(screen.getByRole('radio', { name: 'Kikyō' })))
@@ -32,6 +32,13 @@ test('renders an empty map message', async () => {
   answer(mapOut([], 3))
   renderWithProviders(<App />, { route: '/style' })
   expect(await screen.findByText(/map appears once the catalog has 10 songs/i)).toBeInTheDocument()
+})
+
+test('a big catalog with no layout yet says so, not "needs 10 songs" (review minor 1)', async () => {
+  answer(mapOut([], 343))
+  renderWithProviders(<App />, { route: '/style' })
+  expect(await screen.findByText(/hasn.t been laid out yet/i)).toBeInTheDocument()
+  expect(screen.queryByText(/10 songs/)).not.toBeInTheDocument()
 })
 
 test('says why the map is missing when the API fails', async () => {

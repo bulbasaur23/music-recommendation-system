@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MapSongs } from '@/api/types'
 import { drawMap, type Size } from '@/map/draw'
+import { useDevicePixelRatio } from '@/map/useDevicePixelRatio'
 import type { Theme } from '@/theme/palettes'
 
 const ASPECT = 0.625 // height / width
@@ -11,6 +12,7 @@ export function MapPreview({ songs, theme }: { songs: MapSongs; theme: Theme }) 
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState<Size>({ width: 640, height: 640 * ASPECT })
+  const dpr = useDevicePixelRatio() // sharp on high-density screens, and after moving screens
 
   useEffect(() => {
     const el = box.current
@@ -27,12 +29,11 @@ export function MapPreview({ songs, theme }: { songs: MapSongs; theme: Theme }) 
     const el = canvas.current
     const ctx = el?.getContext('2d')
     if (!el || !ctx) return
-    const dpr = window.devicePixelRatio || 1 // sharp on high-density screens
     el.width = Math.round(size.width * dpr)
     el.height = Math.round(size.height * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     drawMap(ctx, songs, theme, size)
-  }, [songs, theme, size])
+  }, [songs, theme, size, dpr])
 
   const count = songs.id.length
   return (
