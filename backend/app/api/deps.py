@@ -4,7 +4,7 @@ from collections.abc import Iterator
 
 from fastapi import Request
 from sqlalchemy import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.errors import ApiError
 from app.api.services import Services
@@ -18,6 +18,12 @@ def get_engine(request: Request) -> Engine:
 def get_db(request: Request) -> Iterator[Session]:
     """One session (one unit of work / transaction) per request."""
     yield from session_scope(request.app.state.session_factory)
+
+
+def get_session_factory(request: Request) -> sessionmaker[Session]:
+    """The database alone, ready from startup: for routes that must answer while the
+    services (CLAP, the index) are still loading, like /api/map."""
+    return request.app.state.session_factory
 
 
 def get_services(request: Request) -> Services:

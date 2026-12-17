@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_services
 from app.api.errors import ApiError
-from app.api.queries import song_out, songs_by_id, touch_last_used
+from app.api.queries import map_points, song_out, songs_by_id, touch_last_used
 from app.api.schemas import RecommendationOut, RecommendationsOut
 from app.api.services import Services
 from app.db.models import FEATURE_GROUPS
@@ -38,6 +38,9 @@ def recommendations(
     analysis_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
     groups: Annotated[str | None, Query(description="comma-separated, default all six")] = None,
     k: Annotated[int, Query(ge=1, le=50)] = 10,
+    touch: Annotated[
+        bool, Query(description="false: don't count this as use (the hero's own tour)")
+    ] = True,
 ) -> RecommendationsOut:
     if (track_id is None) == (analysis_id is None):
         raise ApiError(422, "invalid", "Give exactly one of track_id and analysis_id.")
@@ -64,15 +67,19 @@ def recommendations(
 
     with services.sessions() as session:
         tracks = songs_by_id(session, [h.track_id for h in hits])
+        points = map_points(session, tracks)
         results = [
             RecommendationOut(
-                song=song_out(tracks[h.track_id]), score=h.score, breakdown=h.breakdown
+                song=song_out(tracks[h.track_id], points.get(h.track_id)),
+                score=h.score,
+                breakdown=h.breakdown,
             )
             for h in hits
             if h.track_id in tracks  # evicted since the index was built: skip it
         ]
         # Eviction keeps what visitors use: the song asked about and every song shown.
-        used = [r.song.track_id for r in results] + ([track_id] if track_id else [])
-        touch_last_used(session, used, services.clock())
-        session.commit()
+        if touch:
+            used = [r.song.track_id for r in results] + ([track_id] if track_id else [])
+            touch_last_used(session, used, services.clock())
+            session.commit()
     return RecommendationsOut(results=results, groups=list(enabled))

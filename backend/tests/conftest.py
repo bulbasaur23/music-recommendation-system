@@ -13,6 +13,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.analysis_cache import AnalysisCache
+from app.api.deps import get_session_factory
 from app.api.limits import AnalysisGate, VisitorLimiter
 from app.api.services import Services
 from app.core.config import Settings
@@ -226,7 +227,9 @@ def make_api(sessions, itunes, analyzer, settings: Settings):
             clock=FakeNow(),
         )
 
-    with TestClient(create_app(settings, services_factory=factory)) as client:
+    app = create_app(settings, services_factory=factory)
+    app.dependency_overrides[get_session_factory] = lambda: sessions  # /api/map: same DB view
+    with TestClient(app) as client:
         wait_for_services(client)
         yield client
 
