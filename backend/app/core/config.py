@@ -54,17 +54,19 @@ class Settings(BaseSettings):
     failure_backoff_max_days: float = Field(default=30.0, gt=0)
     stale_run_hours: float = Field(default=2.0, gt=0)  # "running" longer than this = dead
 
-    # Stores whose genre charts the crawl reads (Task 8b: English-language songs that
-    # chart in the US and the UK). Lookups and previews still use itunes_country.
-    chart_countries: list[str] = Field(default=["US", "GB"], min_length=1)
+    # Stores whose genre charts the crawl reads: English-speaking markets (Task 8b: US +
+    # UK; CA, AU, IE, NZ added 2026-12-17, roughly doubling the artists the crawl finds).
+    # Chart songs are looked up in itunes_country's store (US), which carries ~90% of them.
+    chart_countries: list[str] = Field(default=["US", "GB", "CA", "AU", "IE", "NZ"], min_length=1)
 
     # Catalog growth and retention (Task 8b). Every threshold is a setting so it can be
     # tuned without a code change; the defaults are the decisions in the 8b design.
-    catalog_cap: int = Field(default=50_000, gt=0)  # songs; ~6 KB each => ~300 MB
+    # songs; ~5.1 KB each since CLAP is halfvec (8c). Eviction keeps 72k-76k => <= ~390 MB.
+    catalog_cap: int = Field(default=80_000, gt=0)
     evict_start_fraction: float = Field(default=0.95, gt=0, le=1)  # evict above 95% of cap
     evict_target_fraction: float = Field(default=0.90, gt=0, le=1)  # ... down to 90%
     famous_top_songs: int = Field(default=50, gt=0)  # back-catalog depth, famous artists
-    other_top_songs: int = Field(default=10, gt=0)  # ... everyone else
+    other_top_songs: int = Field(default=20, gt=0)  # ... everyone else (10 until 2026-12-17)
     release_check_days_famous: int = Field(default=1, gt=0)
     release_check_days_other: int = Field(default=7, gt=0)
     release_check_days_inactive: int = Field(default=30, gt=0)

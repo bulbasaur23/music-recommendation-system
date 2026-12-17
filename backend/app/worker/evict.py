@@ -37,7 +37,7 @@ SAMPLE_SIZE = 10
 
 @dataclass(frozen=True)
 class EvictSettings:
-    catalog_cap: int = 50_000
+    catalog_cap: int = 80_000
     evict_start_fraction: float = 0.95
     evict_target_fraction: float = 0.90
     protect_charted_days: int = 14

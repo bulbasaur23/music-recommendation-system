@@ -41,11 +41,11 @@ def test_clap_revision_must_be_a_full_commit_hash(monkeypatch, revision):
 
 def test_retention_defaults():
     s = Settings(_env_file=None)
-    assert s.catalog_cap == 50_000
+    assert s.catalog_cap == 80_000
     assert s.evict_start_fraction == 0.95
     assert s.evict_target_fraction == 0.90
     assert s.famous_top_songs == 50
-    assert s.other_top_songs == 10
+    assert s.other_top_songs == 20
     assert s.plan_max_requests == 60
     assert s.db_size_budget_mb == 500
     assert s.chart_share == 0.25
@@ -65,8 +65,17 @@ def test_evict_target_must_be_below_start(monkeypatch):
         Settings(_env_file=None)
 
 
-def test_charts_are_read_from_the_us_and_uk_stores_by_default():
-    assert Settings(_env_file=None).chart_countries == ["US", "GB"]
+def test_charts_are_read_from_english_speaking_stores_by_default():
+    assert Settings(_env_file=None).chart_countries == ["US", "GB", "CA", "AU", "IE", "NZ"]
+
+
+def test_plan_settings_defaults_match_settings():
+    # PlanSettings is also built without Settings (tests, scripts); both must agree.
+    from app.worker.planner import PlanSettings
+
+    s = Settings(_env_file=None)
+    assert PlanSettings().other_top_songs == s.other_top_songs == 20
+    assert PlanSettings().famous_top_songs == s.famous_top_songs == 50
 
 
 def test_api_settings_defaults():
