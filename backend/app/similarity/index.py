@@ -105,6 +105,44 @@ class SimilarityIndex:
             new._matrices[g] = m
         return new
 
+    @property
+    def track_ids(self) -> np.ndarray:
+        """Track id of each row (read-only, ascending)."""
+        return self._ids
+
+    def combined_matrix(self) -> np.ndarray:
+        """(n, 652) float32: the six normalised groups side by side, divided by √6.
+
+        Each row has length 1 and row_i · row_j = mean of the six group cosines, which
+        is exactly the score with every switch on. The song map lays this space out.
+        """
+        parts = [self._matrices[g] for g in FEATURE_GROUPS]
+        return (np.hstack(parts) / np.sqrt(len(parts))).astype(np.float32)
+
+    def top_match_ids(self, batch: int = 256) -> np.ndarray:
+        """Each row's top recommendation with every switch on (a track id, -1 if none).
+
+        The same rule as `similar_to_track(k=1)`: other releases of the same song are
+        skipped, equal scores go to the lower track id. Rows are scored in batches, so
+        a 50k catalog needs a (batch × n) score block at a time, not n × n.
+        """
+        n = self.size
+        out = np.full(n, -1, dtype=np.int64)
+        if n == 0:
+            return out
+        _, codes = np.unique(np.array(self._keys, dtype=object), return_inverse=True)
+        no_id = np.iinfo(np.int64).max
+        for start in range(0, n, batch):
+            rows = slice(start, min(start + batch, n))
+            scores = sum(self._matrices[g][rows] @ self._matrices[g].T for g in FEATURE_GROUPS)
+            scores = scores / len(FEATURE_GROUPS)
+            scores[codes[rows, None] == codes[None, :]] = -np.inf  # itself + its releases
+            best = scores.max(axis=1, keepdims=True)
+            tied = (scores == best) & np.isfinite(best)
+            picked = np.where(tied, self._ids[None, :], no_id).min(axis=1)
+            out[rows] = np.where(picked == no_id, -1, picked)
+        return out
+
     def matrix(self, group: str) -> np.ndarray:
         """The normalised (read-only) matrix of one group."""
         return self._matrices[group]
