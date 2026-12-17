@@ -99,3 +99,10 @@ def test_api_settings_reject_nonsense(field):
 def test_old_upload_setting_name_is_gone():
     """`max_upload_mb` was a dead duplicate of `upload_max_mb` (Task 9 review)."""
     assert "max_upload_mb" not in Settings.model_fields
+
+
+def test_map_sample_size_default_and_bounds(monkeypatch):
+    assert Settings(_env_file=None).map_sample_size == 3000
+    monkeypatch.setenv("MUSICREC_MAP_SAMPLE_SIZE", "50")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

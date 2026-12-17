@@ -223,3 +223,27 @@ class EvictedTrack(Base):
 
     itunes_track_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     evicted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TrackMap(Base):
+    """Each song's place on the 2D song map (Task 10), computed by the worker.
+
+    x, y are in [0, 1]: a t-SNE layout of the same space the recommender scores in,
+    aligned to the previous layout so songs don't jump between runs. nearest_track_id
+    is the song's top recommendation with every switch on (the line the map draws).
+    """
+
+    __tablename__ = "track_map"
+
+    track_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True
+    )
+    feature_version: Mapped[int] = mapped_column(Integer)
+    x: Mapped[float] = mapped_column(Float)
+    y: Mapped[float] = mapped_column(Float)
+    nearest_track_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("tracks.id", ondelete="SET NULL")
+    )
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (CheckConstraint("feature_version > 0", name="version_positive"),)
