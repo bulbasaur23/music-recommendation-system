@@ -13,6 +13,7 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 | `POST /api/analyze/itunes/{id}` | analyse an iTunes song: stored if it fits the catalog (English originals), otherwise kept in memory for an hour |
 | `POST /api/analyze/upload` | analyse an uploaded file (≤ 25 MB); never stored, deleted after analysis |
 | `GET /api/recommendations` | `track_id` or `analysis_id`, `groups=` switches, `k` 1–50; scores with a per-group breakdown |
+| `GET /api/map` | the song map: each song's 2D position (t-SNE over all six feature groups) and its closest match, up to 3,000 songs |
 | `POST /api/tracks/{id}/preview` | repair a preview link that stopped playing |
 
 Errors share one shape: `{"error": "<code>", "message": "<text>"}`. Analyses run one at a time (up to 3 waiting, then 503 `busy`), 5 per minute per visitor; iTunes searches and lookups are capped at 10 per minute per visitor (Apple allows the whole server about 20).
@@ -26,8 +27,19 @@ uv run uvicorn app.main:app --reload           # http://127.0.0.1:8000/api/healt
 uv run python -m app.worker crawl --limit 50  # grow the catalog: new releases → US/UK charts → back catalog (audio deleted)
 uv run python -m app.worker evict --dry-run   # preview which least recently used songs would go above the cap
 uv run python -m app.worker stats             # recompute the normalisation stats (a crawl also does it)
+uv run python -m app.worker map               # lay the catalog out as a 2D song map (a crawl or eviction also does it)
 uv run pytest                                  # tests
 ```
 Requires Docker Desktop, Python 3.11, [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/) on PATH (decodes iTunes AAC previews and uploads). Slow tests (real iTunes calls + the CLAP model): `uv run pytest -m slow`. The first run downloads the CLAP model (`laion/clap-htsat-fused`, ~0.6 GB) into the Hugging Face cache; PyTorch is installed CPU-only. Python is pinned to 3.11 (`backend/.python-version`).
+
+### Frontend
+```bash
+cd frontend && npm install
+npm run dev        # http://localhost:5173 (calls the API on :8000 through Vite's proxy)
+npm test           # Vitest + Testing Library; API calls mocked with MSW
+npm run lint && npm run typecheck && npm run build
+npm run gen:api    # regenerate src/api/schema.d.ts after changing the API (CI fails if it's stale)
+```
+Requires Node 24 (`.nvmrc`). React 19 + TypeScript + Vite, Tailwind CSS v4 and shadcn/ui. `/style` compares the three colour themes on the real song map (`?theme=fuji|kikyo|hashita`).
 
 **Audio policy:** this project never stores, serves or commits audio. iTunes previews are analysed in temporary files and deleted immediately; only numerical features are kept.

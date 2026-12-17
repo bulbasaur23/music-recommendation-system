@@ -16,5 +16,7 @@ def test_export_writes_the_api_schema(tmp_path: Path):
     )
     schema = json.loads(out.read_text(encoding="utf-8"))
     assert "/api/map" in schema["paths"]
-    assert {"MapOut", "MapSongs", "SongOut", "RecommendationsOut"} <= set(schema["components"]["schemas"])
+    assert {"MapOut", "MapSongs", "SongOut", "RecommendationsOut"} <= set(
+        schema["components"]["schemas"]
+    )
     assert "map" in schema["components"]["schemas"]["SongOut"]["properties"]
