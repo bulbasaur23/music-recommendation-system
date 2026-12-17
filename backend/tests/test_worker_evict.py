@@ -214,6 +214,13 @@ def test_an_evict_dry_run_leaves_the_stats_alone(db_session_factory, ingestor):
         assert stats_are_stale(s)  # a dry run writes nothing, stats included
 
 
+def test_evict_settings_default_matches_settings():
+    # EvictSettings is also built without Settings (tests, scripts); both defaults must agree.
+    from app.core.config import Settings
+
+    assert EvictSettings().catalog_cap == Settings(_env_file=None).catalog_cap == 80_000
+
+
 # ------------------------------------------------------------------ song map (Task 10)
 
 

@@ -64,7 +64,7 @@ class CatalogSource(Protocol):
 @dataclass(frozen=True)
 class PlanSettings:
     famous_top_songs: int = 50
-    other_top_songs: int = 10
+    other_top_songs: int = 20
     release_check_days_famous: int = 1
     release_check_days_other: int = 7
     release_check_days_inactive: int = 30
