@@ -5,6 +5,10 @@
 - PreToolUse (Bash/PowerShell) hook: if a `git commit` is about to run with
   staged non-doc files but no staged .md file, deny it until the docs are
   updated and staged.
+
+The Obsidian vault and CLAUDE.md are git-ignored (private, local only), so git
+can't see them change. They count as updated when one of their .md files was
+saved after the last commit.
 """
 
 import json
@@ -13,6 +17,7 @@ import subprocess
 import sys
 
 IGNORED_PREFIXES = (".claude/",)
+LOCAL_DOCS = ("obsidian-vault", "CLAUDE.md")  # git-ignored docs, checked by file time
 
 DOCS_HINT = (
     "Review and update EVERY affected markdown doc: "
@@ -41,13 +46,39 @@ def split(paths):
     return code, docs
 
 
+def local_docs_updated(root):
+    """True if a git-ignored doc (vault note, CLAUDE.md) was saved after the last commit."""
+    result = subprocess.run(
+        ["git", "log", "-1", "--format=%ct"], cwd=root, capture_output=True, text=True
+    )
+    try:
+        last_commit = int(result.stdout.strip())
+    except ValueError:
+        return False
+    for name in LOCAL_DOCS:
+        path = os.path.join(root, name)
+        if os.path.isfile(path):
+            files = [path]
+        else:
+            files = [
+                os.path.join(d, f)
+                for d, _, names in os.walk(path)
+                if ".obsidian" not in d
+                for f in names
+                if f.lower().endswith(".md")
+            ]
+        if any(os.path.getmtime(f) > last_commit for f in files):
+            return True
+    return False
+
+
 def on_stop(root, data):
     if data.get("stop_hook_active"):
         return  # already reminded once this turn; avoid loops
     changed = git_lines(root, "diff", "--name-only", "-z", "HEAD")
     changed += git_lines(root, "ls-files", "--others", "--exclude-standard", "-z")
     code, docs = split(set(changed))
-    if code and not docs:
+    if code and not docs and not local_docs_updated(root):
         print(json.dumps({
             "decision": "block",
             "reason": (
@@ -63,7 +94,7 @@ def on_pre_tool(root, data):
     if "git commit" not in command or "git add" in command:
         return  # only check plain commits; staged state is reliable then
     code, docs = split(git_lines(root, "diff", "--cached", "--name-only", "-z"))
-    if code and not docs:
+    if code and not docs and not local_docs_updated(root):
         print(json.dumps({
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",

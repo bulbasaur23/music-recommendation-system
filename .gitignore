@@ -43,7 +43,9 @@ models/
 .DS_Store
 Thumbs.db
 
-# ---- Obsidian app state (notes are committed, app config is not) ----
+# ---- Private notes: the Obsidian vault and Claude's instructions stay on this PC ----
+obsidian-vault/
+CLAUDE.md
 .obsidian/
 
 # ---- Claude Code local settings ----

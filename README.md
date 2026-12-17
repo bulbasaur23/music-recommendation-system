@@ -4,7 +4,7 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 
 **Stack:** FastAPI · React · PostgreSQL + pgvector · librosa · CLAP · kNN · Hugging Face Spaces · GitHub Actions
 
-> 🚧 Work in progress. See [`obsidian-vault/STATUS.md`](obsidian-vault/STATUS.md) for current progress and [`obsidian-vault/PROJECT_IDEA.md`](obsidian-vault/PROJECT_IDEA.md) for the idea.
+> 🚧 Work in progress.
 
 ## API
 | Endpoint | What it does |
