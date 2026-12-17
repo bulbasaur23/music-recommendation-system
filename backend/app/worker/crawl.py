@@ -2,7 +2,7 @@
 
     advisory lock (one crawl at a time) ─► close stale runs, sweep orphaned audio
       ─► sync the curated famous list ─► backfill artist ids of old tracks
-      ─► read the genre charts (US + UK stores) ─► look up the new chart songs once
+      ─► read the genre charts (English-speaking stores) ─► look up the new chart songs once
          (register their artists, mark stored ones as charted)
       ─► plan, in priority order, up to `limit` songs:
            1. new releases of artists due for a check   (app/worker/planner.py)
@@ -392,7 +392,7 @@ def _read_charts(
 ) -> list[list[int]]:
     charts: list[list[int]] = []
     last_error: ItunesError | None = None
-    for country in countries:  # the US and UK stores: English-language charts
+    for country in countries:  # English-speaking stores (chart_countries)
         for genre_id, name in genres.items():
             try:
                 charts.append(itunes.top_song_ids(genre_id, limit=chart_size, country=country))

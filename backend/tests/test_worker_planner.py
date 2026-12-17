@@ -285,9 +285,9 @@ def ranks(sessions) -> dict[str, tuple[int | None, int | None]]:
         return {t.title: (t.artist_rank, t.ranked_for_artist_id) for t in s.scalars(select(Track))}
 
 
-def test_back_catalog_plans_the_top_10_missing_originals_in_popularity_order(db_session_factory):
+def test_back_catalog_plans_the_top_20_missing_originals_in_popularity_order(db_session_factory):
     add_artist(db_session_factory, ADELE, "Adele")
-    titles = [f"Song {i}" for i in range(1, 15)]
+    titles = [f"Song {i}" for i in range(1, 25)]
     itunes = FakeItunes()
     itunes.top_by_artist[ADELE] = top_songs(
         "Song 1", "Song 1 (Live)", *titles[1:], artist="Adele", artist_id=ADELE
@@ -295,8 +295,8 @@ def test_back_catalog_plans_the_top_10_missing_originals_in_popularity_order(db_
 
     tracks, tops, rejected = plan_back(db_session_factory, itunes)
 
-    assert [t.title for t in tracks] == titles[:10]
-    assert [s.key for s in tops[ADELE]] == [song_key("Adele", t) for t in titles[:10]]
+    assert [t.title for t in tracks] == titles[:20]
+    assert [s.key for s in tops[ADELE]] == [song_key("Adele", t) for t in titles[:20]]
     assert rejected["marker"] == 1
     assert artist_row(db_session_factory, ADELE).backfill_checked_at == NOW
 
@@ -317,8 +317,8 @@ def test_famous_artists_get_their_top_50(db_session_factory):
 
     tracks, tops, _ = plan_back(db_session_factory, itunes)
 
-    assert len(tops[OZZY]) == 50 and len(tops[ADELE]) == 10
-    assert asked == [([OZZY], 150), ([ADELE], 30)]  # famous batched apart, 3x the target
+    assert len(tops[OZZY]) == 50 and len(tops[ADELE]) == 20
+    assert asked == [([OZZY], 150), ([ADELE], 60)]  # famous batched apart, 3x the target
     assert [t.title for t in tracks[:2]] == ["Ozzy 0", "Ozzy 1"]  # famous first
 
 
