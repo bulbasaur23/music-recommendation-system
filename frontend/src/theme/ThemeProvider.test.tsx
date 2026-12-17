@@ -25,15 +25,18 @@ test('?theme= picks the theme and sets data-theme and the colour variables', () 
   expect(root.style.getPropertyValue('--family-rock')).toBe(THEMES.hashita.families.rock)
 })
 
-test('an unknown theme name falls back to Fuji', () => {
-  window.history.replaceState(null, '', '/?theme=neon')
-  render(
-    <ThemeProvider>
-      <ShowTheme />
-    </ThemeProvider>,
-  )
-  expect(screen.getByText('fuji')).toBeInTheDocument()
-})
+test.each(['neon', 'constructor', '__proto__', 'toString'])(
+  'an unknown theme name (%s) falls back to Fuji',
+  (name) => {
+    window.history.replaceState(null, '', `/?theme=${name}`)
+    render(
+      <ThemeProvider>
+        <ShowTheme />
+      </ThemeProvider>,
+    )
+    expect(screen.getByText('fuji')).toBeInTheDocument()
+  },
+)
 
 test('the switcher changes theme and keeps it in the address', async () => {
   render(

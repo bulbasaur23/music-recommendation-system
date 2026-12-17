@@ -97,5 +97,5 @@ export const THEMES: Record<ThemeName, Theme> = {
 export const DEFAULT_THEME: ThemeName = 'fuji'
 
 export function isThemeName(value: string | null): value is ThemeName {
-  return value !== null && value in THEMES
+  return value !== null && Object.hasOwn(THEMES, value) // not `in`: that also matches "constructor"
 }

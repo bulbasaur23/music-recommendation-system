@@ -60,6 +60,31 @@ def test_map_sample_puts_protected_songs_first_and_caps(db_session_factory, itun
     assert len(body["songs"]["id"]) == 100 and set(charted) <= set(body["songs"]["id"])
 
 
+def test_map_sample_keeps_tour_songs_and_a_mix_when_new_releases_flood_it(
+    db_session_factory, itunes, analyzer
+):
+    """Review finding: >sample_size protected songs (new releases) pushed the tour out."""
+    now = datetime.now(UTC)
+    recent = (now - timedelta(days=5)).date()
+    tour = [
+        store_song(db_session_factory, n, f"Hit {n}", last_charted_at=now - timedelta(days=1))
+        for n in range(1, 21)
+    ]
+    for n in range(21, 201):  # 180 new releases: protected, not on the tour
+        store_song(db_session_factory, n, f"New {n}", release_date=recent)
+    older = [store_song(db_session_factory, n, f"Old {n}") for n in range(201, 261)]
+    recompute_stats(db_session_factory)
+    recompute_map(db_session_factory)
+    settings = Settings(
+        _env_file=None, environment="test", database_url=TEST_DATABASE_URL, map_sample_size=100
+    )
+    with make_api(db_session_factory, itunes, analyzer, settings) as api:
+        ids = set(api.get(URL).json()["songs"]["id"])
+    assert len(ids) == 100
+    assert set(tour) <= ids  # every tour song
+    assert len(ids & set(older)) >= 30  # protected songs fill at most half: the rest is a mix
+
+
 def test_map_marks_tour_songs(api, db_session_factory):
     now = datetime.now(UTC)
     with db_session_factory.begin() as s:

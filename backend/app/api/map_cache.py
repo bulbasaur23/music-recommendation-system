@@ -9,7 +9,7 @@ writes a new layout, the catalog's size changes, or the day changes (the tour's
 import threading
 from datetime import datetime, timedelta
 
-from sqlalchemy import Text, and_, cast, func, or_, select
+from sqlalchemy import Text, and_, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.schemas import MapOut, MapSongs
@@ -66,7 +66,18 @@ def _build(
     now: datetime,
     cfg: EvictSettings,
 ) -> MapOut:
-    rows = session.execute(
+    # Which songs make the sample, in priority order:
+    # 1. every tour song (famous top 10, charting now): the hero's tour visits them;
+    # 2. other protected songs (new releases, user-added), but at most half the sample,
+    #    so a flood of new releases can't turn the map into a new-releases map;
+    # 3. the rest of the catalog;
+    # 4. protected songs over that cap, only if the catalog has nothing else left.
+    # Inside each tier, md5 of the id gives a stable mix (the same every time, unlike
+    # random()), so the map doesn't reshuffle between page loads.
+    tour = func.coalesce(tour_condition(now, cfg), False)
+    protected = func.coalesce(protected_condition(now, cfg), False)
+    mix = func.md5(cast(Track.id, Text))
+    ranked = (
         select(
             TrackMap.track_id,
             TrackMap.x,
@@ -76,18 +87,24 @@ def _build(
             Track.artist,
             Track.artwork_url,
             Track.itunes_genre,
-            func.coalesce(tour_condition(now, cfg), False),
+            tour.label("tour"),
+            protected.label("protected"),
+            mix.label("mix"),
+            func.row_number().over(partition_by=(tour, protected), order_by=mix).label("nth"),
         )
         .join(Track, Track.id == TrackMap.track_id)
         .outerjoin(Artist, Artist.itunes_artist_id == Track.ranked_for_artist_id)
         .where(TrackMap.feature_version == FEATURE_VERSION)
-        # Songs eviction protects first (charting, new, user-added, famous top 10), then a
-        # stable mix: md5 of the id is the same order every time, unlike random().
-        .order_by(
-            func.coalesce(protected_condition(now, cfg), False).desc(),
-            func.md5(cast(Track.id, Text)),
-        )
-        .limit(sample_size)
+        .subquery()
+    )
+    tier = case(
+        (ranked.c.tour, 0),
+        (and_(ranked.c.protected, ranked.c.nth <= sample_size // 2), 1),
+        (ranked.c.protected, 3),
+        else_=2,
+    )
+    rows = session.execute(
+        select(*list(ranked.c)[:9]).order_by(tier, ranked.c.mix).limit(sample_size)
     ).all()
     columns = list(zip(*rows, strict=True)) if rows else [()] * 9
     return MapOut(
