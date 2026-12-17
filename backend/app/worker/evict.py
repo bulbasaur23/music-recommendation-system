@@ -88,7 +88,7 @@ def evict(
             .join(TrackFeatures)
             .outerjoin(Artist, Artist.itunes_artist_id == Track.ranked_for_artist_id)
             .where(TrackFeatures.feature_version == feature_version)
-            .where(not_(_protected(now, cfg)))
+            .where(not_(protected_condition(now, cfg)))
             .order_by(func.coalesce(Track.last_used_at, Track.created_at), Track.id)
             .limit(need)
         ).all()
@@ -111,7 +111,7 @@ def evict(
     return report
 
 
-def _protected(now: datetime, cfg: EvictSettings):
+def protected_condition(now: datetime, cfg: EvictSettings):
     """SQL condition for songs that are never evicted.
 
     Every branch is false (never NULL) for missing values: NOT over a NULL is NULL,

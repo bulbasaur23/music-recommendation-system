@@ -5,9 +5,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import func, select
 
-from app.db.models import Artist, EvictedTrack, Track, TrackFeatures
+from app.db.models import Artist, EvictedTrack, Track, TrackFeatures, TrackMap
 from app.similarity.stats import recompute_stats, stats_are_stale
-from app.worker.__main__ import build_parser, evict_now
+from app.worker.__main__ import build_parser, evict_now, map_now
 from app.worker.evict import EvictSettings, evict
 from tests.ingest_fakes import itrack
 
@@ -212,3 +212,54 @@ def test_an_evict_dry_run_leaves_the_stats_alone(db_session_factory, ingestor):
     assert (result["evicted"], result["stats_tracks"], result["dry_run"]) == (2, 0, True)
     with db_session_factory() as s:
         assert stats_are_stale(s)  # a dry run writes nothing, stats included
+
+
+# ------------------------------------------------------------------ song map (Task 10)
+
+
+CAP12 = EvictSettings(catalog_cap=12)  # 12 songs: above 11.4, trims to 10
+
+
+def test_evict_now_refreshes_the_map(db_session_factory, ingestor):
+    fill(ingestor, db_session_factory, 12)
+    recompute_stats(db_session_factory)
+
+    result = evict_now(db_session_factory, now=NOW, cfg=CAP12, dry_run=False)
+
+    assert result["map_tracks"] == 12 - result["evicted"] >= 10
+    with db_session_factory() as s:
+        assert s.scalar(select(func.count()).select_from(TrackMap)) == result["map_tracks"]
+
+
+def test_evict_dry_run_leaves_the_map_alone(db_session_factory, ingestor):
+    fill(ingestor, db_session_factory, 12)
+    recompute_stats(db_session_factory)
+
+    result = evict_now(db_session_factory, now=NOW, cfg=CAP12, dry_run=True)
+
+    assert result["map_tracks"] == 0
+    with db_session_factory() as s:
+        assert s.scalar(select(func.count()).select_from(TrackMap)) == 0
+
+
+def test_evict_survives_map_failure(db_session_factory, ingestor, monkeypatch, caplog):
+    fill(ingestor, db_session_factory, 12)
+    recompute_stats(db_session_factory)
+
+    def out_of_memory(*args, **kwargs):
+        raise MemoryError
+
+    monkeypatch.setattr("app.similarity.map_store.recompute_map", out_of_memory)
+    result = evict_now(db_session_factory, now=NOW, cfg=CAP12, dry_run=False)
+
+    assert result["evicted"] > 0 and result["map_tracks"] == 0
+    assert "map_refresh_failed" in caplog.text
+
+
+def test_map_command_lays_out_the_catalog(db_session_factory, ingestor):
+    args = build_parser().parse_args(["map"])
+    assert args.command == "map"
+    fill(ingestor, db_session_factory, 11)
+    recompute_stats(db_session_factory)
+
+    assert map_now(db_session_factory) == {"map_tracks": 11}

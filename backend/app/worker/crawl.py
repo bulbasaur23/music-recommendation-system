@@ -36,6 +36,7 @@ from app.itunes.famous_artists import FAMOUS_ARTISTS, FamousArtist
 from app.itunes.genres import CHART_GENRES
 from app.itunes.models import ItunesTrack
 from app.similarity.catalog import song_key
+from app.similarity.map_store import safe_refresh_map
 from app.similarity.stats import refresh_stats_if_stale
 from app.worker.artists import (
     backfill_track_artists,
@@ -80,6 +81,7 @@ class CrawlReport:
     db_size_warning: bool = False  # db_bytes above 90% of db_size_budget_mb
     summary: RunSummary | None = None  # None for a dry run or a locked-out run
     stats_tracks: int = 0  # songs the feature_stats were recomputed from (0 = already up to date)
+    map_tracks: int = 0  # songs the song map was laid out from (0 = up to date, too few, or failed)
 
 
 @contextmanager
@@ -216,6 +218,8 @@ def crawl(
             raise
         if not dry_run:  # songs added now, or left by a crawl that died before refreshing
             report.stats_tracks = refresh_stats_if_stale(sessions, ingestor.feature_version)
+            # After the stats: the map is laid out in the z-scored space they define.
+            report.map_tracks = safe_refresh_map(sessions, ingestor.feature_version)
         _measure(report, sessions, ingestor.feature_version, evict_cfg.db_size_budget_mb)
     return report
 
