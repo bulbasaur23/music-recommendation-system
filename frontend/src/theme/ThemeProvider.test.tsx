@@ -26,7 +26,7 @@ test('?theme= picks the theme and sets data-theme and the colour variables', () 
 })
 
 test.each(['neon', 'constructor', '__proto__', 'toString'])(
-  'an unknown theme name (%s) falls back to Fuji',
+  'an unknown theme name (%s) falls back to Hashita',
   (name) => {
     window.history.replaceState(null, '', `/?theme=${name}`)
     render(
@@ -34,7 +34,7 @@ test.each(['neon', 'constructor', '__proto__', 'toString'])(
         <ShowTheme />
       </ThemeProvider>,
     )
-    expect(screen.getByText('fuji')).toBeInTheDocument()
+    expect(screen.getByText('hashita')).toBeInTheDocument()
   },
 )
 

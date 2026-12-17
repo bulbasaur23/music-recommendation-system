@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { contrast, deltaE76, oklchHue } from './color'
 import { familyOf } from './families'
-import { THEMES, type Theme } from './palettes'
+import { THEMES, type Theme, DEFAULT_THEME } from './palettes'
 
 const roles = (t: Theme) => [t.bg, t.surface, t.text, t.muted, t.accent, t.onAccent, t.secondary, t.other, ...Object.values(t.families)]
 
@@ -65,12 +65,16 @@ test('familyOf maps iTunes genres', () => {
   expect(familyOf(null)).toBeNull()
 })
 
-test("index.css's first-paint colours are Fuji's (no drift from palettes.ts)", () => {
+test('Hashita is the site theme (user, 2026-12-17)', () => {
+  expect(DEFAULT_THEME).toBe('hashita')
+})
+
+test("index.css's first-paint colours are the default theme's (no drift from palettes.ts)", () => {
   const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
-  const fuji = THEMES.fuji
+  const d = THEMES[DEFAULT_THEME]
   const expected: Record<string, string> = {
-    bg: fuji.bg, surface: fuji.surface, text: fuji.text, muted: fuji.muted,
-    accent: fuji.accent, 'on-accent': fuji.onAccent, secondary: fuji.secondary,
+    bg: d.bg, surface: d.surface, text: d.text, muted: d.muted,
+    accent: d.accent, 'on-accent': d.onAccent, secondary: d.secondary,
   }
   for (const [name, value] of Object.entries(expected)) expect(css).toContain(`--theme-${name}: ${value};`)
 })

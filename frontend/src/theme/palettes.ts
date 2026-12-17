@@ -94,7 +94,7 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
 }
 
-export const DEFAULT_THEME: ThemeName = 'fuji'
+export const DEFAULT_THEME: ThemeName = 'hashita' // the user's pick for the site (2026-12-17)
 
 export function isThemeName(value: string | null): value is ThemeName {
   return value !== null && Object.hasOwn(THEMES, value) // not `in`: that also matches "constructor"

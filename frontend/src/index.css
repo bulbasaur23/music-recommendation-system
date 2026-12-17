@@ -39,18 +39,19 @@
 
 /*
  * The theme's colours arrive as --theme-* variables, set on <html> by ThemeProvider
- * from src/theme/palettes.ts (the one source of truth). The values below are Fuji's,
+ * from src/theme/palettes.ts (the one source of truth). The values below are Hashita's
+ * (the default theme),
  * so the first paint before the script runs is already on-theme.
  */
 :root {
   color-scheme: dark;
-  --theme-bg: #1c080f;
-  --theme-surface: #532937;
-  --theme-text: #e8e6f5;
-  --theme-muted: #b2aec1;
-  --theme-accent: #a26f14;
-  --theme-on-accent: #100205;
-  --theme-secondary: #bc657c;
+  --theme-bg: #151419;
+  --theme-surface: #1e2a73;
+  --theme-text: #f8e9d1;
+  --theme-muted: #c2b6a2;
+  --theme-accent: #d0a85f;
+  --theme-on-accent: #151419;
+  --theme-secondary: #8b5499;
 
   --background: var(--theme-bg);
   --foreground: var(--theme-text);

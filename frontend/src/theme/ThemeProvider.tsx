@@ -25,7 +25,7 @@ function apply(theme: Theme) {
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
 }
 
-/** Picks the theme from `?theme=` (fuji, kikyo, hashita; default fuji) until the user
+/** Picks the theme from `?theme=` (fuji, kikyo, hashita; default hashita) until the user
  *  chooses one of the three palettes for good. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [name, setName] = useState<ThemeName>(fromAddress)
