@@ -1,9 +1,11 @@
+import { useId } from 'react'
 import { THEMES } from './palettes'
 import { useTheme } from './useTheme'
 
 /** Pick one of the three palettes (the style page, and dev builds, until one is chosen). */
 export function ThemeSwitcher() {
   const { theme, setTheme } = useTheme()
+  const group = useId() // two switchers on one page must not share a radio group
   return (
     <fieldset className="flex flex-wrap items-center gap-2">
       <legend className="sr-only">Colour theme</legend>
@@ -14,7 +16,7 @@ export function ThemeSwitcher() {
         >
           <input
             type="radio"
-            name="theme"
+            name={group}
             value={t.name}
             checked={theme.name === t.name}
             onChange={() => setTheme(t.name)}
