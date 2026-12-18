@@ -45,6 +45,7 @@ function apply(theme: Theme) {
     '--family-other': theme.other,
   }
   for (const [family, colour] of Object.entries(theme.families)) vars[`--family-${family}`] = colour
+  for (const [name, value] of Object.entries(theme.decor)) vars[`--${name}`] = value
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
 }
 

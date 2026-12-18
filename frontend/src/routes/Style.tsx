@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { FAMILY_LABELS, type Family } from '@/theme/families'
-import { ColourSwitcher } from '@/site/ColourSwitcher'
 import { useTheme } from '@/theme/useTheme'
 
 /** A page for comparing the three palettes on every kind of element the site uses,
@@ -28,9 +27,8 @@ export default function Style() {
       <header className="space-y-4">
         <h1 className="text-4xl font-semibold">Style</h1>
         <p className="max-w-prose text-muted-foreground">
-          Three palettes from the same three colours, each with a different main colour. Pick one to see every part of the site in it.
+          Three palettes from the same three colours, each with a different main colour. Pick one with Main colour in the navbar to see every part of the site in it.
         </p>
-        <ColourSwitcher />
       </header>
 
       <section aria-labelledby="palette" className="space-y-6">

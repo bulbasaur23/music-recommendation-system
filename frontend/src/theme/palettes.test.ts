@@ -59,6 +59,27 @@ describe.each(Object.values(THEMES))('theme $name', (t) => {
   })
 })
 
+test('literal colours in segue.css and the decor washes keep a source hue', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/segue.css'), 'utf8')
+  const toHex = (r: number, g: number, b: number) => '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')
+  const found = [
+    ...[...css.matchAll(/#([0-9a-fA-F]{6})\b/g)].map((m) => '#' + m[1].toLowerCase()),
+    ...[...css.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) => toHex(+m[1], +m[2], +m[3])),
+    ...Object.values(THEMES).flatMap((t) => Object.values(t.decor)).map((v) => {
+      const m = v.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+      return m ? toHex(+m[1], +m[2], +m[3]) : v
+    }),
+  ]
+  const sourceHues = THEMES.olive.source.map(oklchHue).filter((h): h is number => h !== null)
+  expect(found.length).toBeGreaterThan(10)
+  for (const c of new Set(found)) {
+    const h = oklchHue(c)
+    if (h === null) continue
+    const drift = Math.min(...sourceHues.map((s) => Math.abs(((h - s + 540) % 360) - 180)))
+    expect(drift, c).toBeLessThanOrEqual(8)
+  }
+})
+
 test('contrast and deltaE76 match known values', () => {
   expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5)
   expect(contrast('#777777', '#ffffff')).toBeCloseTo(4.48, 2)

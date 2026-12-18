@@ -32,6 +32,9 @@ export type Theme = {
   other: string // map dots of songs in no family
   chartYou: string // charts on paper: your song
   chartMatch: string // charts on paper: the match
+  /** Translucent washes and glows of the source hues (decoration, never text): the
+   *  prototype's values, set as CSS variables of the same names. */
+  decor: Record<'bg-section-blend' | 'hairline' | 'staff-note-color' | 'glow-primary' | 'glow-secondary' | 'word-hover' | 'cursor-ink' | 'cursor-halo', string>
 }
 
 const OLIVE = '#a5a792'
@@ -74,6 +77,16 @@ export const THEMES: Record<ThemeName, Theme> = {
     families: LIGHT_FAMILIES,
     other: '#77756c',
     ...CHART,
+    decor: {
+      'bg-section-blend': 'rgba(165, 167, 146, 0.18)',
+      hairline: 'rgba(61, 47, 139, 0.06)',
+      'staff-note-color': 'rgba(61, 47, 139, 0.20)',
+      'glow-primary': 'rgba(165, 167, 146, 0.42)',
+      'glow-secondary': 'rgba(193, 156, 116, 0.28)',
+      'word-hover': '#8a6a45',
+      'cursor-ink': VIOLET,
+      'cursor-halo': 'rgba(250, 249, 245, 0.95)',
+    },
   },
   cinnamon: {
     name: 'cinnamon',
@@ -96,6 +109,16 @@ export const THEMES: Record<ThemeName, Theme> = {
     families: LIGHT_FAMILIES,
     other: '#77756c',
     ...CHART,
+    decor: {
+      'bg-section-blend': 'rgba(193, 156, 116, 0.20)',
+      hairline: 'rgba(193, 156, 116, 0.14)',
+      'staff-note-color': 'rgba(193, 156, 116, 0.42)',
+      'glow-primary': 'rgba(193, 156, 116, 0.44)',
+      'glow-secondary': 'rgba(165, 167, 146, 0.34)',
+      'word-hover': VIOLET,
+      'cursor-ink': VIOLET,
+      'cursor-halo': 'rgba(250, 249, 245, 0.95)',
+    },
   },
   violet: {
     name: 'violet',
@@ -125,6 +148,16 @@ export const THEMES: Record<ThemeName, Theme> = {
     },
     other: '#9596ae',
     ...CHART,
+    decor: {
+      'bg-section-blend': 'rgba(193, 156, 116, 0.10)',
+      hairline: 'rgba(193, 156, 116, 0.08)',
+      'staff-note-color': 'rgba(165, 167, 146, 0.28)',
+      'glow-primary': 'rgba(61, 47, 139, 0.65)',
+      'glow-secondary': 'rgba(193, 156, 116, 0.22)',
+      'word-hover': OLIVE,
+      'cursor-ink': '#f5f4ef',
+      'cursor-halo': 'rgba(35, 26, 82, 0.9)',
+    },
   },
 }
 
