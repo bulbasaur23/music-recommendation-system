@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMap, useRecommendations } from '@/api/hooks'
-import type { MapSongs, RecommendationOut, SongOut } from '@/api/types'
+import type { MapSongs, SongOut } from '@/api/types'
+import { PartBars } from '@/components/PartBars'
 import { dotRadius, type Size, toCanvas } from '@/map/draw'
 import { useDevicePixelRatio } from '@/map/useDevicePixelRatio'
 import type { Theme } from '@/theme/palettes'
 import { useTheme } from '@/theme/useTheme'
-import { PART_NAMES, PARTS, pct, pickExample, RANKS } from './exampleSong'
+import { pct, pickExample, RANKS } from './exampleSong'
 
 type Point = { x: number; y: number }
 
@@ -87,30 +88,6 @@ function Picked({ song, mark }: { song: SongOut; mark: 'A' | 'B' }) {
   )
 }
 
-function PartBars({ match }: { match: RecommendationOut }) {
-  const [grown, setGrown] = useState(false)
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setGrown(true)) // let the bars grow in from zero
-    return () => cancelAnimationFrame(id)
-  }, [])
-  return (
-    <ul className="part-bars" aria-label="Similarity in each part">
-      {PARTS.map((g) => {
-        const v = match.breakdown[g] ?? 0
-        return (
-          <li key={g}>
-            <span>{PART_NAMES[g]}</span>
-            <span className="track" aria-hidden="true">
-              <span className="fill" style={{ transform: `scaleX(${grown ? Math.min(1, Math.max(0, v)) : 0})` }} />
-            </span>
-            <span className="pct">{pct(v)}</span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
 function Message({ children, busy = false }: { children: string; busy?: boolean }) {
   return (
     <p className="analysis-message" role={busy ? 'status' : undefined}>
@@ -178,7 +155,7 @@ export function AnalysisSection() {
             <span className="big">{pct(closest.score)}</span>
             <span className="what">alike overall; B is A’s closest match</span>
           </div>
-          <PartBars match={closest} />
+          <PartBars breakdown={closest.breakdown} />
           <p className="card-note">
             Scores are averages over the six parts, so even a close match rarely gets near 100%. The catalog has {map.data!.total.toLocaleString('en')} songs.
           </p>

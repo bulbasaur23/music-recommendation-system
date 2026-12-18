@@ -2464,3 +2464,8 @@
   .switch-note { min-height: 1.3rem; margin-top: 0.4rem; padding: 0 0.4rem; font-size: 0.82rem; color: var(--ink); width: 100%; max-width: 760px; }
   .filter-chip { cursor: none; }
 }
+
+@layer components {
+  .retry-button { margin-top: 0.8rem; }
+  .empty-results p { margin: 0; }
+}
