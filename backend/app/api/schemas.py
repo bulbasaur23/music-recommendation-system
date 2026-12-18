@@ -48,6 +48,7 @@ class RecommendationOut(BaseModel):
 class RecommendationsOut(BaseModel):
     results: list[RecommendationOut]
     groups: list[str]
+    query: SongOut | None = None  # the catalog song asked about (None for an analysis)
 
 
 class PreviewOut(BaseModel):

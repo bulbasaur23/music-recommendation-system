@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import HeroPage from '@/routes/hero/HeroPage'
 import NotFound from '@/routes/NotFound'
-import SearchPlaceholder from '@/routes/SearchPlaceholder'
+import SearchPage from '@/routes/search/SearchPage'
 import Settings from '@/routes/Settings'
 import { SiteLayout } from '@/site/SiteLayout'
 
@@ -11,7 +11,7 @@ export default function App() {
     <Routes>
       <Route element={<SiteLayout />}>
         <Route path="/" element={<HeroPage />} />
-        <Route path="/search" element={<SearchPlaceholder />} />
+        <Route path="/search" element={<SearchPage />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/style" element={<StyleMoved />} />
         <Route path="*" element={<NotFound />} />

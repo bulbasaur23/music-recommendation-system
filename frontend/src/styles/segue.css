@@ -1536,3 +1536,926 @@
   .analysis-card .picked .swatch.b { background: var(--chart-match); color: var(--sleeve-paper-bg); }
   .part-bars .fill { background: var(--chart-match); }
 }
+
+/* ===== Search page (stage 3): the search reference + the prototype's changes ===== */
+@layer components {
+    .seek-hero-section {
+      width: 100%;
+      padding: 0 0 4vh;
+      position: relative;
+      z-index: 3;
+      background:
+        radial-gradient(circle at 78% 24%, var(--glow-primary) 0%, transparent 55%),
+        radial-gradient(circle at 18% 70%, var(--glow-secondary) 0%, transparent 60%),
+        transparent;
+    }
+
+    .seek-hero-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 5vh 6vw 2vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top-left handwritten SEEK title from 01..pdf */
+    .seek-header-block {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+      margin-bottom: 5.5vh;
+    }
+
+    .seek-eyebrow {
+      font-size: 0.72rem;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .seek-eyebrow::before {
+      content: "";
+      width: 32px;
+      height: 2px;
+      background-color: var(--color-primary);
+    }
+
+    .seek-script-title {
+      font-family: 'Caveat', cursive;
+      font-weight: 700;
+      font-size: clamp(5.4rem, 11vw, 8.8rem);
+      line-height: 0.86;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+      transform: rotate(-2deg);
+      transform-origin: left center;
+      text-shadow: 3px 8px 20px rgba(0, 0, 0, 0.10);
+      user-select: none;
+    }
+
+    .seek-status-card {
+      padding: 0.7rem 1.25rem;
+      border-left: 2.5px solid var(--color-secondary);
+      background: linear-gradient(90deg, var(--glow-primary) 0%, transparent 100%);
+      max-width: 340px;
+    }
+
+    .seek-status-card strong {
+      display: block;
+      font-size: 0.68rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--color-secondary);
+      margin-bottom: 0.2rem;
+    }
+
+    .seek-status-card span {
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      line-height: 1.45;
+      display: block;
+    }
+
+    /* Centered Rounded Search Bar with Square + Pill Buttons on Right (Matches 01..pdf) */
+    .seek-search-stage {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 2vh 0 3vh;
+    }
+
+    .seek-pill-bar {
+      width: 100%;
+      max-width: 760px;
+      height: 68px;
+      background-color: var(--primary-box-bg);
+      color: var(--primary-box-ink);
+      /* Subtle 5-Line Musical Staff inside the Search Bar */
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 9px,
+        rgba(61, 47, 139, 0.09) 9px,
+        rgba(61, 47, 139, 0.09) 10px
+      );
+      background-size: 100% 44px;
+      background-position: center;
+      background-repeat: no-repeat;
+      border: 2px solid var(--primary-box-border);
+      border-radius: 16px;
+      padding: 0.5rem 0.65rem 0.5rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.12);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.35s ease,
+                  background-color 0.45s ease,
+                  border-color 0.45s ease;
+    }
+
+    .seek-pill-bar:focus-within {
+      transform: translateY(-3px);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.18);
+      border-color: var(--color-secondary);
+    }
+
+    .seek-input-cluster {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .seek-clef-icon {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.9rem;
+      line-height: 1;
+      color: currentColor;
+      opacity: 0.75;
+      user-select: none;
+    }
+
+    .seek-input {
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: 'Belleza', sans-serif;
+      font-size: 1.08rem;
+      letter-spacing: 0.06em;
+      color: var(--primary-box-ink);
+      cursor: none;
+    }
+
+    .seek-input::placeholder {
+      color: var(--primary-box-ink);
+      opacity: 0.62;
+    }
+
+    /* Right-side Dual Action Buttons from 01..pdf: [Square Button] + [Wide Pill Button] */
+    .seek-actions-group {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-shrink: 0;
+    }
+
+    /* Mini Analog VU Meter inside Search Bar */
+
+
+    /* 1. The Square Rounded Button from 01..pdf */
+    .seek-square-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 11px;
+      background-color: var(--action-btn-bg);
+      color: var(--action-btn-ink);
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Belleza', sans-serif;
+      font-size: 0.62rem;
+      letter-spacing: 0.08em;
+      cursor: none;
+      transition: transform 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .seek-square-btn span.icon {
+      font-size: 1.05rem;
+      line-height: 1;
+      margin-bottom: 1px;
+    }
+
+    .seek-square-btn:hover,
+    .seek-square-btn.active {
+      background-color: var(--color-secondary);
+      color: #F5F4EF;
+      transform: scale(1.04);
+    }
+
+    /* 2. The Wide Pill Button from 01..pdf */
+    .seek-wide-btn {
+      height: 48px;
+      padding: 0 1.55rem;
+      border-radius: 11px;
+      background-color: var(--action-btn-bg);
+      color: var(--action-btn-ink);
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      font-family: 'Belleza', sans-serif;
+      font-size: 0.78rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: none;
+      transition: transform 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .seek-wide-btn:hover {
+      background-color: var(--color-secondary);
+      color: #F5F4EF;
+      transform: scale(1.03);
+    }
+
+    /* Quick Harmonic Filter Chips below Search Bar */
+    .seek-filter-chips {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      margin-top: 1.15rem;
+      flex-wrap: wrap;
+    }
+
+    .filter-chip {
+      font-family: 'Belleza', sans-serif;
+      font-size: 0.66rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      padding: 0.32rem 0.8rem;
+      border: 1px solid rgba(61, 47, 139, 0.32);
+      background: rgba(245, 244, 239, 0.65);
+      color: #3D2F8B;
+      border-radius: 4px;
+      cursor: none;
+      transition: all 0.25s ease;
+    }
+
+    .filter-chip:hover,
+    .filter-chip.active {
+      background-color: var(--color-secondary);
+      color: #FAF9F5;
+      border-color: var(--color-tertiary);
+    }
+
+    /* =========================================================
+       5. SECTION 2: RECOMMENDATIONS & 6 HORIZONTAL BARS (01..pdf)
+       Blended seamlessly with Airy Musical Background
+       ========================================================= */
+    .recommendations-section {
+      min-height: 85vh;
+      width: 100%;
+      padding: 4vh 6vw 18vh;
+      position: relative;
+      z-index: 2;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 0%, var(--bg-section-blend) 0%, transparent 65%),
+        transparent;
+    }
+
+    .recommendations-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    .recommendations-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 2.2rem;
+      padding-left: 3.6rem;
+      padding-bottom: 0.85rem;
+      border-bottom: 1px solid rgba(165, 167, 146, 0.38);
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .recommendations-title {
+      font-family: 'Belleza', sans-serif;
+      font-weight: 400;
+      font-size: clamp(1.25rem, 2vw, 1.55rem);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    .recommendations-controls {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .numbering-mode-btn {
+      font-family: 'Belleza', sans-serif;
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 0.28rem 0.65rem;
+      border: 1px solid var(--color-primary);
+      background: rgba(245, 244, 239, 0.7);
+      color: #3D2F8B;
+      cursor: none;
+      transition: all 0.25s ease;
+    }
+
+    .numbering-mode-btn:hover {
+      background: var(--color-secondary);
+      color: #FAF9F5;
+    }
+
+    /* Stack of 6 Horizontal Bars from 01..pdf */
+    .recommendations-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1.55rem;
+      width: 100%;
+    }
+
+    /* Sibling Focus Effect (matching index.html) */
+    .recommendations-list:hover .rec-row.in-view:not(:hover) {
+      opacity: 0.22;
+      transform: scale(0.992);
+    }
+
+    .rec-row {
+      display: flex;
+      align-items: center;
+      gap: 1.35rem;
+      position: relative;
+      min-height: 68px;
+      opacity: 0;
+      transform: translateY(32px);
+      transition:
+        opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .rec-row.in-view {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .rec-row.hidden-by-filter {
+      display: none;
+    }
+
+    /* Left Numbering ("01." in PDF) */
+    .rec-index {
+      font-family: 'Belleza', sans-serif;
+      font-size: clamp(1.15rem, 1.6vw, 1.35rem);
+      letter-spacing: 0.08em;
+      color: var(--ink);
+      width: 2.4rem;
+      text-align: right;
+      flex-shrink: 0;
+      user-select: none;
+      transition: color 0.35s ease, transform 0.35s ease;
+    }
+
+    .rec-row:hover .rec-index {
+      color: var(--color-secondary);
+      transform: translateX(-4px);
+    }
+
+    /* Horizontal Rounded Recommendation Bar from 01..pdf */
+    .rec-bar-group {
+      position: relative;
+      flex: 1;
+      max-width: 780px;
+    }
+
+    .rec-primary-bar {
+      width: 100%;
+      min-height: 64px;
+      background-color: var(--primary-box-bg);
+      color: var(--primary-box-ink);
+      /* Subtle 5-Line Engraved Musical Staff */
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 8px,
+        rgba(61, 47, 139, 0.10) 8px,
+        rgba(61, 47, 139, 0.10) 9px
+      );
+      background-size: 100% 40px;
+      background-position: center;
+      background-repeat: no-repeat;
+      border: 1.5px solid var(--primary-box-border);
+      border-radius: 12px;
+      padding: 0.75rem 1.4rem 0.75rem 1.6rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.2rem;
+      position: relative;
+      z-index: 3;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10);
+      transition:
+        transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.4s ease,
+        background-color 0.45s ease,
+        border-color 0.45s ease;
+    }
+
+    /* Double Musical Barline on Left Edge */
+    .rec-primary-bar::before {
+      content: "";
+      position: absolute;
+      top: 10px;
+      bottom: 10px;
+      left: 8px;
+      width: 4px;
+      border-left: 2px solid currentColor;
+      border-right: 1px solid currentColor;
+      opacity: 0.35;
+    }
+
+    .rec-row:hover .rec-primary-bar,
+    .rec-row.pinned .rec-primary-bar {
+      transform: translateX(6px) translateY(-2px);
+      box-shadow: 0 16px 34px rgba(0, 0, 0, 0.18);
+      border-color: var(--color-secondary);
+    }
+
+    .rec-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 1.1rem;
+      min-width: 0;
+    }
+
+    .rec-clef-badge {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.8rem;
+      line-height: 1;
+      opacity: 0.75;
+      flex-shrink: 0;
+    }
+
+    .rec-title-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.12rem;
+      min-width: 0;
+    }
+
+    .rec-opus-tag {
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      opacity: 0.85;
+    }
+
+    .rec-main-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-weight: 600;
+      font-size: clamp(1.18rem, 1.65vw, 1.4rem);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rec-bar-right {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      flex-shrink: 0;
+    }
+
+    .rec-tempo-pill {
+      font-size: 0.64rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      background: rgba(245, 244, 239, 0.85);
+      color: #3D2F8B;
+      white-space: nowrap;
+    }
+
+    .vu-dial {
+      width: 40px;
+      height: 22px;
+      border: 1px solid currentColor;
+      border-radius: 20px 20px 4px 4px;
+      background: rgba(245, 244, 239, 0.45);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .vu-needle {
+      width: 1.5px;
+      height: 16px;
+      background-color: #3D2F8B;
+      transform-origin: bottom center;
+      transform: rotate(-24deg);
+    }
+
+    .rec-row:hover .vu-needle,
+    .rec-row.pinned .vu-needle {
+      animation: vuSwing 0.85s infinite ease-in-out alternate;
+    }
+
+    @keyframes vuSwing {
+      0% { transform: rotate(-28deg); }
+      55% { transform: rotate(18deg); }
+      100% { transform: rotate(32deg); }
+    }
+
+    .vinyl-disc {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1.5px solid currentColor;
+      background: repeating-radial-gradient(
+        circle at center,
+        rgba(61, 47, 139, 0.06) 0px,
+        rgba(61, 47, 139, 0.06) 2px,
+        rgba(193, 156, 116, 0.32) 3px,
+        transparent 4px
+      );
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      flex-shrink: 0;
+      animation: slowSpin 14s linear infinite;
+    }
+
+    .vinyl-disc::after {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background-color: var(--color-secondary);
+      border: 1.5px solid currentColor;
+    }
+
+    .rec-row:hover .vinyl-disc,
+    .rec-row.pinned .vinyl-disc {
+      animation-duration: 2.4s;
+    }
+
+    @keyframes slowSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* =========================================================
+       SLIDE-OUT VINYL SCORE FOLIO FOR EACH RECOMMENDATION BAR
+       (Non-Overlapping Grid Layout)
+       ========================================================= */
+    .rec-sleeve-slideout {
+      position: absolute;
+      top: -18px;
+      right: 0;
+      width: 350px;
+      min-height: 195px;
+      background-color: var(--sleeve-frame-bg);
+      border: 2px solid var(--color-tertiary);
+      border-radius: 8px;
+      padding: 6px;
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.24);
+      transform: translateX(60px) scale(0.95);
+      transition:
+        transform 0.52s cubic-bezier(0.19, 1, 0.22, 1),
+        opacity 0.38s ease;
+    }
+
+    .rec-row:hover .rec-sleeve-slideout,
+    .rec-row.pinned .rec-sleeve-slideout {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(370px) scale(1);
+    }
+
+    .sleeve-vinyl-record {
+      position: absolute;
+      top: 50%;
+      right: -38px;
+      width: 92px;
+      height: 92px;
+      margin-top: -46px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at center, var(--color-primary) 0%, var(--color-primary) 18%, #221859 19%, #221859 100%);
+      border: 2px solid var(--color-tertiary);
+      box-shadow: 4px 8px 20px rgba(0, 0, 0, 0.28);
+      z-index: -1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sleeve-vinyl-record::after {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #FAF9F5;
+      border: 1.5px solid #3D2F8B;
+    }
+
+    .rec-row:hover .sleeve-vinyl-record,
+    .rec-row.pinned .sleeve-vinyl-record {
+      animation: slowSpin 5s linear infinite;
+    }
+
+    .score-folio-sheet {
+      width: 100%;
+      height: 100%;
+      background-color: var(--sleeve-paper-bg);
+      border: 1px solid rgba(61, 47, 139, 0.35);
+      padding: 0.85rem 1.1rem;
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      gap: 0.45rem;
+    }
+
+    .folio-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+      border-bottom: 1px solid rgba(61, 47, 139, 0.2);
+      padding-bottom: 0.35rem;
+    }
+
+    .folio-eyebrow {
+      font-size: 0.62rem;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--sleeve-ink);
+      display: block;
+    }
+
+    .folio-catalog-stamp {
+      font-size: 0.58rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      padding: 0.15rem 0.42rem;
+      background-color: rgba(165, 167, 146, 0.35);
+      border: 1px solid #3D2F8B;
+      color: var(--sleeve-ink);
+      white-space: nowrap;
+    }
+
+    .folio-staff-strip {
+      width: 100%;
+      height: 30px;
+      background: rgba(165, 167, 146, 0.16);
+      border: 1px solid rgba(61, 47, 139, 0.2);
+      padding: 0 0.4rem;
+      display: flex;
+      align-items: center;
+    }
+
+    .staff-svg {
+      width: 100%;
+      height: 26px;
+    }
+
+    .staff-line {
+      stroke: rgba(61, 47, 139, 0.3);
+      stroke-width: 1;
+    }
+
+    .staff-melody-path {
+      fill: none;
+      stroke: #3D2F8B;
+      stroke-width: 1.5;
+      stroke-dasharray: 200;
+      stroke-dashoffset: 200;
+    }
+
+    .rec-row:hover .staff-melody-path,
+    .rec-row.pinned .staff-melody-path {
+      animation: drawMelody 1.2s cubic-bezier(0.19, 1, 0.22, 1) forwards;
+    }
+
+    @keyframes drawMelody {
+      to { stroke-dashoffset: 0; }
+    }
+
+    .folio-liner-notes {
+      font-size: 0.84rem;
+      line-height: 1.42;
+      color: var(--sleeve-ink);
+    }
+
+    .folio-footer-tags {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.35rem;
+      border-top: 1px dashed rgba(61, 47, 139, 0.22);
+      padding-top: 0.38rem;
+    }
+
+    .folio-tag {
+      font-size: 0.58rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 0.18rem 0.48rem;
+      border: 1px solid #3D2F8B;
+      background-color: rgba(193, 156, 116, 0.28);
+      color: var(--sleeve-ink);
+    }
+
+
+    @media (max-width: 1180px) {
+      .rec-sleeve-slideout { position: relative; top: 0; right: 0; width: 100%; margin-top: 0.65rem; transform: none; display: none; opacity: 1; pointer-events: auto; }
+      .rec-row:hover .rec-sleeve-slideout, .rec-row.pinned .rec-sleeve-slideout { display: block; transform: none; }
+      .rec-row .sleeve-vinyl-record { display: none; }
+    }
+    @media (max-width: 820px) {
+      .recommendations-header { padding-left: 0; }
+      .rec-tempo-pill { display: none; }
+    }
+
+    /* Header: title and a status line that is readable on the light page */
+    .seek-script-title { letter-spacing: 0.01em; }
+    .seek-status-card { max-width: 24rem; min-height: 4.6rem; overflow-anchor: none; }
+    .seek-status-card strong { color: var(--ink); }
+    .seek-status-card span { font-size: 0.88rem; }
+
+    /* Search bar */
+    .seek-search-stage { position: relative; }
+    .seek-input { font-size: 1.1rem; letter-spacing: 0.02em; }
+    .seek-square-btn { width: 3.4rem; gap: 0.1rem; }
+    .seek-search-stage.dragging .seek-pill-bar {
+      outline: 2px dashed var(--color-tertiary); outline-offset: 6px; transform: translateY(-3px);
+    }
+    .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+    /* Song list under the bar */
+    .suggest-list {
+      list-style: none; width: 100%; max-width: 760px; margin-top: 0.5rem;
+      background: #FAF9F5; border: 1.5px solid var(--color-tertiary); border-radius: 12px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.14); overflow: hidden;
+      position: absolute; top: 4.6rem; z-index: 20;
+    }
+    .suggest-list[hidden] { display: none; }
+    .suggest-list button {
+      width: 100%; display: grid; grid-template-columns: 2.6rem 1fr auto; gap: 0.85rem; align-items: center;
+      padding: 0.55rem 1rem; background: transparent; border: 0; border-top: 1px solid rgba(61, 47, 139, 0.12);
+      font: inherit; color: #221859; text-align: left; cursor: none;
+    }
+    .suggest-list li:first-child button { border-top: 0; }
+    .suggest-list button:hover, .suggest-list button:focus-visible { background: rgba(193, 156, 116, 0.22); outline: none; }
+    .suggest-list img, .art-fallback {
+      width: 2.6rem; height: 2.6rem; object-fit: cover; border: 1px solid rgba(61, 47, 139, 0.35); background: #A5A792;
+    }
+    .art-fallback { display: grid; place-items: center; font-family: 'Playfair Display', serif; color: #3D2F8B; }
+    .suggest-list .t { display: block; font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 1.12rem; line-height: 1.15; }
+    .suggest-list .a { display: block; font-size: 0.8rem; color: #4B3E8A; }
+    .suggest-list .g { font-size: 0.72rem; color: #4B3E8A; white-space: nowrap; }
+
+    .search-message {
+      max-width: 760px; width: 100%; min-height: 1.5rem; margin-top: 0.7rem; padding: 0 0.4rem;
+      font-size: 0.88rem; line-height: 1.5; color: var(--ink-muted); text-align: center; overflow-anchor: none;
+    }
+    .search-message.is-error { color: var(--ink); font-weight: 600; }
+
+    /* The six switches */
+    .switch-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+    .switch-label { font-size: 0.85rem; color: var(--ink-muted); margin-right: 0.2rem; }
+    .filter-chip { font-size: 0.68rem; padding: 0.4rem 0.85rem; }
+    .filter-chip:hover { background: rgba(193, 156, 116, 0.35); color: #221859; border-color: #3D2F8B; }
+    .filter-chip[aria-pressed="true"] { background-color: #3D2F8B; color: #FAF9F5; border-color: #3D2F8B; }
+    .filter-chip[aria-pressed="false"] { text-decoration: line-through; text-decoration-thickness: 1px; opacity: 0.8; }
+
+    /* Results header: title and song line */
+    .recommendations-header { align-items: flex-end; }
+    .recommendations-title { text-transform: none; letter-spacing: 0.03em; font-size: clamp(1.4rem, 2.2vw, 1.85rem); }
+    .rec-head-text { display: grid; gap: 0.35rem; max-width: 34rem; }
+    .rec-sub { font-size: 0.92rem; color: var(--ink-muted); line-height: 1.5; }
+    .proto-note {
+      font-size: 0.8rem; line-height: 1.55; color: var(--ink-muted); max-width: 46rem;
+      margin: -1.2rem 0 2rem 3.6rem;
+    }
+
+    /* Result rows: the bar is a button that pins the details */
+    .rec-primary-bar { font: inherit; text-align: left; cursor: none; }
+    .rec-art { width: 2.9rem; height: 2.9rem; flex-shrink: 0; object-fit: cover; border: 1.5px solid currentColor; background: #FAF9F5; }
+    .rec-art.art-fallback { font-size: 1.4rem; }
+    .rec-artist { font-size: 0.82rem; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rec-score { font-size: 0.82rem; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+    .rec-row.is-match .rec-primary-bar { border-color: var(--color-secondary); }
+
+    /* Details sleeve: why it matched */
+    .rec-sleeve-slideout { width: 360px; }
+    .score-folio-sheet { grid-template-rows: auto auto auto auto; }
+    .part-bars { list-style: none; display: grid; gap: 0.32rem; }
+    .part-bars li { display: grid; grid-template-columns: 6.4rem 1fr 2.6rem; align-items: center; gap: 0.55rem; font-size: 0.8rem; color: var(--sleeve-ink); }
+    .part-bars li.off { opacity: 0.45; }
+    .part-bars .track { height: 0.45rem; background: rgba(61, 47, 139, 0.12); position: relative; overflow: hidden; }
+    .part-bars .fill { position: absolute; inset: 0 auto 0 0; background: #3D2F8B; width: 100%; transform: scaleX(0); transform-origin: left; transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+    .part-bars .pct { text-align: right; font-variant-numeric: tabular-nums; }
+    .folio-liner-notes { font-size: 0.82rem; }
+    .folio-tag { font-family: inherit; }
+    button.folio-tag { cursor: none; }
+    button.folio-tag:hover, button.folio-tag[aria-pressed="true"] { background-color: #3D2F8B; color: #FAF9F5; }
+
+    .empty-results { padding: 2rem 0 0 3.6rem; color: var(--ink-muted); font-size: 0.95rem; }
+
+    /* Touch screens: native cursor, no custom one */
+    @media (hover: none), (pointer: coarse) {
+      body, a, button, .nav-page-links a, .nav-brand, .back-to-top, .suggest-list button,
+      .rec-primary-bar, .filter-chip, .seek-square-btn, .seek-wide-btn, button.folio-tag { cursor: auto; }
+      .cursor-dot, .cursor-ring { display: none; }
+    }
+
+    /* Narrow screens and touch: details open under the row when it is tapped */
+    @media (max-width: 1180px), (hover: none) {
+      .rec-sleeve-slideout {
+        position: relative; top: 0; right: 0; width: 100%; margin-top: 0.65rem;
+        transform: none; display: none; opacity: 1; pointer-events: auto;
+      }
+      .rec-row:hover .rec-sleeve-slideout { display: none; transform: none; }
+      .rec-row.pinned .rec-sleeve-slideout { display: block; transform: none; }
+      .sleeve-vinyl-record { display: none; }
+      .rec-bar-group { max-width: none; }
+      /* The number stays level with the bar when details open below it */
+      .rec-row { align-items: flex-start; }
+      .rec-index { margin-top: 1.25rem; }
+    }
+
+    @media (max-width: 52rem) {
+      .recommendations-header { padding-left: 0; }
+      .proto-note, .empty-results { margin-left: 0; padding-left: 0; }
+        .vu-dial, .vinyl-disc { display: none; }
+    }
+
+    @media (max-width: 40rem) {
+      .hero-navbar-wrapper { padding: 0.9rem 4vw 0; }
+      .hero-navbar { padding: 0.6rem 0.8rem; gap: 0.6rem; }
+      .nav-page-links a { font-size: 0.66rem; letter-spacing: 0.08em; padding: 0.4rem 0.5rem; }
+      .seek-hero-inner { padding: 4vh 5vw 2vh; }
+      .seek-pill-bar { height: auto; flex-wrap: wrap; padding: 0.7rem; background-size: 100% 0; }
+      .seek-input-cluster { flex-basis: 100%; padding: 0.2rem 0.4rem 0.4rem; }
+      .seek-actions-group { width: 100%; justify-content: flex-end; }
+      .suggest-list { top: 8.2rem; }
+      .suggest-list button { grid-template-columns: 2.4rem 1fr; }
+      .suggest-list .g { display: none; }
+      .recommendations-section { padding: 3vh 4vw 12vh; }
+      .rec-row { gap: 0.6rem; }
+      .rec-index { width: 1.7rem; font-size: 1rem; }
+      .rec-primary-bar { padding: 0.65rem 0.8rem 0.65rem 1.2rem; gap: 0.6rem; }
+      .rec-bar-left { gap: 0.7rem; }
+      .rec-art { width: 2.4rem; height: 2.4rem; }
+      .part-bars li { grid-template-columns: 5.6rem 1fr 2.4rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .rec-row { opacity: 1; transform: none; filter: none; }
+    }
+    .recommendations-list { list-style: none; padding: 0; margin: 0; }
+
+    /* Search block: fills the first screen; matches start below it */
+    .seek-hero-section { min-height: calc(100svh - var(--nav-h, 6rem)); display: flex; flex-direction: column; }
+    .seek-hero-inner { flex: 1; width: 100%; box-sizing: border-box; }
+    .seek-search-stage { margin: auto 0; padding: 4vh 0 6vh; }
+
+    /* Plain title: no script face, no tilt */
+    .seek-script-title {
+      font-family: 'Belleza', 'Cormorant Garamond', sans-serif; font-weight: 400;
+      font-size: clamp(3.6rem, 8vw, 6.4rem); line-height: 1; letter-spacing: 0.02em;
+      transform: none; text-shadow: none;
+    }
+
+    /* Switches: left-aligned under the search bar's left edge */
+    .switch-row { width: 100%; max-width: 760px; justify-content: flex-start; padding: 0 0.4rem; box-sizing: border-box; }
+
+
+}
+
+@layer components {
+  /* Search: the list of songs found is an ARIA listbox (options, not buttons), on paper */
+  .suggest-list { background: var(--sleeve-paper-bg); }
+  .suggest-list .suggest-option {
+    display: grid; grid-template-columns: 2.6rem 1fr auto; gap: 0.85rem; align-items: center;
+    padding: 0.55rem 1rem; border-top: 1px solid var(--hairline); color: var(--sleeve-ink); cursor: none;
+  }
+  .suggest-list li:first-child { border-top: 0; }
+  .suggest-list .suggest-option:hover, .suggest-list .suggest-option[aria-selected="true"] { background: rgba(193, 156, 116, 0.22); }
+  .suggest-list .a, .suggest-list .g { color: var(--sleeve-muted); }
+}

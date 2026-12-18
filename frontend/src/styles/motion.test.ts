@@ -42,7 +42,10 @@ test('no blur filters (they repaint large areas); the navbar backdrop blur is st
 test('transitions never animate filter, and bars grow by transform, not width', () => {
   const transitions = [...css.matchAll(/transition:\s*([^;]+);/g)].map((m) => m[1])
   expect(transitions.filter((t) => /\bfilter\b/.test(t))).toEqual([])
-  const fill = css.match(/\.part-bars \.fill \{[^}]*\}/)![0]
-  expect(fill).not.toMatch(/transition:[^;]*\bwidth\b/)
-  expect(fill).toMatch(/transition:[^;]*\btransform\b/)
+  const fills = [...css.matchAll(/\.part-bars \.fill \{[^}]*\}/g)].map((m) => m[0]).filter((f) => /transition/.test(f))
+  expect(fills.length).toBeGreaterThan(0)
+  for (const fill of fills) {
+    expect(fill).not.toMatch(/transition:[^;]*\bwidth\b/)
+    expect(fill).toMatch(/transition:[^;]*\btransform\b/)
+  }
 })
