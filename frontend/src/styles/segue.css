@@ -1534,3 +1534,11 @@
   .feature-label-button { all: unset; cursor: inherit; }
   .feature-label-button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
+
+@layer components {
+  .analysis-message { font-family: var(--font-serif); font-size: 1.15rem; color: var(--ink-muted); padding: 2rem 0 4rem; }
+  .card-note { font-size: 0.82rem; line-height: 1.5; color: var(--sleeve-muted); }
+  .analysis-card .picked .swatch { background: var(--chart-you); color: var(--sleeve-paper-bg); }
+  .analysis-card .picked .swatch.b { background: var(--chart-match); color: var(--sleeve-paper-bg); }
+  .part-bars .fill { background: var(--chart-match); }
+}

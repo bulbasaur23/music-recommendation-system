@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 import { useReducedMotion } from '@/site/useMediaQuery'
+import { AnalysisSection } from './AnalysisSection'
 import { FeaturesSection } from './FeaturesSection'
 import { HeroSection } from './HeroSection'
 
@@ -22,6 +23,7 @@ export default function HeroPage() {
     <main>
       <HeroSection />
       <FeaturesSection />
+      <AnalysisSection />
     </main>
   )
 }
