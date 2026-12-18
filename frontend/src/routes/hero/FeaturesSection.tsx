@@ -16,13 +16,13 @@ function FeatureCard({ feature, index, revealed }: { feature: Feature; index: nu
   const [path, notes] = MELODIES[index % 3]
   const sleeveId = `feature-${n}-details`
   const dial = (
-    <div className="vu-dial" aria-hidden="true">
+    <div className="vu-dial" aria-hidden="true" key="dial">
       <span className="vu-needle" />
     </div>
   )
-  const disc = <div className="vinyl-disc" aria-hidden="true" />
+  const disc = <div className="vinyl-disc" aria-hidden="true" key="disc" />
   const number = (
-    <div className="feature-number-col">
+    <div className="feature-number-col" key="number">
       <span className="feature-number" aria-hidden="true">
         {n}
       </span>
@@ -30,7 +30,7 @@ function FeatureCard({ feature, index, revealed }: { feature: Feature; index: nu
     </div>
   )
   const group = (
-    <div className="interactive-box-group">
+    <div className="interactive-box-group" key="group">
       <div className="primary-box">
         <span className="vintage-clef-watermark" aria-hidden="true">
           {CLEFS[index % 3]}
