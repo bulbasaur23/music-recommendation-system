@@ -126,7 +126,7 @@ export function AnalysisSection() {
   const map = useMap()
   const songs = map.data?.songs
   const exampleId = songs ? pickExample(songs) : undefined
-  const recs = useRecommendations(exampleId, { k: 3, touch: false })
+  const recs = useRecommendations(exampleId === undefined ? undefined : { trackId: exampleId }, { k: 3, touch: false })
 
   let body: React.ReactNode
   if (map.isError || recs.isError) body = <Message>The example isn't available right now.</Message>

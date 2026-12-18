@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
-import { apiGet } from './client'
-import type { MapOut, ReadyOut, RecommendationsOut } from './types'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { type ApiError, apiGet, apiPost } from './client'
+import type { AnalyzeOut, MapOut, ReadyOut, RecommendationsOut, SearchOut } from './types'
 
 const FIVE_MINUTES = 5 * 60_000
 
@@ -23,19 +23,46 @@ export function useReady() {
   })
 }
 
-/** Recommendations for a catalog song. `touch: false` for the site's own examples, so they
- *  don't count as use (eviction keeps used songs). */
-export function useRecommendations(trackId: number | undefined, { k = 10, touch = true, groups }: { k?: number; touch?: boolean; groups?: string[] } = {}) {
+/** What to recommend from: a catalog song, or an analysis kept in the server's memory (an
+ *  iTunes song that wasn't stored, or an upload). */
+export type Target = { trackId: number } | { analysisId: string }
+
+/** Recommendations. `touch: false` for the site's own examples, so they don't count as use
+ *  (eviction keeps used songs). Changing the parts keeps the previous list on screen until
+ *  the new one arrives, so the list re-orders instead of blinking. */
+export function useRecommendations(target: Target | undefined, { k = 10, touch = true, groups }: { k?: number; touch?: boolean; groups?: string[] } = {}) {
+  const id = target === undefined ? undefined : 'trackId' in target ? { track_id: target.trackId } : { analysis_id: target.analysisId }
   return useQuery({
-    queryKey: ['recommendations', trackId, k, touch, groups?.join(',') ?? 'all'],
+    queryKey: ['recommendations', id, k, touch, groups?.join(',') ?? 'all'],
     queryFn: () =>
       apiGet<RecommendationsOut>('/api/recommendations', {
-        track_id: trackId!,
+        ...id,
         k,
         touch,
         ...(groups ? { groups: groups.join(',') } : {}),
       }),
-    enabled: trackId !== undefined,
+    enabled: id !== undefined,
     staleTime: FIVE_MINUTES,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Catalog songs (and iTunes songs when the catalog has too few) for a title or artist.
+ *  No retries: "not found" is an answer, and iTunes has a small shared budget. */
+export function useSearch(text: string) {
+  const q = text.trim()
+  return useQuery({
+    queryKey: ['search', q],
+    queryFn: () => apiGet<SearchOut>('/api/search', { q }),
+    enabled: q.length >= 2,
+    staleTime: FIVE_MINUTES,
+    retry: false,
+  })
+}
+
+/** Analyse an iTunes song that isn't in the catalog (a few seconds of server work). */
+export function useAnalyzeItunes() {
+  return useMutation<AnalyzeOut, ApiError, number>({
+    mutationFn: (itunesTrackId) => apiPost<AnalyzeOut>(`/api/analyze/itunes/${itunesTrackId}`),
   })
 }
