@@ -2483,3 +2483,8 @@
   .switch-row .filter-chip:hover { background-color: transparent; color: var(--ink); border-color: var(--ink); }
   .switch-row .filter-chip[aria-pressed="true"]:hover { background-color: var(--primary-box-bg); color: var(--primary-box-ink); }
 }
+
+@layer components {
+  /* A closed sleeve is out of the tab order and invisible (it fades, then hides) */
+  .rec-row:not(:hover, .pinned) .rec-sleeve-slideout { visibility: hidden; transition: transform 0.58s cubic-bezier(0.19, 1, 0.22, 1), opacity 0.42s ease, visibility 0s linear 0.42s; }
+}

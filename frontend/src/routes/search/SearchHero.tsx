@@ -1,6 +1,7 @@
-import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
-import { useSearch } from '@/api/hooks'
+import { searchOptions, useSearch } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
 import { SongArt } from './SongArt'
 import { useDebounced } from './useDebounced'
@@ -15,6 +16,9 @@ export function SearchHero({ status, onPick, children }: { status: Status; onPic
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const [hint, setHint] = useState('')
+  const [waiting, setWaiting] = useState(false) // Search pressed before that text's results came
+  const submits = useRef(0)
+  const client = useQueryClient()
   const q = useDebounced(text)
   const search = useSearch(q)
   const listId = useId()
@@ -23,10 +27,13 @@ export function SearchHero({ status, onPick, children }: { status: Status; onPic
     ? [...search.data.catalog.map((song) => ({ song, fromItunes: false })), ...search.data.itunes.map((song) => ({ song, fromItunes: true }))]
     : []
   const showList = open && options.length > 0 && q.trim().length >= 2
+  const settled = search.isSuccess && !search.isFetching && !search.isPlaceholderData
+  const nothing = settled && options.length === 0 && q.trim().length >= 2
+
   const optionId = (i: number) => `${listId}-${i}`
 
   function pick(option: Option | undefined) {
-    if (!option) return
+    if (!option?.song) return
     setOpen(false)
     setActive(-1)
     onPick(option.song)
@@ -52,17 +59,35 @@ export function SearchHero({ status, onPick, children }: { status: Status; onPic
     }
   }
 
-  function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (text.trim().length < 2) setHint('Type at least 2 characters of a title or artist.')
-    else pick(options[0])
+    const typed = text.trim()
+    if (typed.length < 2) setHint('Type at least 2 characters of a title or artist.')
+    else if (q.trim() === typed && settled) pick(options[0])
+    else {
+      // The results for this exact text haven't arrived yet: ask for them now, then pick
+      const mine = ++submits.current
+      setWaiting(true)
+      try {
+        const found = await client.fetchQuery(searchOptions(typed))
+        if (mine === submits.current) pick({ song: found.catalog[0] ?? found.itunes[0], fromItunes: !found.catalog.length } as Option)
+      } catch {
+        // the list's own query shows the error message
+      } finally {
+        if (mine === submits.current) setWaiting(false)
+      }
+    }
   }
 
   const message = search.isError
     ? search.error instanceof ApiError
       ? search.error.message
       : "We couldn't search just now. Try again in a minute."
-    : hint
+    : waiting
+      ? 'Searching…'
+      : nothing
+        ? `No songs found for “${q.trim()}”.`
+        : hint
 
   return (
     <section className="seek-hero-section" aria-labelledby="searchTitle">
@@ -99,6 +124,8 @@ export function SearchHero({ status, onPick, children }: { status: Status; onPic
                 aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
                 value={text}
                 onChange={(e) => {
+                  submits.current++ // typing again cancels a pending Search
+                  setWaiting(false)
                   setText(e.target.value)
                   setOpen(true)
                   setActive(-1)

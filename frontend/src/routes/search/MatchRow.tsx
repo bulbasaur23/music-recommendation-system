@@ -19,7 +19,12 @@ export function MatchRow({ match, rank, on, shown }: { match: RecommendationOut;
       <span className="rec-index" aria-hidden="true">
         {String(rank + 1).padStart(2, '0')}.
       </span>
-      <div className="rec-bar-group">
+      <div
+        className="rec-bar-group"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false) // focus left the row
+        }}
+      >
         <button
           type="button"
           className="rec-primary-bar"
@@ -30,9 +35,6 @@ export function MatchRow({ match, rank, on, shown }: { match: RecommendationOut;
           onFocus={() => {
             openedByPress.current = pressing.current
             setOpen(true)
-          }}
-          onBlur={(e) => {
-            if (!e.currentTarget.parentElement?.contains(e.relatedTarget as Node)) setOpen(false)
           }}
           onClick={() => {
             pressing.current = false

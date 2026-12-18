@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
 import { type ApiError, apiGet, apiPost } from './client'
 import type { AnalyzeOut, MapOut, ReadyOut, RecommendationsOut, SearchOut } from './types'
 
@@ -43,21 +43,25 @@ export function useRecommendations(target: Target | undefined, { k = 10, touch =
       }),
     enabled: id !== undefined,
     staleTime: FIVE_MINUTES,
-    placeholderData: keepPreviousData,
+    // the old list stays while the same song is re-ranked; a different song starts empty
+    placeholderData: (previous, previousQuery) => (JSON.stringify(previousQuery?.queryKey[1]) === JSON.stringify(id) ? previous : undefined),
   })
 }
 
 /** Catalog songs (and iTunes songs when the catalog has too few) for a title or artist.
  *  No retries: "not found" is an answer, and iTunes has a small shared budget. */
-export function useSearch(text: string) {
+export function searchOptions(text: string) {
   const q = text.trim()
-  return useQuery({
+  return queryOptions({
     queryKey: ['search', q],
     queryFn: () => apiGet<SearchOut>('/api/search', { q }),
-    enabled: q.length >= 2,
     staleTime: FIVE_MINUTES,
     retry: false,
   })
+}
+
+export function useSearch(text: string) {
+  return useQuery({ ...searchOptions(text), enabled: text.trim().length >= 2 })
 }
 
 /** Analyse an iTunes song that isn't in the catalog (a few seconds of server work). */

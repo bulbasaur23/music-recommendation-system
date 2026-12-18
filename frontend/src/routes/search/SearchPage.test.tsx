@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
+import { useNavigate } from 'react-router'
 import App from '@/App'
 import { recommendationsOut, songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
@@ -121,4 +122,51 @@ test('a busy server: its message and a Try again button that asks again', async 
   expect(await screen.findByText('The server is analysing other songs. Try again in a moment.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(calls).toBe(2))
+})
+
+function Back() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      Go back
+    </button>
+  )
+}
+
+test('Back after an analysed (not stored) song shows the previous song again', async () => {
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') ? { ...TEN, query: null, results: TEN.results.slice(0, 3) } : TEN))
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [{ ...BLUE, title: 'Unstored', track_id: null, itunes_track_id: 558 }] })),
+    http.post('/api/analyze/itunes/:id', () => HttpResponse.json({ track_id: null, analysis_id: 'abc', song: { ...BLUE, title: 'Unstored', track_id: null }, stored: false })),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <Back />
+    </>,
+    { route: '/search?song=1' },
+  )
+  expect(await rows()).toHaveLength(10)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await waitFor(async () => expect(await rows()).toHaveLength(3))
+  fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+  await waitFor(async () => expect(await rows()).toHaveLength(10))
+  expect(screen.getByText('Matches for Mr. Blue Sky by Electric Light Orchestra')).toBeInTheDocument()
+})
+
+test('keyboard: a row closes when focus moves to the next row, even from its own buttons', async () => {
+  const playable = { ...TEN, results: TEN.results.map((r) => ({ ...r, song: { ...r.song, preview_url: 'https://audio.example/x.m4a' } })) }
+  api(() => HttpResponse.json(playable))
+  renderWithProviders(<App />, { route: '/search?song=1' })
+  const [first, second] = await rows()
+  const bar1 = within(first).getAllByRole('button')[0]
+  const play1 = within(first).getByRole('button', { name: /preview/i })
+  const bar2 = within(second).getAllByRole('button')[0]
+  act(() => bar1.focus())
+  expect(bar1).toHaveAttribute('aria-expanded', 'true')
+  act(() => play1.focus())
+  expect(bar1).toHaveAttribute('aria-expanded', 'true') // still inside the row
+  act(() => bar2.focus())
+  expect(bar1).toHaveAttribute('aria-expanded', 'false')
 })

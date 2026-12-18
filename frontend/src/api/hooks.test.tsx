@@ -98,3 +98,19 @@ test('useRecommendations: changing the parts keeps the old list while the new on
   act(() => release!())
   await waitFor(() => expect(result.current.isPlaceholderData).toBe(false))
 })
+
+test('useRecommendations: a different song does not show the previous song\'s list meanwhile', async () => {
+  let hold: (() => void) | undefined
+  server.use(
+    http.get('/api/recommendations', async ({ request }) => {
+      if (new URL(request.url).searchParams.get('track_id') === '2') await new Promise<void>((r) => (hold = r))
+      return HttpResponse.json(BLUE_SKY_MATCHES)
+    }),
+  )
+  const { result, rerender } = renderHook(({ id }: { id: number }) => useRecommendations({ trackId: id }), { wrapper: wrapper(), initialProps: { id: 1 } })
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  rerender({ id: 2 })
+  expect(result.current.data).toBeUndefined()
+  await waitFor(() => expect(hold).toBeDefined())
+  act(() => hold!())
+})

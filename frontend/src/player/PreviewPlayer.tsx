@@ -23,6 +23,7 @@ export function PreviewPlayer({ children }: { children: ReactNode }) {
   const [dead, setDead] = useState<ReadonlySet<number>>(() => new Set())
 
   useEffect(() => {
+    const turns = turn
     const el = document.createElement('audio')
     el.preload = 'none'
     const ended = () => setPlaying(null)
@@ -30,6 +31,7 @@ export function PreviewPlayer({ children }: { children: ReactNode }) {
     audio.current = el
     return () => {
       el.removeEventListener('ended', ended)
+      turns.current++ // a refresh still on its way must not start playing after we've gone
       el.pause() // leaving the page stops the music
       audio.current = null
     }
@@ -56,7 +58,12 @@ export function PreviewPlayer({ children }: { children: ReactNode }) {
         const url = fresh.current.get(id) ?? song.preview_url
         if (!url) throw new Error('no preview')
         await start(url)
-      } catch {
+      } catch (error) {
+        if (mine !== turn.current) return // another click took over: not this song's fault
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          setLoading(null) // interrupted, not broken
+          return
+        }
         let ok = false
         if (song.track_id !== null && !refreshed.current.has(id)) {
           refreshed.current.add(id)
@@ -71,8 +78,9 @@ export function PreviewPlayer({ children }: { children: ReactNode }) {
             // no fresh link either
           }
         }
+        if (mine !== turn.current) return
         if (!ok) {
-          if (mine === turn.current) setLoading(null)
+          setLoading(null)
           setDead((d) => new Set(d).add(id))
           return
         }

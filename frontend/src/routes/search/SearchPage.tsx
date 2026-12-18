@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useAnalyzeItunes, useRecommendations } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
@@ -23,7 +23,10 @@ export default function SearchPage() {
   const parts = partsFromParam(params.get('parts'))
   const partsParam = partsToParam(parts)
   const [picked, setPicked] = useState<SongOut>()
-  const [analysis, setAnalysis] = useState<{ id: string; song: SongOut }>()
+  const location = useLocation()
+  // An analysed song that isn't stored has no id for the address, so it lives in this
+  // history entry's state: Back returns to the previous song, Forward to the analysis.
+  const analysis = (location.state as { analysis?: { id: string; song: SongOut } } | null)?.analysis
   const analyze = useAnalyzeItunes()
   const target = analysis ? { analysisId: analysis.id } : songId !== undefined ? { trackId: songId } : undefined
   const recs = useRecommendations(target, { groups: partsParam === null ? undefined : parts })
@@ -31,7 +34,6 @@ export default function SearchPage() {
   const toResults = () => document.getElementById('results')?.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
 
   function showSong(trackId: number) {
-    setAnalysis(undefined)
     setParams((p) => {
       p.set('song', String(trackId))
       return p
@@ -44,11 +46,14 @@ export default function SearchPage() {
       onSuccess(answer) {
         if (answer.track_id !== null) showSong(answer.track_id)
         else if (answer.analysis_id !== null) {
-          setAnalysis({ id: answer.analysis_id, song: answer.song ?? song })
-          setParams((p) => {
-            p.delete('song')
-            return p
-          })
+          const kept = { id: answer.analysis_id, song: answer.song ?? song }
+          setParams(
+            (p) => {
+              p.delete('song')
+              return p
+            },
+            { state: { analysis: kept } },
+          )
           toResults()
         }
       },
@@ -70,7 +75,7 @@ export default function SearchPage() {
         else p.set('parts', next)
         return p
       },
-      { replace: true }, // switching parts isn't a new page in the history
+      { replace: true, state: location.state }, // not a new page in the history; keeps an analysis
     )
   }
 

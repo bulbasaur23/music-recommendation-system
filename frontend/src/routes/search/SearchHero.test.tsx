@@ -104,3 +104,28 @@ test('one character asks nothing and hints at the minimum', async () => {
   await act(() => new Promise((r) => setTimeout(r, 400)))
   expect(queries).toEqual([])
 })
+
+test('pressing Search right after typing waits for that search, then picks its first song', async () => {
+  api(found)
+  const box = setup()
+  fireEvent.change(box, { target: { value: 'blue' } })
+  await act(async () => fireEvent.submit(screen.getByRole('search'))) // before the 250 ms pause ends
+  expect(await screen.findByText(/Matches for Mr\. Blue Sky/)).toBeInTheDocument()
+})
+
+test('typing more and pressing Search picks from the new text, not the earlier results', async () => {
+  api((q) => HttpResponse.json(q === 'golden' ? { catalog: [songOut(2, 'Golden Slumbers', 'The Beatles')], itunes: [] } : { catalog: [BLUE], itunes: [] }))
+  const box = setup()
+  fireEvent.change(box, { target: { value: 'blue' } })
+  await screen.findByRole('option', { name: /Mr\. Blue Sky/ })
+  fireEvent.change(box, { target: { value: 'golden' } })
+  await act(async () => fireEvent.submit(screen.getByRole('search')))
+  expect(await screen.findByText(/Matches for Golden Slumbers/)).toBeInTheDocument()
+})
+
+test('an empty answer says nothing was found', async () => {
+  api(() => HttpResponse.json({ catalog: [], itunes: [] }))
+  const box = setup()
+  fireEvent.change(box, { target: { value: 'zzzz' } })
+  expect(await screen.findByText('No songs found for “zzzz”.')).toBeInTheDocument()
+})

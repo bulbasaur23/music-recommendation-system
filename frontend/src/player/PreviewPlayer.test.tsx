@@ -77,3 +77,44 @@ test('a song without a preview has a disabled button', () => {
   expect(button(5)).toHaveTextContent('No preview')
   expect(button(5)).toBeDisabled()
 })
+
+test('clicking B while A is still loading neither refreshes A nor marks it "No preview"', async () => {
+  const rejects: (() => void)[] = []
+  const refreshes: string[] = []
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+    played.push(this.src)
+    if (this.src.includes('slow')) return new Promise((_, reject) => rejects.push(() => reject(new DOMException('interrupted', 'AbortError'))))
+    return Promise.resolve()
+  })
+  server.use(http.post('/api/tracks/:id/preview', ({ params }) => (refreshes.push(String(params.id)), HttpResponse.json({ preview_url: null }))))
+  setup(song(6, 'https://audio.example/slow.m4a'), song(7, 'https://audio.example/b.m4a'))
+  await act(async () => fireEvent.click(button(6)))
+  await act(async () => fireEvent.click(button(7)))
+  await act(async () => rejects.forEach((r) => r())) // A's play() is interrupted by B
+  await new Promise((r) => setTimeout(r, 30))
+  expect(refreshes).toEqual([])
+  expect(button(6)).toHaveTextContent('Play preview')
+  expect(button(6)).toBeEnabled()
+  expect(button(7)).toHaveTextContent('Pause preview')
+})
+
+test('leaving the page while a fresh link is on its way plays nothing afterwards', async () => {
+  let release: (() => void) | undefined
+  server.use(
+    http.post('/api/tracks/:id/preview', async () => {
+      await new Promise<void>((r) => (release = r))
+      return HttpResponse.json({ preview_url: 'https://audio.example/late.m4a' })
+    }),
+  )
+  const view = render(
+    <PreviewPlayer>
+      <PreviewButton song={song(8, 'https://audio.example/dead.m4a')} />
+    </PreviewPlayer>,
+  )
+  await act(async () => fireEvent.click(screen.getByRole('button')))
+  await waitFor(() => expect(release).toBeDefined())
+  view.unmount()
+  await act(async () => release!())
+  await new Promise((r) => setTimeout(r, 30))
+  expect(played).not.toContain('https://audio.example/late.m4a')
+})
