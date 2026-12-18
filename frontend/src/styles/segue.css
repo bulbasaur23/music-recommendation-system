@@ -2287,7 +2287,7 @@
     }
     @media (max-width: 820px) {
       .recommendations-header { padding-left: 0; }
-      .rec-tempo-pill { display: none; }
+      .rec-bar-right .vu-dial, .rec-bar-right .vinyl-disc { display: none; } /* the score stays */
     }
 
     /* Header: title and a status line that is readable on the light page */
@@ -2473,5 +2473,13 @@
 @layer components {
   .preview-button { cursor: none; }
   .preview-button:disabled { opacity: 0.55; text-decoration: none; }
-  a.folio-tag { text-decoration: none; color: inherit; }
+  a.folio-tag { text-decoration: none; color: var(--sleeve-ink); }
+}
+
+@layer components {
+  /* The six switches in the theme's colours (the prototype's assumed a light page) */
+  .switch-row .filter-chip[aria-pressed="true"] { background-color: var(--primary-box-bg); color: var(--primary-box-ink); border-color: var(--primary-box-border); }
+  .switch-row .filter-chip[aria-pressed="false"] { background-color: transparent; color: var(--ink-muted); border-color: var(--ink-muted); opacity: 1; }
+  .switch-row .filter-chip:hover { background-color: transparent; color: var(--ink); border-color: var(--ink); }
+  .switch-row .filter-chip[aria-pressed="true"]:hover { background-color: var(--primary-box-bg); color: var(--primary-box-ink); }
 }
