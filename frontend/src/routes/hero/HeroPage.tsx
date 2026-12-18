@@ -7,13 +7,13 @@ import { HeroSection } from './HeroSection'
 
 /** Scrolls to `#features` / `#analysis` when the navbar sends us here from another page. */
 function useHashScroll() {
-  const { hash } = useLocation()
+  const { hash, key } = useLocation()
   const reduce = useReducedMotion()
   useEffect(() => {
     if (!hash) return
     const el = document.getElementById(decodeURIComponent(hash.slice(1)))
     el?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
-  }, [hash, reduce])
+  }, [hash, key, reduce]) // key: clicking the same section link again is a new navigation
 }
 
 /** `/`: the hero, how it works, and the analysis example. */

@@ -11,6 +11,8 @@ const MELODIES: [string, [number, number][]][] = [
 
 function FeatureCard({ feature, index, revealed }: { feature: Feature; index: number; revealed: boolean }) {
   const [open, setOpen] = useState(false)
+  const pressing = useRef(false)
+  const openedByPress = useRef(false)
   const n = String(index + 1).padStart(2, '0')
   const side = index % 2 === 0 ? 'row-left' : 'row-right'
   const [path, notes] = MELODIES[index % 3]
@@ -49,9 +51,17 @@ function FeatureCard({ feature, index, revealed }: { feature: Feature; index: nu
               className="feature-label-button"
               aria-expanded={open}
               aria-controls={sleeveId}
-              onFocus={() => setOpen(true)}
+              onPointerDown={() => (pressing.current = true)}
+              onFocus={() => {
+                openedByPress.current = pressing.current // a press focuses, then clicks: don't undo it
+                setOpen(true)
+              }}
               onBlur={() => setOpen(false)}
-              onClick={() => setOpen((o) => !o)}
+              onClick={() => {
+                pressing.current = false
+                if (openedByPress.current) openedByPress.current = false
+                else setOpen((o) => !o)
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setOpen(false)
               }}

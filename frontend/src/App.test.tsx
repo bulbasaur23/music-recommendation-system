@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import App from '@/App'
 import { renderWithProviders } from '@/test/render'
 
@@ -29,4 +29,16 @@ test('arriving with a #hash scrolls to that section', () => {
   renderWithProviders(<App />, { route: '/#hero' })
   expect(into).toHaveBeenCalledTimes(1)
   expect(into.mock.contexts[0]).toHaveProperty('id', 'hero')
+})
+
+test('clicking a section link again scrolls again (same address, new navigation)', async () => {
+  const into = vi.fn()
+  Element.prototype.scrollIntoView = into
+  renderWithProviders(<App />, { route: '/' })
+  const nav = screen.getByRole('navigation', { name: 'Main' })
+  const link = within(nav).getByRole('link', { name: 'How it works' })
+  fireEvent.click(link)
+  fireEvent.click(link)
+  const toFeatures = into.mock.contexts.filter((el) => (el as Element).id === 'features')
+  expect(toFeatures).toHaveLength(2)
 })

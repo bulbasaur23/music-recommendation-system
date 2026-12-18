@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { DEFAULT_THEME, isThemeName, THEMES, type Theme, type ThemeName } from './palettes'
 import { ThemeContext } from './useTheme'
 
@@ -54,6 +54,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const theme = THEMES[name]
 
   useLayoutEffect(() => apply(theme), [theme])
+  useEffect(() => {
+    // After the first paint in the right theme: from now on, theme changes may animate
+    const id = requestAnimationFrame(() => document.documentElement.classList.add('theme-ready'))
+    return () => cancelAnimationFrame(id)
+  }, [])
 
   const value = useMemo(
     () => ({

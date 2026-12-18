@@ -110,3 +110,19 @@ test("index.css's first paint is the default theme's (no drift from palettes.ts)
   }
   for (const [name, value] of Object.entries(expected)) expect(css).toContain(`--${name}: ${value};`)
 })
+
+test("index.html paints the stored theme before the app loads (no fade from Violet), with palettes.ts's values", () => {
+  const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+  const json = html.match(/var paint = (\{[^\n]*\});/)
+  expect(json, 'index.html needs `var paint = {...};` in its first-paint script').not.toBeNull()
+  const paint = JSON.parse(json![1]) as Record<string, [string, string]>
+  expect(paint).toEqual(Object.fromEntries(Object.values(THEMES).map((t) => [t.name, [t.bgPage, t.ink]])))
+  expect(html.indexOf('var paint')).toBeLessThan(html.indexOf('src/main.tsx'))
+})
+
+test('the page colour only animates after the first theme is applied', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/segue.css'), 'utf8')
+  const body = css.match(/\n    body \{[^}]*\}/)![0]
+  expect(body).not.toMatch(/transition/)
+  expect(css).toMatch(/\.theme-ready body \{[^}]*transition: background-color/)
+})

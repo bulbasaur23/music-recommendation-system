@@ -51,3 +51,14 @@ test('keyboard: focusing a card opens its details, Escape closes them', () => {
   act(() => face.blur())
   expect(face).toHaveAttribute('aria-expanded', 'false')
 })
+
+test('mouse: pressing a card title opens it and leaves it open (focus and click come together)', () => {
+  renderWithProviders(<FeaturesSection />)
+  const face = screen.getByRole('button', { name: /Get your matches/ })
+  fireEvent.pointerDown(face)
+  act(() => face.focus())
+  fireEvent.click(face)
+  expect(face).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(face) // a second press while it's open closes it
+  expect(face).toHaveAttribute('aria-expanded', 'false')
+})

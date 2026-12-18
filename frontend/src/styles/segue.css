@@ -17,6 +17,10 @@
       overflow-x: hidden;
       position: relative;
       cursor: none;
+    }
+
+    /* Only after the first theme is applied, so a stored light theme doesn't fade in from Violet */
+    .theme-ready body {
       transition: background-color 0.55s ease, color 0.55s ease;
     }
 
@@ -476,18 +480,19 @@
     .scroll-cue-line::after {
       content: "";
       position: absolute;
-      top: -100%;
+      top: 0;
       left: 0;
       width: 100%;
       height: 100%;
       background: var(--color-secondary);
+      transform: translateY(-100%);
       animation: scrollPulse 2.2s infinite ease-in-out;
     }
 
     @keyframes scrollPulse {
-      0% { top: -100%; }
-      50% { top: 0%; }
-      100% { top: 100%; }
+      0% { transform: translateY(-100%); }
+      50% { transform: translateY(0); }
+      100% { transform: translateY(100%); }
     }
 
     /* =========================================================
@@ -518,7 +523,6 @@
     .ambient-glow {
       position: absolute;
       border-radius: 50%;
-      filter: blur(95px);
       opacity: 0.58;
       animation: pulseGlow 9s ease-in-out infinite alternate;
     }
@@ -575,7 +579,6 @@
       stroke: var(--color-secondary);
       stroke-width: 1.6;
       stroke-dasharray: 240 60;
-      animation: ribbonFlow 24s linear infinite;
     }
 
     .acoustic-sound-ring {
@@ -585,11 +588,6 @@
       stroke-dasharray: 8 8;
       transform-origin: center;
       animation: ringExpand 11s ease-in-out infinite alternate;
-    }
-
-    @keyframes ribbonFlow {
-      from { stroke-dashoffset: 0; }
-      to { stroke-dashoffset: -800; }
     }
 
     @keyframes ringExpand {
@@ -668,17 +666,14 @@
       min-height: 290px;
       opacity: 0;
       transform: translateY(48px) scale(0.98);
-      filter: blur(4px);
       transition:
         opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-        filter 0.65s ease;
+        transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .feature-row.in-view {
       opacity: 1;
       transform: translateY(0) scale(1);
-      filter: blur(0px);
     }
 
     .feature-row .feature-number-col {
@@ -695,7 +690,6 @@
     /* Sibling Focus Effect: Hovering one box makes all other boxes transparent */
     .features-container:is(:hover, :focus-within) .feature-row.in-view:not(:hover, .open) {
       opacity: 0.15;
-      filter: blur(1.5px);
       transform: scale(0.985);
     }
 
@@ -1183,8 +1177,8 @@
     }
 
     @keyframes notePulse {
-      0% { transform: translateY(0); fill: #3D2F8B; }
-      100% { transform: translateY(-2.5px); fill: #C19C74; }
+      0% { transform: translateY(0); }
+      100% { transform: translateY(-2.5px); }
     }
 
     .folio-liner-notes {
@@ -1453,7 +1447,7 @@
     .part-bars { list-style: none; display: grid; gap: 0.55rem; }
     .part-bars li { display: grid; grid-template-columns: 7.2rem 1fr 2.8rem; align-items: center; gap: 0.7rem; font-size: 0.9rem; }
     .part-bars .track { height: 0.55rem; background: rgba(61, 47, 139, 0.12); position: relative; overflow: hidden; }
-    .part-bars .fill { position: absolute; inset: 0 auto 0 0; background: #3D2F8B; width: 0; transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+    .part-bars .fill { position: absolute; inset: 0 auto 0 0; background: #3D2F8B; width: 100%; transform: scaleX(0); transform-origin: left; transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
     .part-bars .pct { text-align: right; font-variant-numeric: tabular-nums; }
     .proto-note { font-size: 0.78rem; line-height: 1.5; color: var(--sleeve-muted); border-top: 1px dashed rgba(61, 47, 139, 0.24); padding-top: 0.6rem; }
 

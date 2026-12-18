@@ -101,7 +101,7 @@ function PartBars({ match }: { match: RecommendationOut }) {
           <li key={g}>
             <span>{PART_NAMES[g]}</span>
             <span className="track" aria-hidden="true">
-              <span className="fill" style={{ width: grown ? `${Math.max(0, v) * 100}%` : 0 }} />
+              <span className="fill" style={{ transform: `scaleX(${grown ? Math.min(1, Math.max(0, v)) : 0})` }} />
             </span>
             <span className="pct">{pct(v)}</span>
           </li>

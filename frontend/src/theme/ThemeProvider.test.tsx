@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { THEMES } from './palettes'
 import { STORAGE_KEY, ThemeProvider } from './ThemeProvider'
@@ -70,3 +70,13 @@ test.each(['hashita', 'neon', 'constructor', '__proto__', 'toString'])(
     expect(screen.getByText('violet')).toBeInTheDocument()
   },
 )
+
+test('marks <html> theme-ready after the first apply, so later changes animate', async () => {
+  document.documentElement.classList.remove('theme-ready')
+  render(
+    <ThemeProvider>
+      <p>x</p>
+    </ThemeProvider>,
+  )
+  await waitFor(() => expect(document.documentElement).toHaveClass('theme-ready'))
+})
