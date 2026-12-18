@@ -693,7 +693,7 @@
     }
 
     /* Sibling Focus Effect: Hovering one box makes all other boxes transparent */
-    .features-container:hover .feature-row.in-view:not(:hover) {
+    .features-container:is(:hover, :focus-within) .feature-row.in-view:not(:hover, .open) {
       opacity: 0.15;
       filter: blur(1.5px);
       transform: scale(0.985);
@@ -738,7 +738,7 @@
       padding-left: 5px;
     }
 
-    .feature-row:hover .feature-number {
+    .feature-row:is(:hover, .open) .feature-number {
       transform: translateY(-4px) scale(1.06);
       color: var(--color-secondary);
     }
@@ -824,7 +824,7 @@
       left: 74px;
     }
 
-    .feature-row:hover .vintage-clef-watermark {
+    .feature-row:is(:hover, .open) .vintage-clef-watermark {
       transform: translateY(-6px) rotate(-6deg) scale(1.08);
       opacity: 0.22;
     }
@@ -858,7 +858,7 @@
       border: 1.5px solid currentColor;
     }
 
-    .feature-row:hover .vinyl-disc {
+    .feature-row:is(:hover, .open) .vinyl-disc {
       animation-duration: 2.5s;
     }
 
@@ -936,7 +936,7 @@
       transform: rotate(-24deg);
     }
 
-    .feature-row:hover .vu-needle {
+    .feature-row:is(:hover, .open) .vu-needle {
       animation: vuSwing 0.85s infinite ease-in-out alternate;
     }
 
@@ -978,7 +978,7 @@
       transition: background-color 0.3s ease, transform 0.3s ease;
     }
 
-    .feature-row:hover .primary-box {
+    .feature-row:is(:hover, .open) .primary-box {
       transform: translateY(-5px);
       box-shadow: 0 18px 38px rgba(0, 0, 0, 0.22);
     }
@@ -1046,7 +1046,7 @@
       left: -46px;
     }
 
-    .feature-row:hover .sleeve-vinyl-record {
+    .feature-row:is(:hover, .open) .sleeve-vinyl-record {
       animation: slowSpin 5s linear infinite;
     }
 
@@ -1070,7 +1070,7 @@
       transform: translate(0, 0) scale(0.96);
     }
 
-    .row-left:hover .musical-sleeve-slideout {
+    .row-left:is(:hover, .open) .musical-sleeve-slideout {
       opacity: 1;
       pointer-events: auto;
       transform: translate(436px, 24px) scale(1);
@@ -1081,7 +1081,7 @@
       transform: translate(0, 0) scale(0.96);
     }
 
-    .row-right:hover .musical-sleeve-slideout {
+    .row-right:is(:hover, .open) .musical-sleeve-slideout {
       opacity: 1;
       pointer-events: auto;
       transform: translate(-436px, 24px) scale(1);
@@ -1160,7 +1160,7 @@
       stroke-dashoffset: 220;
     }
 
-    .feature-row:hover .staff-melody-path {
+    .feature-row:is(:hover, .open) .staff-melody-path {
       animation: drawMelody 1.3s cubic-bezier(0.19, 1, 0.22, 1) forwards;
     }
 
@@ -1170,13 +1170,13 @@
       transition: transform 0.3s ease, fill 0.3s ease;
     }
 
-    .feature-row:hover .staff-note {
+    .feature-row:is(:hover, .open) .staff-note {
       animation: notePulse 1.4s ease-in-out infinite alternate;
     }
 
-    .feature-row:hover .staff-note:nth-of-type(2) { animation-delay: 0.25s; }
-    .feature-row:hover .staff-note:nth-of-type(3) { animation-delay: 0.5s; }
-    .feature-row:hover .staff-note:nth-of-type(4) { animation-delay: 0.75s; }
+    .feature-row:is(:hover, .open) .staff-note:nth-of-type(2) { animation-delay: 0.25s; }
+    .feature-row:is(:hover, .open) .staff-note:nth-of-type(3) { animation-delay: 0.5s; }
+    .feature-row:is(:hover, .open) .staff-note:nth-of-type(4) { animation-delay: 0.75s; }
 
     @keyframes drawMelody {
       to { stroke-dashoffset: 0; }
@@ -1297,10 +1297,10 @@
       .musical-sleeve-slideout {
         width: 340px;
       }
-      .row-left:hover .musical-sleeve-slideout {
+      .row-left:is(:hover, .open) .musical-sleeve-slideout {
         transform: translate(12px, 178px) scale(1);
       }
-      .row-right:hover .musical-sleeve-slideout {
+      .row-right:is(:hover, .open) .musical-sleeve-slideout {
         transform: translate(-12px, 178px) scale(1);
       }
       .sleeve-vinyl-record {
@@ -1474,10 +1474,10 @@
       .feature-pillar-tag { writing-mode: horizontal-tb; height: auto; border-left: 0; border-bottom: 1.5px solid var(--color-secondary); padding: 0 0 2px; margin-top: 0; }
       .interactive-box-group { width: min(34rem, 100%); height: auto; }
       .primary-box { position: relative; left: auto; right: auto; width: 100%; height: auto; min-height: 10.5rem; gap: 1.2rem; }
-      .features-container:hover .feature-row.in-view:not(:hover) { opacity: 1; filter: none; transform: none; }
+      .features-container:is(:hover, :focus-within) .feature-row.in-view:not(:hover, .open) { opacity: 1; filter: none; transform: none; }
       .musical-sleeve-slideout,
       .row-left .musical-sleeve-slideout, .row-right .musical-sleeve-slideout,
-      .row-left:hover .musical-sleeve-slideout, .row-right:hover .musical-sleeve-slideout {
+      .row-left:is(:hover, .open) .musical-sleeve-slideout, .row-right:is(:hover, .open) .musical-sleeve-slideout {
         position: relative; top: auto; left: auto; right: auto; width: 100%; min-height: 0;
         opacity: 1; pointer-events: auto; transform: none; margin-top: 0.6rem;
       }
@@ -1527,4 +1527,10 @@
   .tagline-step { display: contents; }
   /* The navbar sits outside the hero in the app: the hero fills the rest of the first screen */
   .hero-section { min-height: calc(100svh - var(--nav-h, 6rem)); }
+}
+
+@layer components {
+  /* The card's title is its keyboard handle: looks like the prototype's label */
+  .feature-label-button { all: unset; cursor: inherit; }
+  .feature-label-button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }

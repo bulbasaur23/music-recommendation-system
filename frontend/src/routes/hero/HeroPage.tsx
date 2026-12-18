@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 import { useReducedMotion } from '@/site/useMediaQuery'
+import { FeaturesSection } from './FeaturesSection'
 import { HeroSection } from './HeroSection'
 
 /** Scrolls to `#features` / `#analysis` when the navbar sends us here from another page. */
@@ -20,6 +21,7 @@ export default function HeroPage() {
   return (
     <main>
       <HeroSection />
+      <FeaturesSection />
     </main>
   )
 }
