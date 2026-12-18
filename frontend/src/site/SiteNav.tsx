@@ -44,6 +44,11 @@ export function SiteNav() {
               Analysis
             </Link>
           </li>
+          <li>
+            <NavLink to="/settings" data-cursor="SETTINGS">
+              Settings
+            </NavLink>
+          </li>
         </ul>
         <div className="nav-right-controls">
           <ColourSwitcher />

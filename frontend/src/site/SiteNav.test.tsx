@@ -11,6 +11,7 @@ test('the navbar links to every page', () => {
   expect(link('Search / Upload')).toHaveAttribute('href', '/search')
   expect(link('How it works')).toHaveAttribute('href', '/#features')
   expect(link('Analysis')).toHaveAttribute('href', '/#analysis')
+  expect(link('Settings')).toHaveAttribute('href', '/settings')
   expect(within(nav).getByRole('group', { name: 'Main colour' })).toBeInTheDocument()
 })
 

@@ -1,12 +1,12 @@
 import { THEMES } from '@/theme/palettes'
 import { useTheme } from '@/theme/useTheme'
 
-/** The navbar's palette buttons: each palette's main colour, as in the prototype. */
-export function ColourSwitcher() {
+/** The palette buttons (navbar and Settings): each palette's main colour, as in the prototype. */
+export function ColourSwitcher({ label = 'Main colour' }: { label?: string }) {
   const { theme, setTheme } = useTheme()
   return (
-    <div className="palette-matrix-switcher" role="group" aria-label="Main colour">
-      <span className="switcher-title" aria-hidden="true">Main colour:</span>
+    <div className="palette-matrix-switcher" role="group" aria-label={label}>
+      <span className="switcher-title" aria-hidden="true">{label}:</span>
       {Object.values(THEMES).map((t) => (
         <button
           key={t.name}

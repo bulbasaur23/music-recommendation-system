@@ -62,3 +62,9 @@ test('mouse: pressing a card title opens it and leaves it open (focus and click 
   fireEvent.click(face) // a second press while it's open closes it
   expect(face).toHaveAttribute('aria-expanded', 'false')
 })
+
+test('cards carry no label patch next to the title (user, 2026-12-19)', () => {
+  const { container } = renderWithProviders(<FeaturesSection />)
+  expect(container.querySelector('.tempo-pill')).toBeNull()
+  expect(screen.queryByText('♪ 6 parts • 652 numbers')).toBeNull()
+})

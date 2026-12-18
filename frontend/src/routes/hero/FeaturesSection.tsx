@@ -69,7 +69,6 @@ function FeatureCard({ feature, index, revealed }: { feature: Feature; index: nu
               {feature.label}
             </button>
           </h3>
-          <span className="tempo-pill">{feature.pill}</span>
         </div>
       </div>
       <div className="musical-sleeve-slideout" id={sleeveId}>

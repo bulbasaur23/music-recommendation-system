@@ -4,12 +4,13 @@ import { MapPreview } from '@/components/MapPreview'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { ColourSwitcher } from '@/site/ColourSwitcher'
 import { FAMILY_LABELS, type Family } from '@/theme/families'
 import { useTheme } from '@/theme/useTheme'
 
-/** A page for comparing the three palettes on every kind of element the site uses,
- *  including the real song map, until the user picks one. */
-export default function Style() {
+/** Settings: the site's colours, then the style guide (every colour role, the fonts, the
+ *  controls, the genre colours and the real song map) in the chosen palette. */
+export default function Settings() {
   const { theme } = useTheme()
   const roles: [string, string][] = [
     ['Page', theme.bgPage],
@@ -25,16 +26,25 @@ export default function Style() {
   return (
     <main className="mx-auto max-w-5xl space-y-16 px-6 py-12">
       <header className="space-y-4">
-        <h1 className="text-4xl font-semibold">Style</h1>
-        <p className="max-w-prose text-muted-foreground">
-          Three palettes from the same three colours, each with a different main colour. Pick one with Main colour in the navbar to see every part of the site in it.
-        </p>
+        <h1 className="text-4xl font-semibold">Settings</h1>
       </header>
 
-      <section aria-labelledby="palette" className="space-y-6">
-        <h2 id="palette" className="text-2xl font-semibold">
-          {theme.label}
+      <section aria-labelledby="colours" className="space-y-4">
+        <h2 id="colours" className="text-2xl font-semibold">
+          Colours
         </h2>
+        <p className="max-w-prose text-muted-foreground">
+          Three palettes from the same three colours, each led by a different one. This browser keeps your choice for your next visit.
+        </p>
+        <ColourSwitcher label="Colours" />
+      </section>
+
+      <h2 className="border-t border-border pt-10 text-2xl font-semibold">Style guide</h2>
+
+      <section aria-labelledby="palette" className="space-y-6">
+        <h3 id="palette" className="text-xl font-semibold">
+          {theme.label}
+        </h3>
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {theme.source.map((colour, i) => (
             <li key={colour} className="space-y-2">
@@ -44,7 +54,7 @@ export default function Style() {
             </li>
           ))}
         </ul>
-        <h3 className="text-lg font-semibold">How the site uses it</h3>
+        <h4 className="text-lg font-semibold">How the site uses it</h4>
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {roles.map(([role, colour]) => (
             <li key={role} className="flex items-center gap-3">
@@ -59,9 +69,9 @@ export default function Style() {
       </section>
 
       <section aria-labelledby="type" className="space-y-4">
-        <h2 id="type" className="text-2xl font-semibold">
+        <h3 id="type" className="text-xl font-semibold">
           Type
-        </h2>
+        </h3>
         <p className="font-heading text-5xl leading-tight font-semibold">Every song has a place on the map.</p>
         <p className="font-heading text-2xl">Songs that sound like Mr. Blue Sky</p>
         <p className="max-w-prose">
@@ -69,14 +79,14 @@ export default function Style() {
           it: by timbre, rhythm, harmony, dynamics, genre and overall sound.
         </p>
         <p className="max-w-prose text-sm text-muted-foreground">
-          Bricolage Grotesque for headings, Atkinson Hyperlegible for everything else.
+          Playfair Display for headings, Cormorant Garamond for text, Belleza for labels and buttons, Caveat for the handwritten step names.
         </p>
       </section>
 
       <section aria-labelledby="controls" className="space-y-6">
-        <h2 id="controls" className="text-2xl font-semibold">
+        <h3 id="controls" className="text-xl font-semibold">
           Controls
-        </h2>
+        </h3>
         <div className="flex flex-wrap gap-3">
           <Button>Find similar songs</Button>
           <Button variant="outline">Upload a song</Button>
@@ -96,9 +106,9 @@ export default function Style() {
       </section>
 
       <section aria-labelledby="families" className="space-y-4">
-        <h2 id="families" className="text-2xl font-semibold">
+        <h3 id="families" className="text-xl font-semibold">
           Genre families
-        </h2>
+        </h3>
         <ul className="flex flex-wrap gap-x-6 gap-y-2">
           {(Object.entries(FAMILY_LABELS) as [Family, string][]).map(([family, label]) => (
             <li key={family} className="flex items-center gap-2">
@@ -114,9 +124,9 @@ export default function Style() {
       </section>
 
       <section aria-labelledby="map" className="space-y-4">
-        <h2 id="map" className="text-2xl font-semibold">
+        <h3 id="map" className="text-xl font-semibold">
           The map
-        </h2>
+        </h3>
         <SongMap />
       </section>
     </main>

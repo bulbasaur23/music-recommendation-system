@@ -40,6 +40,6 @@ npm test           # Vitest + Testing Library; API calls mocked with MSW
 npm run lint && npm run typecheck && npm run build
 npm run gen:api    # regenerate src/api/schema.d.ts after changing the API (CI fails if it's stale)
 ```
-Requires Node 24 (`.nvmrc`). React 19 + TypeScript + Vite, Tailwind CSS v4 and shadcn/ui. The site is called Segue. Its look comes from three Sanzo Wada colours (olive buff, pinkish cinnamon, blue violet): the navbar switches which one leads (Violet by default, remembered per browser, or `?theme=olive|cinnamon|violet`), and `/style` shows every colour role and the real song map.
+Requires Node 24 (`.nvmrc`). React 19 + TypeScript + Vite, Tailwind CSS v4 and shadcn/ui. The site is called Segue. Its look comes from three Sanzo Wada colours (olive buff, pinkish cinnamon, blue violet): the navbar switches which one leads (Violet by default, remembered per browser, or `?theme=olive|cinnamon|violet`), and `/settings` offers the same choice followed by a style guide: every colour role, the fonts and the real song map.
 
 **Audio policy:** this project never stores, serves or commits audio. iTunes previews are analysed in temporary files and deleted immediately; only numerical features are kept.

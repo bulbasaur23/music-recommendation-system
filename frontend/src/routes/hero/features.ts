@@ -4,7 +4,6 @@ export type Feature = {
   code: string
   sub: string
   label: string
-  pill: string
   eyebrow: string
   subtitle: string
   stamp: string
@@ -18,7 +17,6 @@ export const FEATURES: Feature[] = [
     code: 'Step 01 // search • upload',
     sub: 'Start from any song',
     label: 'Find a song',
-    pill: '♩ MP3 • M4A • 25 MB',
     eyebrow: 'Search // catalog + iTunes',
     subtitle: 'Or upload a file of your own',
     stamp: '30 s previews',
@@ -30,7 +28,6 @@ export const FEATURES: Feature[] = [
     code: 'Step 02 // librosa • CLAP',
     sub: 'Turn the audio into numbers',
     label: 'Measure the sound',
-    pill: '♪ 6 parts • 652 numbers',
     eyebrow: 'Analyse // six parts',
     subtitle: 'Long songs are cut into 30-second windows',
     stamp: '22,050 Hz',
@@ -42,7 +39,6 @@ export const FEATURES: Feature[] = [
     code: 'Step 03 // top 10',
     sub: 'Ranked, with the reasons',
     label: 'Get your matches',
-    pill: '♫ Closest match first',
     eyebrow: 'Recommend // ten closest',
     subtitle: 'A score for every part of the sound',
     stamp: 'Top 10',
@@ -54,7 +50,6 @@ export const FEATURES: Feature[] = [
     code: 'Filters // six switches',
     sub: 'Choose which parts count',
     label: 'Pick the parts',
-    pill: '♩ No re-analysis',
     eyebrow: 'Filters // on or off',
     subtitle: 'No new analysis needed',
     stamp: '6 switches',
@@ -66,7 +61,6 @@ export const FEATURES: Feature[] = [
     code: 'Map // a sample of the catalog',
     sub: 'Placed by its measurements',
     label: 'See where it sits',
-    pill: '♪ Up to 3,000 dots',
     eyebrow: 'Map // t-SNE layout',
     subtitle: 'Redrawn after every catalog update',
     stamp: '2D',
@@ -78,7 +72,6 @@ export const FEATURES: Feature[] = [
     code: 'Player // Apple previews',
     sub: 'One preview plays at a time',
     label: 'Play a preview',
-    pill: '♫ 30 s • Apple Music',
     eyebrow: 'Listen // previews from Apple',
     subtitle: 'Played straight from Apple’s servers',
     stamp: 'No audio hosted',
@@ -90,7 +83,6 @@ export const FEATURES: Feature[] = [
     code: 'Crawl // every 6 hours',
     sub: 'New releases, charts, back catalog',
     label: 'A growing catalog',
-    pill: '♩ Cap: 80,000 songs',
     eyebrow: 'Catalog // English-language music',
     subtitle: 'Charts from six English-speaking stores',
     stamp: 'US • GB • CA • AU • IE • NZ',
