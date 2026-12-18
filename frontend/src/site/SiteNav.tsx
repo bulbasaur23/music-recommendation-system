@@ -1,10 +1,23 @@
+import { useEffect, useRef } from 'react'
 import { Link, NavLink } from 'react-router'
 import { ColourSwitcher } from './ColourSwitcher'
 
 /** The prototype's navbar: brand, the four pages, the palette switcher. */
 export function SiteNav() {
+  const wrap = useRef<HTMLDivElement>(null)
+  // Pages size their first screen to the window minus the navbar: publish its height
+  useEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const set = () => document.documentElement.style.setProperty('--nav-h', `${el.offsetHeight}px`)
+    set()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(set)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
   return (
-    <div className="hero-navbar-wrapper">
+    <div className="hero-navbar-wrapper" ref={wrap}>
       <nav className="hero-navbar" aria-label="Main">
         <Link to="/" className="nav-brand" data-cursor="HOME">
           <span className="status-pip" aria-hidden="true" />

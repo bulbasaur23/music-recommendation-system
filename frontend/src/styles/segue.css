@@ -1521,3 +1521,10 @@
   /* The custom cursor replaces the native one only where it exists (mouse devices) */
   body:not(.has-custom-cursor) { cursor: auto; }
 }
+
+@layer components {
+  /* The step buttons sit in spans in React; keep the prototype's row */
+  .tagline-step { display: contents; }
+  /* The navbar sits outside the hero in the app: the hero fills the rest of the first screen */
+  .hero-section { min-height: calc(100svh - var(--nav-h, 6rem)); }
+}

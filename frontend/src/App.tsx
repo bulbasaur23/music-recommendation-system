@@ -1,5 +1,5 @@
 import { Route, Routes } from 'react-router'
-import Landing from '@/routes/Landing'
+import HeroPage from '@/routes/hero/HeroPage'
 import NotFound from '@/routes/NotFound'
 import SearchPlaceholder from '@/routes/SearchPlaceholder'
 import Style from '@/routes/Style'
@@ -10,7 +10,7 @@ export default function App() {
   return (
     <Routes>
       <Route element={<SiteLayout />}>
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<HeroPage />} />
         <Route path="/search" element={<SearchPlaceholder />} />
         <Route path="/style" element={<Style />} />
         <Route path="*" element={<NotFound />} />

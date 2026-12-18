@@ -22,3 +22,11 @@ test('every page has the footer with the Apple credit', () => {
   renderWithProviders(<App />, { route: '/search' })
   expect(screen.getByRole('contentinfo')).toHaveTextContent('Previews and artwork from Apple')
 })
+
+test('arriving with a #hash scrolls to that section', () => {
+  const into = vi.fn()
+  Element.prototype.scrollIntoView = into
+  renderWithProviders(<App />, { route: '/#hero' })
+  expect(into).toHaveBeenCalledTimes(1)
+  expect(into.mock.contexts[0]).toHaveProperty('id', 'hero')
+})
