@@ -2459,3 +2459,8 @@
   .suggest-list .suggest-option:hover, .suggest-list .suggest-option[aria-selected="true"] { background: rgba(193, 156, 116, 0.22); }
   .suggest-list .a, .suggest-list .g { color: var(--sleeve-muted); }
 }
+
+@layer components {
+  .switch-note { min-height: 1.3rem; margin-top: 0.4rem; padding: 0 0.4rem; font-size: 0.82rem; color: var(--ink); width: 100%; max-width: 760px; }
+  .filter-chip { cursor: none; }
+}

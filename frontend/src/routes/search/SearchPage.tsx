@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useRecommendations } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
+import { partsFromParam, partsToParam } from './parts'
 import { SearchHero, type Status } from './SearchHero'
+import { Switches } from './Switches'
 
 const IDLE: Status = { title: 'Pick a song', text: 'Type a title or artist and choose a song from the list.' }
 
@@ -11,8 +13,24 @@ const IDLE: Status = { title: 'Pick a song', text: 'Type a title or artist and c
 export default function SearchPage() {
   const [params, setParams] = useSearchParams()
   const songId = Number(params.get('song')) || undefined
+  const parts = partsFromParam(params.get('parts'))
+  const partsParam = partsToParam(parts)
   const [picked, setPicked] = useState<SongOut>()
-  const recs = useRecommendations(songId === undefined ? undefined : { trackId: songId })
+  const recs = useRecommendations(songId === undefined ? undefined : { trackId: songId }, {
+    groups: partsParam === null ? undefined : parts,
+  })
+
+  function onParts(on: string[]) {
+    setParams(
+      (p) => {
+        const next = partsToParam(on)
+        if (next === null) p.delete('parts')
+        else p.set('parts', next)
+        return p
+      },
+      { replace: true }, // switching parts isn't a new page in the history
+    )
+  }
 
   function onPick(song: SongOut) {
     if (song.track_id === null) return // iTunes songs: analysed first (Task 4)
@@ -28,7 +46,9 @@ export default function SearchPage() {
 
   return (
     <main>
-      <SearchHero status={status} onPick={onPick} />
+      <SearchHero status={status} onPick={onPick}>
+        <Switches on={parts} onChange={onParts} />
+      </SearchHero>
     </main>
   )
 }
