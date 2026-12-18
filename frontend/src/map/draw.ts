@@ -32,10 +32,9 @@ export function drawMap(ctx: CanvasRenderingContext2D, songs: MapSongs, theme: T
   ctx.clearRect(0, 0, size.width, size.height)
   const row = new Map(songs.id.map((id, i) => [id, i]))
 
-  // Each song's line to its closest match: faint, under the dots, in the secondary colour
-  // (the style page's "Links and match lines" role). Darker than the text colour, so a
-  // higher alpha gives a similar faintness.
-  ctx.strokeStyle = theme.secondary
+  // Each song's line to its closest match: faint, under the dots, in the ink colour
+  // (the style page's "Text and match lines" role).
+  ctx.strokeStyle = theme.ink
   ctx.globalAlpha = 0.35
   ctx.lineWidth = 1
   ctx.beginPath()

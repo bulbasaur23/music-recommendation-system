@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { FAMILY_LABELS, type Family } from '@/theme/families'
-import { ThemeSwitcher } from '@/theme/ThemeSwitcher'
+import { ColourSwitcher } from '@/site/ColourSwitcher'
 import { useTheme } from '@/theme/useTheme'
 
 /** A page for comparing the three palettes on every kind of element the site uses,
@@ -13,12 +13,14 @@ import { useTheme } from '@/theme/useTheme'
 export default function Style() {
   const { theme } = useTheme()
   const roles: [string, string][] = [
-    ['Page', theme.bg],
-    ['Panels', theme.surface],
-    ['Text', theme.text],
-    ['Quieter text', theme.muted],
-    ['Your song', theme.accent],
-    ['Links and match lines', theme.secondary],
+    ['Page', theme.bgPage],
+    ['Text and match lines', theme.ink],
+    ['Quieter text', theme.inkMuted],
+    ['Buttons and card faces', theme.boxBg],
+    ['Text on buttons', theme.boxInk],
+    ['Paper (sleeves, the sheet)', theme.sleevePaper],
+    ['Chart: your song', theme.chartYou],
+    ['Chart: the match', theme.chartMatch],
   ]
 
   return (
@@ -26,16 +28,16 @@ export default function Style() {
       <header className="space-y-4">
         <h1 className="text-4xl font-semibold">Style</h1>
         <p className="max-w-prose text-muted-foreground">
-          Three palettes, four colours each. Pick one to see every part of the site in it.
+          Three palettes from the same three colours, each with a different main colour. Pick one to see every part of the site in it.
         </p>
-        <ThemeSwitcher />
+        <ColourSwitcher />
       </header>
 
       <section aria-labelledby="palette" className="space-y-6">
         <h2 id="palette" className="text-2xl font-semibold">
           {theme.label}
         </h2>
-        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {theme.source.map((colour, i) => (
             <li key={colour} className="space-y-2">
               <div className="aspect-square rounded-lg ring-1 ring-border" style={{ background: colour }} />

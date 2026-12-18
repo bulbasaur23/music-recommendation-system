@@ -23,8 +23,8 @@ function recordingContext() {
   return { ctx: ctx as unknown as CanvasRenderingContext2D, strokes }
 }
 
-test('closest-match lines use the theme\'s secondary colour, as the style page says (review minor 5)', () => {
+test('closest-match lines use the theme\'s ink colour, as the style page says', () => {
   const { ctx, strokes } = recordingContext()
-  drawMap(ctx, FOUR_SONGS.songs, THEMES.hashita, { width: 400, height: 300 })
-  expect(strokes).toEqual([THEMES.hashita.secondary])
+  drawMap(ctx, FOUR_SONGS.songs, THEMES.olive, { width: 400, height: 300 })
+  expect(strokes).toEqual([THEMES.olive.ink])
 })

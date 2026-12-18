@@ -14,12 +14,13 @@ test("shows the three themes' source colours and switches theme", async () => {
   answer(FOUR_SONGS)
   renderWithProviders(<App />, { route: '/style' })
   expect(screen.getByRole('heading', { level: 1, name: 'Style' })).toBeInTheDocument()
-  for (const name of ['Aconite violet', 'Cinnamon buff', 'Black', 'Deep Lyons blue']) {
-    expect(screen.getByText(name)).toBeInTheDocument()
+  for (const name of ['Blue violet', 'Olive buff', 'Pinkish cinnamon']) {
+    expect(screen.getAllByText(name).length).toBeGreaterThan(0)
   }
-  await act(() => userEvent.click(screen.getByRole('radio', { name: 'Kikyō' })))
-  expect(document.documentElement.dataset.theme).toBe('kikyo')
-  expect(screen.getByText('Spectrum red')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Violet' })).toBeInTheDocument()
+  await act(() => userEvent.click(screen.getByRole('button', { name: 'Olive' })))
+  expect(document.documentElement.dataset.theme).toBe('olive')
+  expect(screen.getByRole('heading', { level: 2, name: 'Olive' })).toBeInTheDocument()
 })
 
 test('draws the real map', async () => {
