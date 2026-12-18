@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useAnalyzeItunes, useRecommendations } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
+import { PreviewPlayer } from '@/player/PreviewPlayer'
 import { useReducedMotion } from '@/site/useMediaQuery'
 import { Matches, type MatchesState } from './Matches'
 import { partsFromParam, partsToParam } from './parts'
@@ -95,7 +96,9 @@ export default function SearchPage() {
       <SearchHero status={status} onPick={onPick}>
         <Switches on={parts} onChange={onParts} />
       </SearchHero>
-      <Matches state={matches} on={parts} />
+      <PreviewPlayer>
+        <Matches state={matches} on={parts} />
+      </PreviewPlayer>
     </main>
   )
 }

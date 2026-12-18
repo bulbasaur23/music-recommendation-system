@@ -1,20 +1,13 @@
 import { useRef, useState } from 'react'
 import type { RecommendationOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
-import { PART_NAMES, pct, RANKS } from './parts'
+import { PreviewButton } from '@/player/PreviewPlayer'
+import { liner, pct, RANKS } from './parts'
 import { SongArt } from './SongArt'
-
-/** "Most alike in X (a%), least in Y (b%)." over the parts switched on. */
-export function liner(breakdown: Record<string, number>, on: string[]): string {
-  if (on.length === 1) return `Only ${PART_NAMES[on[0]].toLowerCase()} is switched on.`
-  const best = on.reduce((a, g) => (breakdown[g] > breakdown[a] ? g : a), on[0])
-  const worst = on.reduce((a, g) => (breakdown[g] < breakdown[a] ? g : a), on[0])
-  return `Most alike in ${PART_NAMES[best].toLowerCase()} (${pct(breakdown[best])}), least in ${PART_NAMES[worst].toLowerCase()} (${pct(breakdown[worst])}).`
-}
 
 /** One match: a bar (rank, artwork, title, score) whose sleeve slides out on hover or focus
  *  with the six part bars. A press that focuses the bar doesn't also close it. */
-export function MatchRow({ match, rank, on, shown, extra }: { match: RecommendationOut; rank: number; on: string[]; shown: boolean; extra?: React.ReactNode }) {
+export function MatchRow({ match, rank, on, shown }: { match: RecommendationOut; rank: number; on: string[]; shown: boolean }) {
   const [open, setOpen] = useState(false)
   const pressing = useRef(false)
   const openedByPress = useRef(false)
@@ -81,7 +74,14 @@ export function MatchRow({ match, rank, on, shown, extra }: { match: Recommendat
             </div>
             <PartBars breakdown={breakdown} on={on} />
             <p className="folio-liner-notes">{liner(breakdown, on)}</p>
-            <div className="folio-footer-tags">{extra}</div>
+            <div className="folio-footer-tags">
+              <PreviewButton song={song} />
+              {song.track_view_url && (
+                <a className="folio-tag" href={song.track_view_url} target="_blank" rel="noreferrer" data-cursor="APPLE">
+                  Open in Apple Music
+                </a>
+              )}
+            </div>
           </div>
         </div>
       </div>

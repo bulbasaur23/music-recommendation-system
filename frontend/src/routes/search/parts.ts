@@ -24,3 +24,11 @@ export function partsFromParam(value: string | null): string[] {
 export function partsToParam(on: string[]): string | null {
   return on.length === PARTS.length ? null : PARTS.filter((p) => on.includes(p)).join(',')
 }
+
+/** "Most alike in X (a%), least in Y (b%)." over the parts switched on. */
+export function liner(breakdown: Record<string, number>, on: string[]): string {
+  if (on.length === 1) return `Only ${PART_NAMES[on[0]].toLowerCase()} is switched on.`
+  const best = on.reduce((a, g) => (breakdown[g] > breakdown[a] ? g : a), on[0])
+  const worst = on.reduce((a, g) => (breakdown[g] < breakdown[a] ? g : a), on[0])
+  return `Most alike in ${PART_NAMES[best].toLowerCase()} (${pct(breakdown[best])}), least in ${PART_NAMES[worst].toLowerCase()} (${pct(breakdown[worst])}).`
+}
