@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import type { RecommendationOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
-import { PreviewButton } from '@/player/PreviewPlayer'
 import { liner, pct, RANKS } from './parts'
 import { SongArt } from './SongArt'
 
@@ -77,11 +76,12 @@ export function MatchRow({ match, rank, on, shown }: { match: RecommendationOut;
             <PartBars breakdown={breakdown} on={on} />
             <p className="folio-liner-notes">{liner(breakdown, on)}</p>
             <div className="folio-footer-tags">
-              <PreviewButton song={song} />
-              {song.track_view_url && (
+              {song.track_view_url ? (
                 <a className="folio-tag" href={song.track_view_url} target="_blank" rel="noreferrer" data-cursor="APPLE">
                   Open in Apple Music
                 </a>
+              ) : (
+                <span className="folio-tag no-link">No Apple Music link</span>
               )}
             </div>
           </div>

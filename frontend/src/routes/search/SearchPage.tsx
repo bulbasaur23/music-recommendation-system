@@ -3,8 +3,6 @@ import { useLocation, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useAnalyzeItunes, useRecommendations } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
-import { PreviewPlayer } from '@/player/PreviewPlayer'
-import { usePlayer } from '@/player/playerContext'
 import { useReducedMotion } from '@/site/useMediaQuery'
 import { Matches, type MatchesState } from './Matches'
 import { partsFromParam, partsToParam } from './parts'
@@ -18,15 +16,6 @@ const messageOf = (error: unknown) => (error instanceof ApiError ? error.message
  *  The chosen song and the parts are in the address (`?song=`, `&parts=`), so a reload or
  *  a shared link shows the same. A song analysed but not stored can't go in the address. */
 export default function SearchPage() {
-  return (
-    <PreviewPlayer>
-      <SearchScreen />
-    </PreviewPlayer>
-  )
-}
-
-function SearchScreen() {
-  const player = usePlayer()
   const [params, setParams] = useSearchParams()
   const reduce = useReducedMotion()
   const songId = Number(params.get('song')) || undefined
@@ -75,7 +64,6 @@ function SearchScreen() {
   }
 
   function onPick(song: SongOut) {
-    player.stop() // the previous song's preview shouldn't keep playing
     setPicked(song)
     analyze.reset()
     if (song.track_id !== null) showSong(song.track_id)

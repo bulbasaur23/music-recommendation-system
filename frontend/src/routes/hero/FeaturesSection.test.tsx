@@ -10,7 +10,7 @@ test('seven cards in order, each with its details readable without hover', () =>
   renderWithProviders(<FeaturesSection />)
   expect(screen.getByRole('heading', { level: 2, name: 'How it works' })).toBeInTheDocument()
   expect(cards().map((c) => within(c).getByRole('heading', { level: 3 }).textContent)).toEqual([
-    'Find a song', 'Measure the sound', 'Get your matches', 'Pick the parts', 'See where it sits', 'Play a preview', 'A growing catalog',
+    'Find a song', 'Measure the sound', 'Get your matches', 'Pick the parts', 'See where it sits', 'Open the song', 'A growing catalog',
   ])
   cards().forEach((card, i) => {
     expect(card).toHaveTextContent(FEATURES[i].liner)

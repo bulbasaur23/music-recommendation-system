@@ -8,7 +8,7 @@ export function Footer() {
         <div className="colophon-meta">
           <span className="colophon-title">Segue // find songs that sound alike</span>
           <span className="colophon-sub">
-            Previews and artwork from Apple &bull; audio is analysed, then deleted &bull; colours from Sanzo Wada&rsquo;s{' '}
+            Artwork and song links from Apple &bull; audio is analysed, then deleted &bull; colours from Sanzo Wada&rsquo;s{' '}
             <em>A Dictionary of Color Combinations</em>
           </span>
         </div>

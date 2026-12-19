@@ -18,7 +18,7 @@ export const STEPS: Step[] = [
     id: 'recommend',
     label: 'Recommend',
     title: 'Step 3 // Recommend',
-    text: 'The ten catalog songs whose measurements are closest, ranked, each with a score for every part of the sound, plus Apple’s 30-second preview and an Apple Music link when Apple provides them.',
+    text: 'The ten catalog songs whose measurements are closest, ranked, each with a score for every part of the sound, plus a link to the song on Apple Music when Apple provides one.',
   },
 ]
 

@@ -2474,8 +2474,7 @@
 }
 
 @layer components {
-  .preview-button { cursor: none; }
-  .preview-button:disabled { opacity: 0.55; text-decoration: none; }
+  .folio-tag.no-link { text-decoration: none; opacity: 0.7; }
   a.folio-tag { text-decoration: none; color: var(--sleeve-ink); }
 }
 

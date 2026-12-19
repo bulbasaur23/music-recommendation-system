@@ -20,7 +20,7 @@ test('an unknown address says so and links home', () => {
 
 test('every page has the footer with the Apple credit', () => {
   renderWithProviders(<App />, { route: '/search' })
-  expect(screen.getByRole('contentinfo')).toHaveTextContent('Previews and artwork from Apple')
+  expect(screen.getByRole('contentinfo')).toHaveTextContent('Artwork and song links from Apple')
 })
 
 test('arriving with a #hash scrolls to that section', () => {

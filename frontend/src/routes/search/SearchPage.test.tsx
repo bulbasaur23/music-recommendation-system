@@ -156,12 +156,12 @@ test('Back after an analysed (not stored) song shows the previous song again', a
 })
 
 test('keyboard: a row closes when focus moves to the next row, even from its own buttons', async () => {
-  const playable = { ...TEN, results: TEN.results.map((r) => ({ ...r, song: { ...r.song, preview_url: 'https://audio.example/x.m4a' } })) }
-  api(() => HttpResponse.json(playable))
+  const linked = { ...TEN, results: TEN.results.map((r, i) => ({ ...r, song: { ...r.song, track_view_url: `https://music.apple.com/song/${i}` } })) }
+  api(() => HttpResponse.json(linked))
   renderWithProviders(<App />, { route: '/search?song=1' })
   const [first, second] = await rows()
   const bar1 = within(first).getAllByRole('button')[0]
-  const play1 = within(first).getByRole('button', { name: /preview/i })
+  const play1 = within(first).getByRole('link', { name: 'Open in Apple Music' })
   const bar2 = within(second).getAllByRole('button')[0]
   act(() => bar1.focus())
   expect(bar1).toHaveAttribute('aria-expanded', 'true')
@@ -174,22 +174,6 @@ test('keyboard: a row closes when focus moves to the next row, even from its own
 function ShowKey() {
   return <output data-testid="location-key">{useLocation().key}</output>
 }
-
-test('picking another song stops the preview that was playing', async () => {
-  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve())
-  const playable = { ...TEN, results: TEN.results.map((r) => ({ ...r, song: { ...r.song, preview_url: 'https://audio.example/x.m4a' } })) }
-  api(() => HttpResponse.json(playable))
-  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [songOut(2, 'Golden Slumbers', 'The Beatles')], itunes: [] })))
-  renderWithProviders(<App />, { route: '/search?song=1' })
-  const first = (await rows())[0]
-  await act(async () => fireEvent.click(within(first).getByRole('button', { name: /preview/i })))
-  const before = pause.mock.calls.length
-  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'golden' } })
-  fireEvent.click(await screen.findByRole('option', { name: /Golden Slumbers/ }))
-  await waitFor(() => expect(pause.mock.calls.length).toBeGreaterThan(before))
-  vi.restoreAllMocks()
-})
 
 test('an expired analysis offers to analyse the song again', async () => {
   let posts = 0
@@ -232,4 +216,21 @@ test('picking the song already shown adds no history entry', async () => {
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
   fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
   expect(screen.getByTestId('location-key').textContent).toBe(key)
+})
+
+test('matches link to the song on Apple Music and nothing plays on the site', async () => {
+  const linked = { ...TEN, results: TEN.results.map((r, i) => ({ ...r, song: { ...r.song, preview_url: 'https://audio.example/x.m4a', track_view_url: i === 0 ? null : `https://music.apple.com/song/${i}` } })) }
+  api(() => HttpResponse.json(linked))
+  const made = vi.spyOn(document, 'createElement')
+  renderWithProviders(<App />, { route: '/search?song=1' })
+  const [first, second] = await rows()
+  expect(screen.queryByRole('button', { name: /preview/i })).toBeNull()
+  expect(made.mock.calls.some(([tag]) => String(tag).toLowerCase() === 'audio')).toBe(false)
+  const link = within(second).getByRole('link', { name: 'Open in Apple Music' })
+  expect(link).toHaveAttribute('href', 'https://music.apple.com/song/1')
+  expect(link).toHaveAttribute('target', '_blank')
+  expect(link.getAttribute('rel')).toContain('noreferrer')
+  expect(within(first).queryByRole('link', { name: 'Open in Apple Music' })).toBeNull() // Apple gave no link
+  expect(within(first).getByText('No Apple Music link')).toBeInTheDocument()
+  made.mockRestore()
 })
