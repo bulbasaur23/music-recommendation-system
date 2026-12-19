@@ -128,7 +128,9 @@ def analyze_itunes(
             logger.info("analyze_failed", extra={"itunes_track_id": itunes_track_id}, exc_info=True)
             raise BAD_AUDIO from None
         out = song_out(song)
-        key = services.cache.put(features.groups, itunes_track_id=itunes_track_id, song=out)
+        key = services.cache.put(
+            features.groups, raw=features.raw, itunes_track_id=itunes_track_id, song=out
+        )
         logger.info(
             "analyzed_not_stored", extra={"itunes_track_id": itunes_track_id, "rule": rejection}
         )
@@ -165,7 +167,7 @@ def analyze_upload(
                 raise ApiError(
                     422, "bad_audio", "We couldn't read that file as audio. Try an MP3 or M4A."
                 ) from None
-        key = services.cache.put(features.groups)
+        key = services.cache.put(features.groups, raw=features.raw)
         logger.info("upload_analyzed", extra={"bytes": path.stat().st_size})
         return AnalyzeOut(track_id=None, analysis_id=key, song=None, stored=False)
     finally:

@@ -11,11 +11,19 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_services
 from app.api.errors import ApiError
-from app.api.queries import map_points, song_out, songs_by_id, touch_last_used
+from app.api.queries import (
+    feature_raw,
+    map_points,
+    profile_out,
+    song_out,
+    songs_by_id,
+    touch_last_used,
+)
 from app.api.schemas import RecommendationOut, RecommendationsOut
 from app.api.services import Services
 from app.db.models import FEATURE_GROUPS
 from app.similarity.index import TrackNotIndexedError, validate_groups
+from app.similarity.profile import trait_values
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["songs"])
@@ -60,15 +68,23 @@ def recommendations(
             except TrackNotIndexedError:
                 raise ApiError(404, "not_found", "We couldn't find that song.") from None
     else:
-        raw = services.cache.get(analysis_id)
-        if raw is None:
+        groups_of_analysis = services.cache.get(analysis_id)
+        if groups_of_analysis is None:
             raise ApiError(404, "expired", "That analysis has expired. Analyse the song again.")
-        hits = index.similar_to_features(raw, groups=enabled, k=k)
+        hits = index.similar_to_features(groups_of_analysis, groups=enabled, k=k)
+        asked_values = trait_values(groups_of_analysis)
+        asked_raw = services.cache.raw(analysis_id)
 
     with services.sessions() as session:
         asked = [track_id] if track_id is not None else []
         tracks = songs_by_id(session, [h.track_id for h in hits] + asked)
         points = map_points(session, tracks)
+        raws = feature_raw(session, tracks)
+
+        def profile_of(tid: int):
+            values = index.traits_of(tid)
+            return profile_out(values, index.trait_percentiles(values), raws.get(tid))
+
         query = (
             song_out(tracks[track_id], points.get(track_id))
             if track_id is not None and track_id in tracks
@@ -79,6 +95,7 @@ def recommendations(
                 song=song_out(tracks[h.track_id], points.get(h.track_id)),
                 score=h.score,
                 breakdown=h.breakdown,
+                profile=profile_of(h.track_id),
             )
             for h in hits
             if h.track_id in tracks  # evicted since the index was built: skip it
@@ -88,4 +105,12 @@ def recommendations(
             used = [r.song.track_id for r in results] + ([track_id] if track_id else [])
             touch_last_used(session, used, services.clock())
             session.commit()
-    return RecommendationsOut(results=results, groups=list(enabled), query=query)
+        if track_id is not None:
+            query_profile = profile_of(track_id) if track_id in tracks else None
+        else:
+            query_profile = profile_out(
+                asked_values, index.trait_percentiles(asked_values), asked_raw
+            )
+    return RecommendationsOut(
+        results=results, groups=list(enabled), query=query, query_profile=query_profile
+    )

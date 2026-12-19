@@ -156,6 +156,13 @@ export interface components {
              */
             file: string;
         };
+        /** GenreScore */
+        GenreScore: {
+            /** Name */
+            name: string;
+            /** Score */
+            score: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -213,6 +220,22 @@ export interface components {
             /** Y */
             y: number[];
         };
+        /**
+         * ProfileOut
+         * @description What the analysis measured in one song, for the comparison sheet.
+         */
+        ProfileOut: {
+            /** Chroma */
+            chroma: number[];
+            /** Genres */
+            genres: components["schemas"]["GenreScore"][];
+            /** Key */
+            key: string | null;
+            /** Seconds Analysed */
+            seconds_analysed: number | null;
+            /** Traits */
+            traits: components["schemas"]["TraitOut"][];
+        };
         /** ReadyResponse */
         ReadyResponse: {
             /**
@@ -237,6 +260,7 @@ export interface components {
             breakdown: {
                 [key: string]: number;
             };
+            profile?: components["schemas"]["ProfileOut"] | null;
             /** Score */
             score: number;
             song: components["schemas"]["SongOut"];
@@ -246,6 +270,7 @@ export interface components {
             /** Groups */
             groups: string[];
             query?: components["schemas"]["SongOut"] | null;
+            query_profile?: components["schemas"]["ProfileOut"] | null;
             /** Results */
             results: components["schemas"]["RecommendationOut"][];
         };
@@ -277,6 +302,22 @@ export interface components {
             track_id: number | null;
             /** Track View Url */
             track_view_url: string | null;
+        };
+        /**
+         * TraitOut
+         * @description One measured trait and where it sits in the catalog (the comparison sheet's radar).
+         */
+        TraitOut: {
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Percentile */
+            percentile: number | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
         };
         /** ValidationError */
         ValidationError: {
