@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useAnalyzeItunes, useRecommendations } from '@/api/hooks'
-import type { SongOut } from '@/api/types'
+import type { RecommendationOut, SongOut } from '@/api/types'
+import { AnalysisSheet, type SheetPair } from '@/sheet/AnalysisSheet'
 import { useReducedMotion } from '@/site/useMediaQuery'
 import { Matches, type MatchesState } from './Matches'
 import { partsFromParam, partsToParam } from './parts'
@@ -10,6 +11,8 @@ import { SearchHero, type Status } from './SearchHero'
 import { Switches } from './Switches'
 
 const IDLE: Status = { title: 'Pick a song', text: 'Type a title or artist and choose a song from the list.' }
+/** Stands in when a shared link's song can't be named (missing from the search index). */
+const UNNAMED: SongOut = { track_id: null, itunes_track_id: 0, title: 'The chosen song', artist: '', album: null, itunes_genre: null, artwork_url: null, preview_url: null, track_view_url: null, map: null }
 const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Try again in a minute.')
 
 /** `/search`: find a song, then its closest matches below the first screen.
@@ -27,8 +30,20 @@ export default function SearchPage() {
   // history entry's state: Back returns to the previous song, Forward to the analysis.
   const analysis = (location.state as { analysis?: { id: string; song: SongOut } } | null)?.analysis
   const analyze = useAnalyzeItunes()
+  // The open sheet belongs to the address it was opened at: Back or a link closes it
+  const [sheet, setSheet] = useState<{ pair: SheetPair; at: string } | null>(null)
+  if (sheet && sheet.at !== location.key) setSheet(null) // left its page: gone for good
   const target = analysis ? { analysisId: analysis.id } : songId !== undefined ? { trackId: songId } : undefined
   const recs = useRecommendations(target, { groups: partsParam === null ? undefined : parts })
+
+  // An analysis belongs to the song chosen when it started. When the chosen song changes
+  // (Back, Forward, a link), forget it: a late answer must not move the page, and an old
+  // error must not hide this song's matches. Switching parts keeps the same song.
+  const { reset: resetAnalysis } = analyze
+  const chosen = analysis ? `a:${analysis.id}` : `s:${songId ?? ''}`
+  useEffect(() => {
+    resetAnalysis()
+  }, [chosen, resetAnalysis])
 
   const toResults = () => document.getElementById('results')?.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
 
@@ -94,6 +109,13 @@ export default function SearchPage() {
     status = { title: 'Matches for the chosen song', text: 'Closest first. Switch parts off to change what counts.' }
   }
 
+  function openSheet(m: RecommendationOut, rank: number) {
+    const youProfile = recs.data?.query_profile
+    if (!youProfile || !m.profile) return // an older server without measurements
+    const you = named ?? UNNAMED
+    setSheet({ pair: { you, youProfile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank }, at: location.key })
+  }
+
   let matches: MatchesState = { kind: 'idle' }
   if (analyze.isPending) matches = { kind: 'loading', text: 'Analysing the song…' }
   else if (analyze.isError && picked) matches = { kind: 'error', text: messageOf(analyze.error), retry: () => runAnalysis(picked) }
@@ -117,7 +139,8 @@ export default function SearchPage() {
       <SearchHero status={status} onPick={onPick}>
         <Switches on={parts} onChange={onParts} />
       </SearchHero>
-      <Matches state={matches} on={parts} />
+      <Matches state={matches} on={parts} onOpen={openSheet} />
+      {sheet && sheet.at === location.key && <AnalysisSheet pair={sheet.pair} onClose={() => setSheet(null)} />}
     </main>
   )
 }

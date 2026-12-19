@@ -39,20 +39,43 @@ class AnalyzeOut(BaseModel):
     stored: bool
 
 
+class TraitOut(BaseModel):
+    """One measured trait and where it sits in the catalog (the comparison sheet's radar)."""
+
+    name: str  # tempo, brightness, loudness, loudness_range, beat_strength, key_clarity
+    label: str
+    unit: str  # "BPM", "Hz", "dB" or "" (unitless)
+    value: float
+    percentile: int | None  # 0..100: catalog songs below, ties counted half; None: empty catalog
+
+
+class GenreScore(BaseModel):
+    name: str
+    score: float  # CLAP's 0..1 fit for this genre label
+
+
+class ProfileOut(BaseModel):
+    """What the analysis measured in one song, for the comparison sheet."""
+
+    traits: list[TraitOut]  # six, always in the same order
+    chroma: list[float]  # how strongly each pitch class sounds, C to B (12), or [] if unknown
+    key: str | None  # e.g. "G major"
+    genres: list[GenreScore]  # top 3, best first, or [] if unknown
+    seconds_analysed: float | None
+
+
 class RecommendationOut(BaseModel):
     song: SongOut
     score: float
     breakdown: dict[str, float]
+    profile: ProfileOut | None = None
 
 
 class RecommendationsOut(BaseModel):
     results: list[RecommendationOut]
     groups: list[str]
     query: SongOut | None = None  # the catalog song asked about (None for an analysis)
-
-
-class PreviewOut(BaseModel):
-    preview_url: str | None
+    query_profile: ProfileOut | None = None  # the song asked about: catalog song or analysis
 
 
 class MapSongs(BaseModel):

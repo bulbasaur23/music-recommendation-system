@@ -131,23 +131,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tracks/{track_id}/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Refresh Preview */
-        post: operations["refresh_preview_api_tracks__track_id__preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -172,6 +155,13 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** GenreScore */
+        GenreScore: {
+            /** Name */
+            name: string;
+            /** Score */
+            score: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -230,10 +220,21 @@ export interface components {
             /** Y */
             y: number[];
         };
-        /** PreviewOut */
-        PreviewOut: {
-            /** Preview Url */
-            preview_url: string | null;
+        /**
+         * ProfileOut
+         * @description What the analysis measured in one song, for the comparison sheet.
+         */
+        ProfileOut: {
+            /** Chroma */
+            chroma: number[];
+            /** Genres */
+            genres: components["schemas"]["GenreScore"][];
+            /** Key */
+            key: string | null;
+            /** Seconds Analysed */
+            seconds_analysed: number | null;
+            /** Traits */
+            traits: components["schemas"]["TraitOut"][];
         };
         /** ReadyResponse */
         ReadyResponse: {
@@ -259,6 +260,7 @@ export interface components {
             breakdown: {
                 [key: string]: number;
             };
+            profile?: components["schemas"]["ProfileOut"] | null;
             /** Score */
             score: number;
             song: components["schemas"]["SongOut"];
@@ -268,6 +270,7 @@ export interface components {
             /** Groups */
             groups: string[];
             query?: components["schemas"]["SongOut"] | null;
+            query_profile?: components["schemas"]["ProfileOut"] | null;
             /** Results */
             results: components["schemas"]["RecommendationOut"][];
         };
@@ -299,6 +302,22 @@ export interface components {
             track_id: number | null;
             /** Track View Url */
             track_view_url: string | null;
+        };
+        /**
+         * TraitOut
+         * @description One measured trait and where it sits in the catalog (the comparison sheet's radar).
+         */
+        TraitOut: {
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Percentile */
+            percentile: number | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -510,37 +529,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    refresh_preview_api_tracks__track_id__preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                track_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PreviewOut"];
                 };
             };
             /** @description Validation Error */

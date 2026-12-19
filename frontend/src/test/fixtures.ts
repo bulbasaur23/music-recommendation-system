@@ -1,4 +1,4 @@
-import type { MapOut, RecommendationsOut, SongOut } from '@/api/types'
+import type { MapOut, ProfileOut, RecommendationsOut, SongOut } from '@/api/types'
 
 type Song = { id: number; x: number; y: number; nearest: number | null; title: string; artist: string; genre: string | null; tour?: boolean }
 
@@ -44,13 +44,34 @@ export function songOut(id: number, title: string, artist: string, at: [number, 
   }
 }
 
+/** A song's measured profile (the comparison sheet). `tempo` and `key` change those values;
+ *  `percentile: null` is an empty catalog. */
+export function profileOut(o: { tempo?: number; key?: string | null; chroma?: number[]; genres?: [string, number][]; seconds?: number | null; percentile?: number | null } = {}): ProfileOut {
+  const pctOf = (fallback: number) => (o.percentile === undefined ? fallback : o.percentile)
+  return {
+    traits: [
+      { name: 'tempo', label: 'Tempo', unit: 'BPM', value: o.tempo ?? 118, percentile: pctOf(61) },
+      { name: 'brightness', label: 'Brightness', unit: 'Hz', value: 2140, percentile: pctOf(48) },
+      { name: 'loudness', label: 'Loudness', unit: 'dB', value: -11.2, percentile: pctOf(70) },
+      { name: 'loudness_range', label: 'Loudness range', unit: 'dB', value: 14.5, percentile: pctOf(35) },
+      { name: 'beat_strength', label: 'Beat strength', unit: '', value: 1.42, percentile: pctOf(55) },
+      { name: 'key_clarity', label: 'Key clarity', unit: '', value: 0.71, percentile: pctOf(80) },
+    ],
+    chroma: o.chroma ?? [0.9, 0.1, 0.5, 0.1, 0.6, 0.3, 0.2, 0.8, 0.1, 0.4, 0.1, 0.5],
+    key: o.key === undefined ? 'G major' : o.key,
+    genres: (o.genres ?? [['Pop', 0.61], ['Rock', 0.22], ['Dance', 0.07]]).map(([name, score]) => ({ name, score })),
+    seconds_analysed: o.seconds === undefined ? 30 : o.seconds,
+  }
+}
+
 const PARTS = ['timbre', 'rhythm', 'harmony', 'dynamics', 'genre', 'clap'] as const
 
 /** A /api/recommendations answer: each match with its overall score and six part scores. */
 export function recommendationsOut(matches: { song: SongOut; score: number; parts: number[] }[]): RecommendationsOut {
   return {
     groups: [...PARTS],
-    results: matches.map((m) => ({ song: m.song, score: m.score, breakdown: Object.fromEntries(PARTS.map((g, i) => [g, m.parts[i]])) })),
+    results: matches.map((m, i) => ({ song: m.song, score: m.score, breakdown: Object.fromEntries(PARTS.map((g, j) => [g, m.parts[j]])), profile: profileOut({ tempo: 124 + i, key: 'C major' }) })),
+    query_profile: profileOut(),
   }
 }
 

@@ -22,6 +22,7 @@ class _Entry:
     itunes_track_id: int | None
     expires: float
     song: Any = None  # what the page shows about it (an iTunes song; None for an upload)
+    raw: dict[str, Any] | None = None  # key, pitch profile, genres… for the comparison sheet
 
 
 class AnalysisCache:
@@ -35,11 +36,17 @@ class AnalysisCache:
         self._lock = threading.Lock()
 
     def put(
-        self, groups: dict[str, np.ndarray], itunes_track_id: int | None = None, song: Any = None
+        self,
+        groups: dict[str, np.ndarray],
+        raw: dict[str, Any] | None = None,
+        itunes_track_id: int | None = None,
+        song: Any = None,
     ) -> str:
         key = uuid.uuid4().hex  # unguessable: one visitor can't read another's upload
         with self._lock:
-            self._entries[key] = _Entry(groups, itunes_track_id, self._clock() + self._ttl, song)
+            self._entries[key] = _Entry(
+                groups, itunes_track_id, self._clock() + self._ttl, song, raw
+            )
             while len(self._entries) > self._max:
                 self._entries.popitem(last=False)
         return key
@@ -55,6 +62,10 @@ class AnalysisCache:
     def get(self, analysis_id: str) -> dict[str, np.ndarray] | None:
         entry = self._live(analysis_id)
         return entry.groups if entry else None
+
+    def raw(self, analysis_id: str) -> dict[str, Any] | None:
+        entry = self._live(analysis_id)
+        return entry.raw if entry else None
 
     def song(self, analysis_id: str) -> Any:
         entry = self._live(analysis_id)

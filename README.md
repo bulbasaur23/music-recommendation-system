@@ -12,9 +12,8 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 | `GET /api/search?q=` | catalog matches (fuzzy), iTunes when the catalog has fewer than 5; 404 when neither has it |
 | `POST /api/analyze/itunes/{id}` | analyse an iTunes song: stored if it fits the catalog (English originals), otherwise kept in memory for an hour |
 | `POST /api/analyze/upload` | analyse an uploaded file (≤ 25 MB); never stored, deleted after analysis |
-| `GET /api/recommendations` | `track_id` or `analysis_id`, `groups=` switches, `k` 1–50; scores with a per-group breakdown, plus `query` (the catalog song asked about) |
+| `GET /api/recommendations` | `track_id` or `analysis_id`, `groups=` switches, `k` 1–50; scores with a per-group breakdown, plus `query` (the catalog song asked about); every song, and the song asked about (`query_profile`), carries a `profile`: six measured traits with catalog percentiles, the 12-note pitch profile, key, top 3 genres |
 | `GET /api/map` | the song map: each song's 2D position (t-SNE over all six feature groups) and its closest match, up to 3,000 songs |
-| `POST /api/tracks/{id}/preview` | repair a preview link that stopped playing |
 
 Errors share one shape: `{"error": "<code>", "message": "<text>"}`. Analyses run one at a time (up to 3 waiting, then 503 `busy`), 5 per minute per visitor; iTunes searches and lookups are capped at 10 per minute per visitor (Apple allows the whole server about 20).
 

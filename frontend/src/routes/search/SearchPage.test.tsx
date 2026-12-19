@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
 import { useLocation, useNavigate } from 'react-router'
 import App from '@/App'
-import { recommendationsOut, songOut } from '@/test/fixtures'
+import { profileOut, recommendationsOut, songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
 import { server } from '@/test/server'
 
@@ -164,11 +164,11 @@ test('keyboard: a row closes when focus moves to the next row, even from its own
   const play1 = within(first).getByRole('link', { name: 'Open in Apple Music' })
   const bar2 = within(second).getAllByRole('button')[0]
   act(() => bar1.focus())
-  expect(bar1).toHaveAttribute('aria-expanded', 'true')
+  expect(first).toHaveClass('pinned')
   act(() => play1.focus())
-  expect(bar1).toHaveAttribute('aria-expanded', 'true') // still inside the row
+  expect(first).toHaveClass('pinned') // still inside the row
   act(() => bar2.focus())
-  expect(bar1).toHaveAttribute('aria-expanded', 'false')
+  expect(first).not.toHaveClass('pinned')
 })
 
 function ShowKey() {
@@ -233,4 +233,158 @@ test('matches link to the song on Apple Music and nothing plays on the site', as
   expect(within(first).queryByRole('link', { name: 'Open in Apple Music' })).toBeNull() // Apple gave no link
   expect(within(first).getByText('No Apple Music link')).toBeInTheDocument()
   made.mockRestore()
+})
+
+test('clicking a match opens the sheet for that pair; closing returns focus to the row', async () => {
+  api()
+  renderWithProviders(<App />, { route: '/search?song=1' })
+  const [first] = await rows()
+  const bar = within(first).getAllByRole('button')[0]
+  expect(bar).toHaveAttribute('aria-haspopup', 'dialog')
+  act(() => bar.focus())
+  fireEvent.click(bar)
+  const dialog = screen.getByRole('dialog', { name: 'Mr. Blue Sky and Golden Slumbers' })
+  expect(within(dialog).getByText('Closest match')).toBeInTheDocument()
+  expect(within(dialog).getByText('118 vs 124 BPM')).toBeInTheDocument() // query_profile vs the match's profile
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(bar).toHaveFocus()
+})
+
+function GoElsewhere() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate('/search?song=2')}>
+      Elsewhere
+    </button>
+  )
+}
+
+test('a change of address (Back, a link) closes the sheet', async () => {
+  api()
+  renderWithProviders(
+    <>
+      <App />
+      <GoElsewhere />
+    </>,
+    { route: '/search?song=1' },
+  )
+  const items = await rows()
+  fireEvent.click(within(items[1]).getAllByRole('button')[0])
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Elsewhere', hidden: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+test('an analysed song (not stored) opens the sheet with its in-memory profile', async () => {
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') ? { ...TEN, query: null, query_profile: profileOut({ key: 'D minor' }) } : TEN))
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [{ ...BLUE, title: 'Unstored', track_id: null, itunes_track_id: 558 }] })),
+    http.post('/api/analyze/itunes/:id', () => HttpResponse.json({ track_id: null, analysis_id: 'abc', song: { ...BLUE, title: 'Unstored', track_id: null }, stored: false })),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  const [first] = await rows()
+  fireEvent.click(within(first).getAllByRole('button')[0])
+  const dialog = screen.getByRole('dialog', { name: 'Unstored and Golden Slumbers' })
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Facts' }))
+  expect(within(dialog).getByText('D minor')).toBeInTheDocument()
+})
+
+function BackButton() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      History back
+    </button>
+  )
+}
+
+test('after leaving, coming back to the same entry does not reopen the sheet', async () => {
+  api()
+  renderWithProviders(
+    <>
+      <App />
+      <GoElsewhere />
+      <BackButton />
+    </>,
+    { route: '/search?song=1' },
+  )
+  const items = await rows()
+  fireEvent.click(within(items[1]).getAllByRole('button')[0])
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Elsewhere', hidden: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'History back' }))
+  await rows()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+function ToSongTwo() {
+  const navigate = useNavigate()
+  const { search } = useLocation()
+  return (
+    <>
+      <button type="button" onClick={() => navigate('/search?song=2')}>
+        To song 2
+      </button>
+      <output aria-label="address">{search}</output>
+    </>
+  )
+}
+
+const UNSTORED = { ...BLUE, title: 'Unstored', track_id: null, itunes_track_id: 560 }
+
+test('Back while a song is being analysed: the finished analysis does not move the page', async () => {
+  let finish: (r: Response) => void = () => {}
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => new Promise<Response>((resolve) => (finish = resolve))),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <ToSongTwo />
+      <Back />
+    </>,
+    { route: '/search?song=1' },
+  )
+  await rows()
+  fireEvent.click(screen.getByRole('button', { name: 'To song 2', hidden: true }))
+  await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=2'))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  expect(await screen.findByText('Analysing the song…')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Go back', hidden: true }))
+  await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=1'))
+  await act(async () => finish(HttpResponse.json({ track_id: 9, analysis_id: null, song: { ...UNSTORED, track_id: 9 }, stored: true })))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getByLabelText('address')).toHaveTextContent('?song=1')
+  expect(await rows()).toHaveLength(10)
+})
+
+test("Back after a failed analysis: the error goes and the song's matches show", async () => {
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => HttpResponse.json({ error: 'busy', message: 'The server is analysing other songs. Try again in a moment.' }, { status: 503 })),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <ToSongTwo />
+      <Back />
+    </>,
+    { route: '/search?song=1' },
+  )
+  await rows()
+  fireEvent.click(screen.getByRole('button', { name: 'To song 2', hidden: true }))
+  await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=2'))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  expect(await screen.findByText('The server is analysing other songs. Try again in a moment.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Go back', hidden: true }))
+  await waitFor(() => expect(screen.queryByText('The server is analysing other songs. Try again in a moment.')).toBeNull())
+  expect(await rows()).toHaveLength(10)
 })

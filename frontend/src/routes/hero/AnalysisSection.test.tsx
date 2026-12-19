@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { http, HttpResponse } from 'msw/http'
 import { BLUE_SKY_MATCHES, FOUR_SONGS, mapOut, recommendationsOut } from '@/test/fixtures'
@@ -120,4 +120,23 @@ test('the mini map is drawn once, not on every re-render', async () => {
   await act(() => new Promise((r) => setTimeout(r, 50)))
   expect(clears.mock.calls.length).toBe(drawn)
   clears.mockRestore()
+})
+
+test('"Compare these two" opens the same sheet with the example pair', async () => {
+  api(FOUR_SONGS)
+  renderWithProviders(<AnalysisSection />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Compare these two' }))
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByRole('tab', { name: 'Comparison' })).toHaveAttribute('aria-selected', 'true')
+  expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/and Golden Slumbers$/)
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('the hero sheet links song A to Apple Music when Apple gives a link', async () => {
+  const query = { ...BLUE_SKY_MATCHES.results[0].song, track_id: 1, title: 'Mr. Blue Sky', track_view_url: 'https://music.apple.com/song/a' }
+  api(FOUR_SONGS, { ...BLUE_SKY_MATCHES, query })
+  renderWithProviders(<AnalysisSection />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Compare these two' }))
+  expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Open Mr. Blue Sky in Apple Music' })).toHaveAttribute('href', 'https://music.apple.com/song/a')
 })

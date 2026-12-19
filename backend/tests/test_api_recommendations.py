@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.api.analysis_cache import AnalysisCache
 from app.db.models import FEATURE_GROUPS, Track
-from tests.api_helpers import store_song
+from tests.api_helpers import RAW_SAMPLE, store_song
 from tests.ingest_fakes import fake_features, itrack
 
 URL = "/api/recommendations"
@@ -152,3 +152,46 @@ def test_answer_for_an_analysis_has_no_query_song(api, catalog, itunes, analyzer
     analysis = api.post(f"/api/analyze/itunes/{song.itunes_track_id}").json()["analysis_id"]
     body = api.get("/api/recommendations", params={"analysis_id": analysis}).json()
     assert body["query"] is None
+
+
+TRAIT_NAMES = ["tempo", "brightness", "loudness", "loudness_range", "beat_strength", "key_clarity"]
+
+
+def test_each_match_and_the_asked_song_carry_a_profile(api, catalog):
+    body = api.get(URL, params={"track_id": catalog[0], "k": 3}).json()
+    for profile in [r["profile"] for r in body["results"]] + [body["query_profile"]]:
+        assert [t["name"] for t in profile["traits"]] == TRAIT_NAMES
+        assert [t["unit"] for t in profile["traits"]] == ["BPM", "Hz", "dB", "dB", "", ""]
+        assert all(0 <= t["percentile"] <= 100 for t in profile["traits"])
+        assert profile["chroma"] == RAW_SAMPLE["chroma_mean"]
+        assert profile["key"] == "G major"
+        assert profile["genres"] == [
+            {"name": "Pop", "score": 0.61},
+            {"name": "Rock", "score": 0.22},
+            {"name": "Dance", "score": 0.07},
+        ]
+        assert profile["seconds_analysed"] == 30.0
+
+
+def test_an_analysis_gets_its_profile_from_the_cache(api, catalog):
+    services = api.app.state.services
+    features = fake_features(seed=3)
+    raw = {**RAW_SAMPLE, "key": "D minor"}
+    analysis_id = services.cache.put(features.groups, raw=raw)
+    body = api.get(URL, params={"analysis_id": analysis_id, "k": 2}).json()
+    profile = body["query_profile"]
+    assert profile["key"] == "D minor"
+    assert [t["name"] for t in profile["traits"]] == TRAIT_NAMES
+    assert all(isinstance(t["percentile"], int) for t in profile["traits"])  # against the catalog
+    assert body["query"] is None  # an analysis has no catalog song
+    assert all(r["profile"]["key"] == "G major" for r in body["results"])
+
+
+def test_profile_tolerates_missing_raw_keys(api, db_session_factory):
+    old = store_song(db_session_factory, 50, "Old Song", raw={"tempo_bpm": 99.0})
+    store_song(db_session_factory, 51, "Other Song")
+    api.app.state.services.index.load()
+    profile = api.get(URL, params={"track_id": old}).json()["query_profile"]
+    assert profile["chroma"] == [] and profile["key"] is None and profile["genres"] == []
+    assert profile["seconds_analysed"] is None
+    assert len(profile["traits"]) == 6
