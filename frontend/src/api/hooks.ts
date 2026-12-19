@@ -94,3 +94,14 @@ export function useAnalyzeItunes() {
     mutationFn: (itunesTrackId) => apiPost<AnalyzeOut>(`/api/analyze/itunes/${itunesTrackId}`),
   })
 }
+
+/** Analyse an uploaded file for this visitor only: the server never stores it. */
+export function useAnalyzeUpload() {
+  return useMutation<AnalyzeOut, ApiError, File>({
+    mutationFn: (file) => {
+      const body = new FormData()
+      body.append('file', file)
+      return apiPost<AnalyzeOut>('/api/analyze/upload', body)
+    },
+  })
+}
