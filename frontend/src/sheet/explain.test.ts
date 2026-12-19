@@ -62,3 +62,8 @@ test('genre and overall sound say what the model heard', () => {
   expect(c.alike[0].simple).toBe("The model's overall impression of the two recordings is not close.")
   expect(c.alike[0].musical).toBe('Overall sound 28%: cosine similarity of the two CLAP audio embeddings (512 numbers each).')
 })
+
+test('final review: relative keys that score low are not called "different notes"', () => {
+  const e = explain({ ...PAIR, match: { ...MATCH, key: 'D minor' } }, ['harmony'])
+  expect(e.alike[0].simple).toBe('Their keys share their notes (D minor and F major), but the chords and how much each note is used differ.')
+})

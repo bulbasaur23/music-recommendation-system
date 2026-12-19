@@ -106,6 +106,7 @@ function line(part: string, score: number, pair: ExplainPair): PartLine {
       const keys = match.key && you.key ? `${keyName(match.key)} vs ${keyName(you.key)}` : null
       if (alike)
         simple = `They're built from similar notes and chords${fit === 'same' ? `, both in ${keyName(you.key!)}` : fit === 'related' ? `, in related keys (${keyName(match.key!)} and ${keyName(you.key!)} share their notes)` : ''}.`
+      else if (fit === 'related') simple = `Their keys share their notes (${keyName(match.key!)} and ${keyName(you.key!)}), but the chords and how much each note is used differ.`
       else simple = `They're built from different notes and chords${keys && fit !== 'same' ? `: ${keys}` : ''}.`
       method = 'chroma (how much of each of the 12 notes) and tonnetz (how the chords relate)'
       measured = [keys ? `Keys ${keys}` : null, values(['key_clarity', 'key clarity']) || null].filter(Boolean).join('; ')

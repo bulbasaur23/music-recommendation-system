@@ -153,7 +153,7 @@ export default function SearchPage() {
     const youProfile = recs.data?.query_profile
     if (!youProfile || !m.profile) return // an older server without measurements
     const you = named ?? UNNAMED
-    setSheet({ pair: { you, youProfile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank, layout: recs.data?.map_computed_at, on: parts }, at: location.key })
+    setSheet({ pair: { you, youProfile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank, layout: recs.data?.map_computed_at, on: parts, upload: analysis?.upload }, at: location.key })
   }
 
   let matches: MatchesState = { kind: 'idle' }
@@ -178,7 +178,7 @@ export default function SearchPage() {
 
   return (
     <main>
-      <SearchHero status={status} onPick={onPick} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined }}>
+      <SearchHero status={status} onPick={onPick} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
         <Switches on={parts} onChange={onParts} />
         {!target && !analyze.isPending && !upload.isPending && <TrySongs songs={map.data?.songs} onPick={showSong} />}
       </SearchHero>

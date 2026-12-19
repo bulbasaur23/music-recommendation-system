@@ -41,5 +41,6 @@ export function liner(breakdown: Record<string, number>, on: string[]): string {
   if (on.length === 1) return `Only ${PART_NAMES[on[0]].toLowerCase()} is switched on.`
   const best = on.reduce((a, g) => (breakdown[g] > breakdown[a] ? g : a), on[0])
   const worst = on.reduce((a, g) => (breakdown[g] < breakdown[a] ? g : a), on[0])
-  return `Most alike in ${PART_NAMES[best].toLowerCase()} (${pct(breakdown[best])}), least in ${PART_NAMES[worst].toLowerCase()} (${pct(breakdown[worst])}).`
+  const shown = (v: number) => (v < 0 ? 'below zero' : pct(v)) // the bars show below-zero parts as 0%
+  return `Most alike in ${PART_NAMES[best].toLowerCase()} (${shown(breakdown[best])}), least in ${PART_NAMES[worst].toLowerCase()} (${shown(breakdown[worst])}).`
 }

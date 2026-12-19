@@ -29,7 +29,7 @@ export function WhyTheyMatch({ pair }: { pair: SheetPair }) {
       {alike.length > 0 && (
         <>
           <h3 className="why-head" id="why-alike">
-            Most alike
+            Closest parts
           </h3>
           <ul className="why-list" aria-labelledby="why-alike">
             {alike.map((l) => (
@@ -41,14 +41,14 @@ export function WhyTheyMatch({ pair }: { pair: SheetPair }) {
       {least && (
         <>
           <h3 className="why-head" id="why-least">
-            Least alike
+            Furthest part
           </h3>
           <ul className="why-list" aria-labelledby="why-least">
             <Part line={least} />
           </ul>
         </>
       )}
-      <p className="chart-note">Scores below zero show as 0%. The simple line comes first; the measured values follow, this match first, then your song.</p>
+      <p className="chart-note">Scores below zero show as 0% but still pull the overall average down. The simple line comes first; the measured values follow, this match first, then your song.</p>
     </div>
   )
 }

@@ -115,12 +115,12 @@ test('"Why they match": the most alike parts, then the least alike, each in simp
   setup()
   const panel = screen.getByRole('tabpanel', { name: 'Why they match' })
   expect(within(panel).getByText('Closest match: 45% overall, the average of the six parts switched on.')).toBeInTheDocument()
-  const alike = within(panel).getByRole('list', { name: 'Most alike' })
+  const alike = within(panel).getByRole('list', { name: 'Closest parts' })
   expect(within(alike).getAllByRole('listitem').map((li) => li.querySelector('h4')?.textContent)).toEqual(['Dynamics: very alike', 'Rhythm: fairly alike', 'Harmony: fairly alike'])
   expect(within(alike).getByText("They're about as loud as each other.")).toBeInTheDocument()
   expect(within(alike).getByText(/^Dynamics 85%: loudness \(RMS\)/)).toBeInTheDocument()
   expect(within(alike).getByText('A similar feel to the beat, at the same tempo.')).toBeInTheDocument()
-  const least = within(panel).getByRole('list', { name: 'Least alike' })
+  const least = within(panel).getByRole('list', { name: 'Furthest part' })
   expect(within(least).getByRole('heading', { name: 'Timbre: not alike' })).toBeInTheDocument()
 })
 
@@ -129,7 +129,7 @@ test('"Why they match" counts only the parts switched on', () => {
   const panel = screen.getByRole('tabpanel', { name: 'Why they match' })
   expect(within(panel).getByText('Closest match: 45% overall, the average of the two parts switched on.')).toBeInTheDocument()
   expect(within(panel).queryByText(/Dynamics/)).toBeNull()
-  expect(within(within(panel).getByRole('list', { name: 'Least alike' })).getByRole('heading')).toHaveTextContent('Timbre: not alike')
+  expect(within(within(panel).getByRole('list', { name: 'Furthest part' })).getByRole('heading')).toHaveTextContent('Timbre: not alike')
 })
 
 test('the map says how to read it: only nearness counts', async () => {
@@ -146,4 +146,12 @@ test('six parts: a score below zero shows as 0%, matching its empty bar', () => 
   expect(row).toHaveTextContent('0%')
   expect(row).not.toHaveTextContent('-24%')
   expect(screen.getByText('Scores below zero show as 0%.')).toBeInTheDocument()
+})
+
+test('final review: headings are relative ("Closest parts", "Furthest part"), the note says below-zero parts pull the average down', () => {
+  setup()
+  const panel = screen.getByRole('tabpanel', { name: 'Why they match' })
+  expect(within(panel).getByRole('list', { name: 'Closest parts' })).toBeInTheDocument()
+  expect(within(panel).getByRole('list', { name: 'Furthest part' })).toBeInTheDocument()
+  expect(within(panel).getByText(/Scores below zero show as 0% but still pull the overall average down\./)).toBeInTheDocument()
 })

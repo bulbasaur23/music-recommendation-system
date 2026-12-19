@@ -25,6 +25,7 @@ export type SheetPair = {
   rank: number // 0 = closest match
   layout?: string | null // the map layout the two map points come from
   on?: string[] // the parts switched on (all six when left out)
+  upload?: boolean // your song is an upload: never stored, so never on the map
 }
 
 /** Keep Tab and Shift+Tab inside the sheet (wrapping at the ends). */
@@ -45,9 +46,10 @@ function trapTab(e: KeyboardEvent) {
   }
 }
 
-function PairMap({ you, match, layout }: { you: SongOut; match: SongOut; layout?: string | null }) {
+function PairMap({ you, match, layout, upload }: { you: SongOut; match: SongOut; layout?: string | null; upload?: boolean }) {
   const map = useMap()
   useMapCatchUp(layout)
+  if (upload) return <p className="chart-note">Uploads aren't placed on the map, so only the match's place is known.</p>
   const missing = [you, match].filter((s) => !s.map)
   if (missing.length) return <p className="chart-note">{missing.map((s) => `${s.title} isn't on the map yet.`).join(' ')}</p>
   if (map.isPending) return <p className="chart-note">Loading the map…</p>
@@ -156,7 +158,7 @@ export function AnalysisSheet({ pair, onClose }: { pair: SheetPair; onClose(): v
                 </>
               ),
             },
-            { label: 'Map', render: () => <PairMap you={pair.you} match={pair.match} layout={pair.layout} /> },
+            { label: 'Map', render: () => <PairMap you={pair.you} match={pair.match} layout={pair.layout} upload={pair.upload} /> },
             { label: 'Facts', render: () => <FactsTable {...charts} /> },
           ]}
         />

@@ -617,3 +617,39 @@ test('the page scrolls to the matches once they are on the page, not while they 
     Element.prototype.scrollIntoView = original
   }
 })
+
+test('final review: a refused file replaces an earlier upload error under the bar', async () => {
+  await sendFormDataLikeNode()
+  uploadApi([() => HttpResponse.json({ error: 'bad_audio', message: "We couldn't read that file as audio. Try an MP3 or M4A." }, { status: 422 })])
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('broken.mp3')] } })
+  expect(await screen.findByText("We couldn't read that file as audio. Try an MP3 or M4A.")).toBeInTheDocument()
+  fireEvent.change(fileInput(), { target: { files: [audioFile('huge.wav', 26 * 1024 * 1024)] } })
+  expect(await screen.findByText('That file is over 25 MB. Try a shorter clip or an MP3.')).toBeInTheDocument()
+  expect(screen.queryByText("We couldn't read that file as audio. Try an MP3 or M4A.")).toBeNull()
+})
+
+test('final review: a file that is sent clears an earlier refusal', async () => {
+  await sendFormDataLikeNode()
+  uploadApi()
+  api(() => HttpResponse.json(UPLOAD_TEN))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('huge.wav', 26 * 1024 * 1024)] } })
+  expect(await screen.findByText('That file is over 25 MB. Try a shorter clip or an MP3.')).toBeInTheDocument()
+  fireEvent.change(fileInput(), { target: { files: [audioFile('ok.mp3')] } })
+  await waitFor(() => expect(screen.queryByText('That file is over 25 MB. Try a shorter clip or an MP3.')).toBeNull())
+  expect(await rows()).toHaveLength(10)
+})
+
+test('final review: an upload\'s map tab says uploads are not placed on the map', async () => {
+  await sendFormDataLikeNode()
+  uploadApi()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') ? { ...UPLOAD_TEN, query_profile: profileOut() } : TEN))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('My Demo.wav')] } })
+  fireEvent.click(within((await rows())[0]).getAllByRole('button')[0])
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Map' }))
+  expect(within(dialog).getByText("Uploads aren't placed on the map, so only the match's place is known.")).toBeInTheDocument()
+  expect(within(dialog).queryByText(/isn't on the map yet/)).toBeNull()
+})

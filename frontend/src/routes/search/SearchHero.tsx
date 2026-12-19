@@ -12,7 +12,7 @@ export type Status = { title: string; text: string }
 
 /** The first screen of /search: title, status card, the search bar with its list of songs
  *  found (an ARIA combobox), and whatever sits under the bar (the switches). */
-type Upload = { onFile(file: File): void; busy: boolean; message?: string }
+type Upload = { onFile(file: File): void; busy: boolean; message?: string; onRefused?(): void }
 
 export function SearchHero({ status, onPick, upload, children }: { status: Status; onPick(song: SongOut): void; upload?: Upload; children?: ReactNode }) {
   const [text, setText] = useState('')
@@ -151,7 +151,19 @@ export function SearchHero({ status, onPick, upload, children }: { status: Statu
                 <span>Search</span>
                 <span aria-hidden="true">♫</span>
               </button>
-              {upload && <UploadButton onFile={upload.onFile} busy={upload.busy} onRefused={setHint} />}
+              {upload && (
+                <UploadButton
+                  onFile={(f) => {
+                    setHint('') // a file that is sent replaces an earlier refusal
+                    upload.onFile(f)
+                  }}
+                  busy={upload.busy}
+                  onRefused={(m) => {
+                    upload.onRefused?.() // ...and a refusal replaces an earlier upload error
+                    setHint(m)
+                  }}
+                />
+              )}
             </div>
           </form>
 
