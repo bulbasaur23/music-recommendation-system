@@ -8,16 +8,13 @@ import { AnalysisSheet, type SheetPair } from '@/sheet/AnalysisSheet'
 import { useReducedMotion } from '@/site/useMediaQuery'
 import { Matches, type MatchesState } from './Matches'
 import { partsFromParam, partsToParam } from './parts'
+import { searchLine } from './scope'
 import { SearchHero, type Status } from './SearchHero'
 import { Switches } from './Switches'
 import { TrySongs } from './TrySongs'
 
-const SCOPE = "English-language songs from the charts of six English-speaking stores, famous artists' catalogues and songs visitors have added."
 /** Before a song is picked: what can be searched, with the catalog's size once the map says. */
-const idle = (total: number | undefined): Status => ({
-  title: 'Pick a song',
-  text: total === undefined ? `Search ${SCOPE}` : `Search ${total.toLocaleString('en-US')} song${total === 1 ? '' : 's'}: ${SCOPE}`,
-})
+const idle = (total: number | undefined): Status => ({ title: 'Pick a song', text: searchLine(total) })
 /** Stands in when a shared link's song can't be named (missing from the search index). */
 const UNNAMED: SongOut = { track_id: null, itunes_track_id: 0, title: 'The chosen song', artist: '', album: null, itunes_genre: null, artwork_url: null, preview_url: null, track_view_url: null, map: null }
 const UPLOAD_KEPT = "Your upload isn't kept, so this page's link can't be shared."

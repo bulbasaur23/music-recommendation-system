@@ -1,0 +1,218 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw/http'
+import { useLocation } from 'react-router'
+import { playheadTiming } from '@/components/usePlayhead'
+import { MAP_CAPTION } from '@/map/caption'
+import { REDUCED_MOTION } from '@/site/useMediaQuery'
+import { BLUE_SKY_MATCHES, FOUR_SONGS, mapOut, TEN_MATCHES } from '@/test/fixtures'
+import { renderWithProviders } from '@/test/render'
+import { server } from '@/test/server'
+import { setMatchMedia } from '@/test/setup'
+import HomePage from './HomePage'
+
+const urls: URL[] = []
+function api(map: unknown = FOUR_SONGS, recs: unknown = TEN_MATCHES, mapStatus = 200) {
+  urls.length = 0
+  server.use(
+    http.get('/api/map', () => HttpResponse.json(map as object, { status: mapStatus })),
+    http.get('/api/recommendations', ({ request }) => {
+      urls.push(new URL(request.url))
+      return HttpResponse.json(recs as object)
+    }),
+  )
+}
+function Where() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="where">{pathname + search}</output>
+}
+const page = () =>
+  renderWithProviders(
+    <>
+      <HomePage />
+      <Where />
+    </>,
+  )
+const frame = () => screen.getByRole('region', { name: 'Example match' })
+
+const STEP = playheadTiming.stepMs
+afterEach(() => {
+  playheadTiming.stepMs = STEP
+  setMatchMedia({})
+})
+
+test('the opening: one headline, one sentence, and a search box that hands its text to /search', async () => {
+  api()
+  page()
+  expect(screen.getByRole('heading', { level: 1, name: 'Find songs that sound alike.' })).toBeInTheDocument()
+  expect(screen.getByText('Search a song or upload a file. Segue measures how it sounds and finds the ten closest songs in the catalog.')).toBeInTheDocument()
+  const box = within(screen.getByRole('search')).getByRole('searchbox', { name: 'Song title or artist' })
+  await userEvent.type(box, 'blue sky{Enter}')
+  expect(screen.getByTestId('where')).toHaveTextContent('/search?q=blue+sky')
+})
+
+test('an empty search box goes to the search page as it is', async () => {
+  api()
+  page()
+  await userEvent.click(within(screen.getByRole('search')).getByRole('button', { name: 'Search' }))
+  expect(screen.getByTestId('where')).toHaveTextContent(/^\/search$/)
+})
+
+test('the frame shows the closest match and its strongest part; the staff shows all ten', async () => {
+  api()
+  page()
+  expect(await within(await screen.findByRole('region', { name: 'Example match' })).findByText('Golden Slumbers')).toBeInTheDocument()
+  expect(within(frame()).getByText('The Beatles')).toBeInTheDocument()
+  expect(within(frame()).getByText('45%')).toBeInTheDocument()
+  expect(within(frame()).getByText(/Most alike in dynamics/)).toBeInTheDocument()
+  const staff = screen.getByRole('group', { name: 'The ten closest matches for Mr. Blue Sky' })
+  expect(within(staff).getAllByRole('button')).toHaveLength(10)
+})
+
+test('the playhead moves on to the 2nd match; picking a note shows that one and pauses', async () => {
+  playheadTiming.stepMs = 40
+  api()
+  page()
+  expect(await within(await screen.findByRole('region', { name: 'Example match' })).findByText('Be Her')).toBeInTheDocument()
+  const staff = screen.getByRole('group', { name: /ten closest matches/ })
+  await userEvent.click(within(staff).getAllByRole('button')[6])
+  expect(within(frame()).getByText('September')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+  await new Promise((r) => setTimeout(r, 150))
+  expect(within(frame()).getByText('September')).toBeInTheDocument()
+})
+
+test('Pause stops the playhead; Play starts it again', async () => {
+  playheadTiming.stepMs = 40
+  api()
+  page()
+  await userEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+  const shown = within(frame()).getByRole('heading', { level: 2 }).textContent
+  await new Promise((r) => setTimeout(r, 150))
+  expect(within(frame()).getByRole('heading', { level: 2 })).toHaveTextContent(shown!)
+  await userEvent.click(screen.getByRole('button', { name: 'Play' }))
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+})
+
+test('under reduced motion the closest match stays still, with a Play button', async () => {
+  setMatchMedia({ [REDUCED_MOTION]: true })
+  playheadTiming.stepMs = 40
+  api()
+  page()
+  expect(await within(await screen.findByRole('region', { name: 'Example match' })).findByText('Golden Slumbers')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+  await new Promise((r) => setTimeout(r, 150))
+  expect(within(frame()).getByText('Golden Slumbers')).toBeInTheDocument()
+})
+
+test('the example asks for ten matches without counting as use', async () => {
+  api()
+  page()
+  await screen.findByRole('region', { name: 'Example match' })
+  await within(frame()).findByText('Golden Slumbers')
+  expect(urls[0].searchParams.get('touch')).toBe('false')
+  expect(urls[0].searchParams.get('k')).toBe('10')
+})
+
+test('eight sections, in order', async () => {
+  api()
+  const { container } = page()
+  await screen.findByRole('region', { name: 'Example match' })
+  expect(Array.from(container.querySelectorAll('main > section, main > div > section'), (s) => s.id)).toEqual([
+    'opening', 'how', 'parts', 'why', 'map', 'catalog', 'upload', 'limits',
+  ])
+})
+
+test('how it works: three numbered steps', async () => {
+  api()
+  page()
+  const how = screen.getByRole('region', { name: 'How it works' })
+  expect(within(how).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+    'Search or upload', 'Measured in six parts', 'Ten closest, with why',
+  ])
+  expect(within(how).getAllByRole('list')[0].tagName).toBe('OL')
+})
+
+test('the six parts, each in plain words with a value measured from the example song', async () => {
+  api()
+  page()
+  const parts = screen.getByRole('region', { name: 'The six parts, in plain words' })
+  expect(within(parts).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+    'Timbre', 'Rhythm', 'Harmony', 'Dynamics', 'Genre', 'Overall sound',
+  ])
+  expect(within(parts).getByText('Tempo, and how strong and regular the beat is.')).toBeInTheDocument()
+  expect(await within(parts).findByText('Mr. Blue Sky: 118 BPM, faster than 61% of the catalog.')).toBeInTheDocument()
+  expect(within(parts).getByText('Mr. Blue Sky: in G major.')).toBeInTheDocument()
+})
+
+test('why a match matches: the explanation for the pair, and the full comparison one click away', async () => {
+  api()
+  page()
+  const why = screen.getByRole('region', { name: 'Why a match matches' })
+  expect(await within(why).findByText(/Closest match: 45% overall/)).toBeInTheDocument()
+  await userEvent.click(within(why).getByRole('button', { name: 'Compare these two' }))
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+})
+
+test('the song map with its caption', async () => {
+  api()
+  page()
+  const map = screen.getByRole('region', { name: 'The song map' })
+  expect(await within(map).findByRole('img', { name: /Mr\. Blue Sky and its ten closest matches/ })).toBeInTheDocument()
+  expect(within(map).getByText(MAP_CAPTION)).toBeInTheDocument()
+})
+
+test('the catalog: its real size and what is in it', async () => {
+  api(mapOut([{ id: 1, x: 0, y: 0, nearest: null, title: 'Mr. Blue Sky', artist: 'ELO', genre: 'Rock', tour: true }], 12345))
+  page()
+  const cat = screen.getByRole('region', { name: "What's in the catalog" })
+  expect(await within(cat).findByText(/^Search 12,345 songs: English-language songs/)).toBeInTheDocument()
+})
+
+test('bring your own song: the five formats, the size limit, and the way there', () => {
+  api()
+  page()
+  const up = screen.getByRole('region', { name: 'Bring your own song' })
+  for (const f of ['MP3', 'M4A / AAC', 'OGG / Opus', 'FLAC', 'WAV']) expect(within(up).getByText(f)).toBeInTheDocument()
+  expect(within(up).getByText(/25 MB/)).toBeInTheDocument()
+  expect(within(up).getByRole('link', { name: 'Upload a song' })).toHaveAttribute('href', '/search')
+})
+
+test('plain limits', () => {
+  api()
+  page()
+  const lim = screen.getByRole('region', { name: 'Plain limits' })
+  expect(within(lim).getByText(/plays no audio/)).toBeInTheDocument()
+  expect(within(lim).getByText(/English-language/)).toBeInTheDocument()
+  expect(within(lim).getByText(/averages/)).toBeInTheDocument()
+})
+
+test('API down: headline, sentence and search box stay; the frame says so', async () => {
+  api(FOUR_SONGS, TEN_MATCHES, 500)
+  page()
+  expect(await screen.findByText("The example isn't available right now.")).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+  expect(screen.getByRole('search')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Example match' })).toBeNull()
+})
+
+test('empty catalog: says so plainly', async () => {
+  api(mapOut([]))
+  page()
+  expect(await screen.findByText('No songs in the catalog yet.')).toBeInTheDocument()
+})
+
+test('fewer than ten matches: the staff shows what there is', async () => {
+  api(FOUR_SONGS, BLUE_SKY_MATCHES)
+  page()
+  const staff = await screen.findByRole('group', { name: 'The 3 closest matches for Mr. Blue Sky' })
+  expect(within(staff).getAllByRole('button')).toHaveLength(3)
+})
+
+test('no template labels: no "//" and no 01-style numbers', async () => {
+  api()
+  const { container } = page()
+  await screen.findByRole('region', { name: 'Example match' })
+  expect(container.textContent).not.toMatch(/\/\//)
+  expect(container.textContent).not.toMatch(/\b0[1-9]\b/)
+})

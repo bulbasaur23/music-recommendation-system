@@ -6,10 +6,10 @@ export function Footer() {
     <footer className="colophon-section" id="colophon">
       <div className="colophon-grid">
         <div className="colophon-meta">
-          <span className="colophon-title">Segue // find songs that sound alike</span>
+          <span className="colophon-title">Segue: find songs that sound alike</span>
           <span className="colophon-sub">
-            Artwork and song links from Apple &bull; audio is analysed, then deleted &bull; colours from Sanzo Wada&rsquo;s{' '}
-            <em>A Dictionary of Color Combinations</em>
+            Artwork and song links from Apple. Audio is analysed, then deleted. Colours from Sanzo Wada&rsquo;s{' '}
+            <em>A Dictionary of Color Combinations</em>.
           </span>
         </div>
         <a
