@@ -14,9 +14,23 @@ export type Status = { title: string; text: string }
  *  found (an ARIA combobox), and whatever sits under the bar (the switches). */
 type Upload = { onFile(file: File): void; busy: boolean; message?: string; onRefused?(): void }
 
-export function SearchHero({ status, onPick, upload, children }: { status: Status; onPick(song: SongOut): void; upload?: Upload; children?: ReactNode }) {
-  const [text, setText] = useState('')
-  const [open, setOpen] = useState(false)
+/** `initialQuery`: text handed over from the home page's search box (`/search?q=`); the
+ *  songs found for it open straight away. Read once, on arrival. */
+export function SearchHero({
+  status,
+  onPick,
+  upload,
+  initialQuery,
+  children,
+}: {
+  status: Status
+  onPick(song: SongOut): void
+  upload?: Upload
+  initialQuery?: string
+  children?: ReactNode
+}) {
+  const [text, setText] = useState(initialQuery ?? '')
+  const [open, setOpen] = useState(!!initialQuery)
   const [highlight, setHighlight] = useState<{ list: unknown; i: number }>({ list: undefined, i: -1 })
   const [hint, setHint] = useState('')
   const [waiting, setWaiting] = useState(false) // Search pressed before that text's results came

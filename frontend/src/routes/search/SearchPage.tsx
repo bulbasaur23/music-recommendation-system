@@ -26,6 +26,10 @@ const songOfFile = (file: File): SongOut => ({ ...UNNAMED, title: file.name.repl
  *  a shared link shows the same. A song analysed but not stored can't go in the address. */
 export default function SearchPage() {
   const [params, setParams] = useSearchParams()
+  // Text handed over from the home page (?q=): kept for the search box, then taken out of the
+  // address (replaced, not a new history step) so a reload or a shared link doesn't search again.
+  const [initialQuery] = useState(() => params.get('q')?.trim() || undefined)
+  const handedOver = params.has('q')
   const reduce = useReducedMotion()
   const songId = Number(params.get('song')) || undefined
   const parts = partsFromParam(params.get('parts'))
@@ -63,6 +67,18 @@ export default function SearchPage() {
     scrollFor.current = key
   }
   const settled = (!!recs.data && !recs.isPlaceholderData) || recs.isError
+  const keptState = location.state
+  useEffect(() => {
+    if (!handedOver) return
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p)
+        next.delete('q')
+        return next
+      },
+      { replace: true, state: keptState },
+    )
+  }, [handedOver, setParams, keptState])
   useEffect(() => {
     if (scrollFor.current === null || scrollFor.current !== chosen || !settled) return
     scrollFor.current = null
@@ -175,7 +191,7 @@ export default function SearchPage() {
 
   return (
     <main>
-      <SearchHero status={status} onPick={onPick} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
+      <SearchHero status={status} onPick={onPick} initialQuery={initialQuery} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
         <Switches on={parts} onChange={onParts} />
         {!target && !analyze.isPending && !upload.isPending && <TrySongs songs={map.data?.songs} onPick={showSong} />}
       </SearchHero>

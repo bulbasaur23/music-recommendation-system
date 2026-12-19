@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
-import { useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import App from '@/App'
 import { mapOut, profileOut, recommendationsOut, songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
@@ -652,4 +652,48 @@ test('final review: an upload\'s map tab says uploads are not placed on the map'
   fireEvent.click(within(dialog).getByRole('tab', { name: 'Map' }))
   expect(within(dialog).getByText("Uploads aren't placed on the map, so only the match's place is known.")).toBeInTheDocument()
   expect(within(dialog).queryByText(/isn't on the map yet/)).toBeNull()
+})
+
+// Stage 6: the home page's search box hands its text over as ?q=
+function WhereNow() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="where-now" data-nav={useNavigationType()}>{pathname + search}</output>
+}
+
+test('/search?q=blue: the box holds the text and the songs found open, from one search', async () => {
+  let searches = 0
+  server.use(
+    http.get('/api/search', () => {
+      searches++
+      return HttpResponse.json({ catalog: [BLUE], itunes: [] })
+    }),
+  )
+  renderWithProviders(<App />, { route: '/search?q=blue' })
+  expect(screen.getByRole('combobox', { name: 'Song title or artist' })).toHaveValue('blue')
+  const list = await screen.findByRole('listbox', { name: 'Songs found' })
+  expect(within(list).getByText('Mr. Blue Sky')).toBeInTheDocument()
+  await new Promise((r) => setTimeout(r, 400))
+  expect(searches).toBe(1)
+})
+
+test('q leaves the address once used, replacing the entry instead of adding one', async () => {
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [] })))
+  renderWithProviders(
+    <>
+      <App />
+      <WhereNow />
+    </>,
+    { route: '/search?q=blue' },
+  )
+  await waitFor(() => expect(screen.getByTestId('where-now')).toHaveTextContent(/^\/search$/))
+  expect(screen.getByTestId('where-now')).toHaveAttribute('data-nav', 'REPLACE')
+  expect(screen.getByRole('combobox', { name: 'Song title or artist' })).toHaveValue('blue')
+})
+
+test("/search?song=1&q=x: song 1's matches, and the box holds x", async () => {
+  api()
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [] })))
+  renderWithProviders(<App />, { route: '/search?song=1&q=x' })
+  expect(await rows()).toHaveLength(10)
+  expect(screen.getByRole('combobox', { name: 'Song title or artist' })).toHaveValue('x')
 })
