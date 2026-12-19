@@ -20,7 +20,7 @@ test('an unknown address says so and links home', () => {
 
 test('every page has the footer with the Apple credit', () => {
   renderWithProviders(<App />, { route: '/search' })
-  expect(screen.getByRole('contentinfo')).toHaveTextContent('Previews and artwork from Apple')
+  expect(screen.getByRole('contentinfo')).toHaveTextContent('Artwork and song links from Apple')
 })
 
 test('arriving with a #hash scrolls to that section', () => {
@@ -41,4 +41,10 @@ test('clicking a section link again scrolls again (same address, new navigation)
   fireEvent.click(link)
   const toFeatures = into.mock.contexts.filter((el) => (el as Element).id === 'features')
   expect(toFeatures).toHaveLength(2)
+})
+
+test('a malformed #hash does not break the page', () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  renderWithProviders(<App />, { route: '/#%E0' })
+  expect(screen.getByRole('heading', { level: 1, name: 'SEGUE' })).toBeInTheDocument()
 })

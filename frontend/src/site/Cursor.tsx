@@ -22,7 +22,7 @@ export function Cursor() {
     if (!fine || !dot.current || !ring.current || !label.current) return
     const d = dot.current, r = ring.current, l = label.current
     const body = document.body
-    let mx = 0, my = 0, rx = 0, ry = 0, last = 0, running = false, seen = false
+    let mx = 0, my = 0, rx = 0, ry = 0, last = 0, running = false, seen = false, frameId = 0
     body.classList.add('cursor-hidden', 'has-custom-cursor')
 
     function frame(now: number) {
@@ -34,7 +34,7 @@ export function Cursor() {
       ry += (my - ry) * k
       place(d, mx, my)
       place(r, rx, ry)
-      if (Math.abs(mx - rx) + Math.abs(my - ry) > 0.2) requestAnimationFrame(frame)
+      if (Math.abs(mx - rx) + Math.abs(my - ry) > 0.2) frameId = requestAnimationFrame(frame)
       else {
         running = false
         last = 0
@@ -52,7 +52,7 @@ export function Cursor() {
       body.classList.remove('cursor-hidden')
       if (!running) {
         running = true
-        requestAnimationFrame(frame)
+        frameId = requestAnimationFrame(frame)
       }
     }
     const onLeave = () => body.classList.add('cursor-hidden')
@@ -67,6 +67,7 @@ export function Cursor() {
     document.documentElement.addEventListener('mouseleave', onLeave)
     document.addEventListener('mouseover', onOver)
     return () => {
+      cancelAnimationFrame(frameId)
       window.removeEventListener('pointermove', onMove)
       document.documentElement.removeEventListener('mouseleave', onLeave)
       document.removeEventListener('mouseover', onOver)

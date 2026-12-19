@@ -134,3 +134,21 @@ def test_touch_false_leaves_last_used_alone(api, catalog, db_session_factory):
     with db_session_factory() as s:
         used = s.scalars(select(Track.last_used_at)).all()
     assert services.clock.now not in used
+
+
+def test_answer_names_the_song_asked_about(api, catalog, db_session_factory):
+    """Task 10 stage 3: a shared /search?song=<id> link shows "Matches for <title>"."""
+    with db_session_factory() as session:
+        title = session.get(Track, catalog[0]).title
+    body = api.get("/api/recommendations", params={"track_id": catalog[0]}).json()
+    assert body["query"]["track_id"] == catalog[0]
+    assert body["query"]["title"] == title
+
+
+def test_answer_for_an_analysis_has_no_query_song(api, catalog, itunes, analyzer):
+    """The page already has the analysed song from /api/analyze; nothing is stored to name."""
+    song = itrack(51, itunes_genre="K-Pop")  # breaks the catalog rules: analysed, not stored
+    itunes.catalog[song.itunes_track_id] = song
+    analysis = api.post(f"/api/analyze/itunes/{song.itunes_track_id}").json()["analysis_id"]
+    body = api.get("/api/recommendations", params={"analysis_id": analysis}).json()
+    assert body["query"] is None

@@ -12,7 +12,7 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 | `GET /api/search?q=` | catalog matches (fuzzy), iTunes when the catalog has fewer than 5; 404 when neither has it |
 | `POST /api/analyze/itunes/{id}` | analyse an iTunes song: stored if it fits the catalog (English originals), otherwise kept in memory for an hour |
 | `POST /api/analyze/upload` | analyse an uploaded file (≤ 25 MB); never stored, deleted after analysis |
-| `GET /api/recommendations` | `track_id` or `analysis_id`, `groups=` switches, `k` 1–50; scores with a per-group breakdown |
+| `GET /api/recommendations` | `track_id` or `analysis_id`, `groups=` switches, `k` 1–50; scores with a per-group breakdown, plus `query` (the catalog song asked about) |
 | `GET /api/map` | the song map: each song's 2D position (t-SNE over all six feature groups) and its closest match, up to 3,000 songs |
 | `POST /api/tracks/{id}/preview` | repair a preview link that stopped playing |
 

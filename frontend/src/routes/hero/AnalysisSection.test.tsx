@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import { http, HttpResponse } from 'msw/http'
 import { BLUE_SKY_MATCHES, FOUR_SONGS, mapOut, recommendationsOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
@@ -59,8 +60,8 @@ test("the example doesn't count as use", async () => {
   expect(urls[0].searchParams.get('track_id')).toBe('1')
 })
 
-test('API down or starting: a plain message, nothing else breaks', async () => {
-  api({ error: 'starting', message: 'The server is starting.' }, BLUE_SKY_MATCHES, 503)
+test('API down: a plain message, nothing else breaks', async () => {
+  api({ error: 'internal', message: 'Something went wrong.' }, BLUE_SKY_MATCHES, 500)
   renderWithProviders(<AnalysisSection />)
   expect(await screen.findByText("The example isn't available right now.")).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 2, name: 'Analysis' })).toBeInTheDocument()
@@ -76,8 +77,47 @@ test('an empty catalog, or a song with no matches: nothing to show yet', async (
   expect(await screen.findByText('No example to show yet.')).toBeInTheDocument()
 })
 
-test('while loading, says so', () => {
+test('while loading, says so', async () => {
   api(FOUR_SONGS)
   renderWithProviders(<AnalysisSection />)
   expect(screen.getByRole('status')).toHaveTextContent('Loading the example…')
+  await screen.findByText('Golden Slumbers') // let the request finish inside this test
+})
+
+test('a server that is still starting: the example appears once it is ready', async () => {
+  let calls = 0
+  server.use(
+    http.get('/api/map', () => (++calls === 1 ? HttpResponse.json({ error: 'starting', message: 'The server is starting.' }, { status: 503 }) : HttpResponse.json(FOUR_SONGS))),
+    http.get('/api/recommendations', () => HttpResponse.json(BLUE_SKY_MATCHES)),
+  )
+  renderWithProviders(<AnalysisSection />)
+  expect(await screen.findByText('Golden Slumbers', {}, { timeout: 4000 })).toBeInTheDocument()
+  expect(calls).toBeGreaterThanOrEqual(2) // asked again after "starting"
+  const settled = calls
+  await act(() => new Promise((r) => setTimeout(r, 300)))
+  expect(calls).toBe(settled) // and stopped asking once it had the map
+}, 8000)
+
+test('the mini map is drawn once, not on every re-render', async () => {
+  api(FOUR_SONGS)
+  const clears = vi.spyOn(CanvasRenderingContext2D.prototype, 'clearRect')
+  let bump: () => void = () => {}
+  function Parent() {
+    const [n, setN] = useState(0)
+    bump = () => setN(n + 1)
+    return (
+      <>
+        <AnalysisSection />
+        <output>{n}</output>
+      </>
+    )
+  }
+  renderWithProviders(<Parent />)
+  await screen.findByText('Golden Slumbers')
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  const drawn = clears.mock.calls.length
+  act(() => bump()) // the parent re-renders; the map's data hasn't changed
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  expect(clears.mock.calls.length).toBe(drawn)
+  clears.mockRestore()
 })

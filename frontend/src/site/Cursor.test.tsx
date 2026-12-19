@@ -41,3 +41,16 @@ test('with reduced motion the ring jumps to the pointer (no trail)', () => {
   expect(frames).toHaveLength(0) // no further frames: it got there in one step
   raf.mockRestore()
 })
+
+test('leaving cancels a pending animation frame', () => {
+  setMatchMedia({ [FINE_POINTER]: true })
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 42)
+  const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
+  const view = render(<Cursor />)
+  act(() => {
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 10, clientY: 10, pointerType: 'mouse' }))
+  })
+  view.unmount()
+  expect(cancel).toHaveBeenCalledWith(42)
+  vi.restoreAllMocks()
+})

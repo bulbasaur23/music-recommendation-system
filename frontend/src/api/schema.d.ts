@@ -267,6 +267,7 @@ export interface components {
         RecommendationsOut: {
             /** Groups */
             groups: string[];
+            query?: components["schemas"]["SongOut"] | null;
             /** Results */
             results: components["schemas"]["RecommendationOut"][];
         };

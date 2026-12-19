@@ -1,0 +1,180 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import { ApiError } from '@/api/client'
+import { searchOptions, useSearch } from '@/api/hooks'
+import type { SongOut } from '@/api/types'
+import { SongArt } from './SongArt'
+import { useDebounced } from './useDebounced'
+
+type Option = { song: SongOut; fromItunes: boolean }
+export type Status = { title: string; text: string }
+
+/** The first screen of /search: title, status card, the search bar with its list of songs
+ *  found (an ARIA combobox), and whatever sits under the bar (the switches). */
+export function SearchHero({ status, onPick, children }: { status: Status; onPick(song: SongOut): void; children?: ReactNode }) {
+  const [text, setText] = useState('')
+  const [open, setOpen] = useState(false)
+  const [highlight, setHighlight] = useState<{ list: unknown; i: number }>({ list: undefined, i: -1 })
+  const [hint, setHint] = useState('')
+  const [waiting, setWaiting] = useState(false) // Search pressed before that text's results came
+  const submits = useRef(0)
+  const client = useQueryClient()
+  const q = useDebounced(text)
+  const search = useSearch(q)
+  // The arrow-key highlight belongs to the list it was made on: new results start over
+  const active = highlight.list === search.data ? highlight.i : -1
+  const setActive = (next: number | ((i: number) => number)) =>
+    setHighlight({ list: search.data, i: typeof next === 'function' ? next(active) : next })
+  const listId = useId()
+
+  const options: Option[] = search.data
+    ? [...search.data.catalog.map((song) => ({ song, fromItunes: false })), ...search.data.itunes.map((song) => ({ song, fromItunes: true }))]
+    : []
+  const showList = open && options.length > 0 && q.trim().length >= 2
+  const settled = search.isSuccess && !search.isFetching && !search.isPlaceholderData
+  const nothing = settled && options.length === 0 && q.trim().length >= 2
+
+  const optionId = (i: number) => `${listId}-${i}`
+
+  function pick(option: Option | undefined) {
+    if (!option?.song) return
+    setOpen(false)
+    setActive(-1)
+    onPick(option.song)
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!options.length) return
+      e.preventDefault()
+      if (!showList) {
+        setOpen(true)
+        setActive(e.key === 'ArrowDown' ? 0 : options.length - 1)
+        return
+      }
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setActive((i) => (i + step + options.length) % options.length)
+    } else if (e.key === 'Enter' && showList && active >= 0) {
+      e.preventDefault()
+      pick(options[active])
+    } else if (e.key === 'Escape') {
+      setOpen(false)
+      setActive(-1)
+    }
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const typed = text.trim()
+    if (typed.length < 2) setHint('Type at least 2 characters of a title or artist.')
+    else if (q.trim() === typed && settled) pick(options[0])
+    else {
+      // The results for this exact text haven't arrived yet: ask for them now, then pick
+      const mine = ++submits.current
+      setWaiting(true)
+      try {
+        const found = await client.fetchQuery(searchOptions(typed))
+        if (mine === submits.current) pick({ song: found.catalog[0] ?? found.itunes[0], fromItunes: !found.catalog.length } as Option)
+      } catch {
+        // the list's own query shows the error message
+      } finally {
+        if (mine === submits.current) setWaiting(false)
+      }
+    }
+  }
+
+  const message = search.isError
+    ? search.error instanceof ApiError
+      ? search.error.message
+      : "We couldn't search just now. Try again in a minute."
+    : waiting
+      ? 'Searching…'
+      : nothing
+        ? `No songs found for “${q.trim()}”.`
+        : hint
+
+  return (
+    <section className="seek-hero-section" aria-labelledby="searchTitle">
+      <div className="seek-hero-inner">
+        <div className="seek-header-block">
+          <div>
+            <div className="seek-eyebrow">Search the catalog</div>
+            <h1 className="seek-script-title" id="searchTitle">
+              Search
+            </h1>
+          </div>
+          <div className="seek-status-card" aria-live="polite">
+            <strong>{status.title}</strong>
+            <span>{status.text}</span>
+          </div>
+        </div>
+
+        <div className="seek-search-stage">
+          <form className="seek-pill-bar" role="search" onSubmit={onSubmit}>
+            <div className="seek-input-cluster">
+              <span className="seek-clef-icon" aria-hidden="true">
+                𝄞
+              </span>
+              <input
+                className="seek-input"
+                type="text"
+                role="combobox"
+                aria-label="Song title or artist"
+                placeholder="Song title or artist"
+                autoComplete="off"
+                aria-autocomplete="list"
+                aria-expanded={showList}
+                aria-controls={listId}
+                aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
+                value={text}
+                onChange={(e) => {
+                  submits.current++ // typing again cancels a pending Search
+                  setWaiting(false)
+                  setText(e.target.value)
+                  setOpen(true)
+                  setActive(-1)
+                  setHint('')
+                }}
+                onKeyDown={onKeyDown}
+                onBlur={() => setOpen(false)}
+                onFocus={() => setOpen(true)}
+              />
+            </div>
+            <div className="seek-actions-group">
+              <button type="submit" className="seek-wide-btn" data-cursor="SEARCH">
+                <span>Search</span>
+                <span aria-hidden="true">♫</span>
+              </button>
+            </div>
+          </form>
+
+          <ul className="suggest-list" id={listId} role="listbox" aria-label="Songs found" hidden={!showList}>
+            {options.map((o, i) => (
+              <li
+                key={`${o.fromItunes ? 'i' : 'c'}${o.song.itunes_track_id}`}
+                id={optionId(i)}
+                role="option"
+                aria-selected={i === active}
+                className="suggest-option"
+                data-cursor="PICK"
+                onMouseDown={(e) => e.preventDefault()} // keep focus in the box until the click
+                onClick={() => pick(o)}
+              >
+                <SongArt song={o.song} />
+                <span>
+                  <span className="t">{o.song.title}</span>
+                  <span className="a">{o.song.artist}</span>
+                </span>
+                <span className="g">{o.fromItunes ? 'From iTunes, analysed when picked' : (o.song.itunes_genre ?? '')}</span>
+              </li>
+            ))}
+          </ul>
+          <p className={`search-message${search.isError ? ' is-error' : ''}`} aria-live="polite">
+            {message}
+          </p>
+          {children}
+        </div>
+      </div>
+    </section>
+  )
+}

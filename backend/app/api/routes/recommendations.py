@@ -66,8 +66,14 @@ def recommendations(
         hits = index.similar_to_features(raw, groups=enabled, k=k)
 
     with services.sessions() as session:
-        tracks = songs_by_id(session, [h.track_id for h in hits])
+        asked = [track_id] if track_id is not None else []
+        tracks = songs_by_id(session, [h.track_id for h in hits] + asked)
         points = map_points(session, tracks)
+        query = (
+            song_out(tracks[track_id], points.get(track_id))
+            if track_id is not None and track_id in tracks
+            else None
+        )
         results = [
             RecommendationOut(
                 song=song_out(tracks[h.track_id], points.get(h.track_id)),
@@ -82,4 +88,4 @@ def recommendations(
             used = [r.song.track_id for r in results] + ([track_id] if track_id else [])
             touch_last_used(session, used, services.clock())
             session.commit()
-    return RecommendationsOut(results=results, groups=list(enabled))
+    return RecommendationsOut(results=results, groups=list(enabled), query=query)
