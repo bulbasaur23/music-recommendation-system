@@ -126,3 +126,13 @@ test('the page colour only animates after the first theme is applied', () => {
   expect(body).not.toMatch(/transition/)
   expect(css).toMatch(/\.theme-ready body \{[^}]*transition: background-color/)
 })
+
+test('the A/B swatch letters on the chart colours are large bold text and pass 3:1', () => {
+  for (const t of Object.values(THEMES)) {
+    expect(contrast(t.sleevePaper, t.chartYou), t.name).toBeGreaterThanOrEqual(3)
+    expect(contrast(t.sleevePaper, t.chartMatch), t.name).toBeGreaterThanOrEqual(3)
+  }
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/segue.css'), 'utf8')
+  // WCAG "large": bold from 14 pt (18.66 px), at every root size
+  expect(css).toMatch(/\.picked \.swatch \{[^}]*font-size: max\(1\.2rem, 19px\);[^}]*font-weight: 700/)
+})

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMap, useRecommendations } from '@/api/hooks'
 import type { MapSongs, SongOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
@@ -104,6 +104,12 @@ export function AnalysisSection() {
   const songs = map.data?.songs
   const exampleId = songs ? pickExample(songs) : undefined
   const recs = useRecommendations(exampleId === undefined ? undefined : { trackId: exampleId }, { k: 3, touch: false })
+  // Same objects between renders, so the mini map draws once per change, not on every render
+  const exampleAt = useMemo(() => {
+    const i = songs && exampleId !== undefined ? songs.id.indexOf(exampleId) : -1
+    return songs && i >= 0 ? { x: songs.x[i], y: songs.y[i] } : undefined
+  }, [songs, exampleId])
+  const placed = useMemo(() => recs.data?.results.flatMap((m) => (m.song.map ? [m.song.map] : [])) ?? [], [recs.data])
 
   let body: React.ReactNode
   if (map.isError || recs.isError) body = <Message>The example isn't available right now.</Message>
@@ -121,11 +127,10 @@ export function AnalysisSection() {
       artwork_url: songs.artwork_url[i],
       preview_url: null,
       track_view_url: null,
-      map: { x: songs.x[i], y: songs.y[i] },
+      map: exampleAt ?? null,
     }
     const matches = recs.data.results
     const closest = matches[0]
-    const placed = matches.flatMap((m) => (m.song.map ? [m.song.map] : []))
     body = (
       <div className="analysis-grid">
         <article className="analysis-card">

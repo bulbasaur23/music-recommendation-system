@@ -14,13 +14,17 @@ export type Status = { title: string; text: string }
 export function SearchHero({ status, onPick, children }: { status: Status; onPick(song: SongOut): void; children?: ReactNode }) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(-1)
+  const [highlight, setHighlight] = useState<{ list: unknown; i: number }>({ list: undefined, i: -1 })
   const [hint, setHint] = useState('')
   const [waiting, setWaiting] = useState(false) // Search pressed before that text's results came
   const submits = useRef(0)
   const client = useQueryClient()
   const q = useDebounced(text)
   const search = useSearch(q)
+  // The arrow-key highlight belongs to the list it was made on: new results start over
+  const active = highlight.list === search.data ? highlight.i : -1
+  const setActive = (next: number | ((i: number) => number)) =>
+    setHighlight({ list: search.data, i: typeof next === 'function' ? next(active) : next })
   const listId = useId()
 
   const options: Option[] = search.data

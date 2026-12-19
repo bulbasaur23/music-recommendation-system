@@ -63,3 +63,13 @@ test('with reduced motion the title does not drift on scroll', () => {
   })
   expect(screen.getByRole('heading', { level: 1 }).style.transform).toBe('')
 })
+
+test('turning on reduced motion mid-fade leaves the note fully visible', () => {
+  const view = renderWithProviders(<HeroSection />)
+  fireEvent.mouseEnter(screen.getByRole('button', { name: 'Analyse' })) // starts a fade
+  setMatchMedia({ '(prefers-reduced-motion: reduce)': true })
+  view.rerender(<HeroSection />)
+  fireEvent.mouseEnter(screen.getByRole('button', { name: 'Recommend' }))
+  expect(note()).toHaveTextContent(STEPS[2].title)
+  expect(note()).toHaveStyle({ opacity: '1' })
+})

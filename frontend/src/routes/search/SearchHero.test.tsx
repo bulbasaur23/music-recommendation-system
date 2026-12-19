@@ -129,3 +129,17 @@ test('an empty answer says nothing was found', async () => {
   fireEvent.change(box, { target: { value: 'zzzz' } })
   expect(await screen.findByText('No songs found for “zzzz”.')).toBeInTheDocument()
 })
+
+test('the arrow-key highlight starts over when the songs found change', async () => {
+  api((q) => HttpResponse.json(q === 'golden' ? { catalog: [songOut(2, 'Golden Slumbers', 'The Beatles')], itunes: [] } : { catalog: [BLUE], itunes: [ITUNES] }))
+  const box = setup()
+  fireEvent.change(box, { target: { value: 'blue' } })
+  await screen.findByRole('option', { name: /Mr\. Blue Sky/ })
+  fireEvent.change(box, { target: { value: 'golden' } })
+  fireEvent.keyDown(box, { key: 'ArrowDown' })
+  fireEvent.keyDown(box, { key: 'ArrowDown' }) // the 2nd song of the old list, still shown
+  await screen.findByRole('option', { name: /Golden Slumbers/ })
+  expect(box).not.toHaveAttribute('aria-activedescendant')
+  fireEvent.keyDown(box, { key: 'ArrowDown' })
+  expect(box).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: /Golden Slumbers/ }).id)
+})

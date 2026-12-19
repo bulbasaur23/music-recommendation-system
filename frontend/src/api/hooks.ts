@@ -1,8 +1,12 @@
 import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
-import { type ApiError, apiGet, apiPost } from './client'
+import { ApiError, apiGet, apiPost } from './client'
 import type { AnalyzeOut, MapOut, ReadyOut, RecommendationsOut, SearchOut } from './types'
 
 const FIVE_MINUTES = 5 * 60_000
+
+/** While the server is still starting (503 `starting`), ask again every 3 s, for up to a minute. */
+const whileStarting = (failures: number, error: Error) => error instanceof ApiError && error.code === 'starting' && failures < 20
+const STARTING_DELAY = 3000
 
 /** The song map. It only changes when the worker lays the catalog out again. */
 export function useMap() {
@@ -10,6 +14,8 @@ export function useMap() {
     queryKey: ['map'],
     queryFn: () => apiGet<MapOut>('/api/map'),
     staleTime: FIVE_MINUTES,
+    retry: whileStarting,
+    retryDelay: STARTING_DELAY,
   })
 }
 
@@ -45,6 +51,8 @@ export function useRecommendations(target: Target | undefined, { k = 10, touch =
     staleTime: FIVE_MINUTES,
     // the old list stays while the same song is re-ranked; a different song starts empty
     placeholderData: (previous, previousQuery) => (JSON.stringify(previousQuery?.queryKey[1]) === JSON.stringify(id) ? previous : undefined),
+    retry: whileStarting,
+    retryDelay: STARTING_DELAY,
   })
 }
 

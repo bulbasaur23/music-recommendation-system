@@ -6,7 +6,7 @@ import { MatchRow } from './MatchRow'
 export type MatchesState =
   | { kind: 'idle' }
   | { kind: 'loading'; text: string }
-  | { kind: 'error'; text: string; retry?: () => void }
+  | { kind: 'error'; text: string; retry?: () => void; retryLabel?: string }
   | { kind: 'ready'; data: RecommendationsOut }
 
 /** Below the first screen: the ten matches, closest first, revealed one after another. */
@@ -49,7 +49,7 @@ export function Matches({ state, on }: { state: MatchesState; on: string[] }) {
             <p role="alert">{state.text}</p>
             {state.retry && (
               <button type="button" className="filter-chip retry-button" onClick={state.retry}>
-                Try again
+                {state.retryLabel ?? 'Try again'}
               </button>
             )}
           </div>

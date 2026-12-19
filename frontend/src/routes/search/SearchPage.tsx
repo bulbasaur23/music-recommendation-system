@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client'
 import { useAnalyzeItunes, useRecommendations } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
 import { PreviewPlayer } from '@/player/PreviewPlayer'
+import { usePlayer } from '@/player/playerContext'
 import { useReducedMotion } from '@/site/useMediaQuery'
 import { Matches, type MatchesState } from './Matches'
 import { partsFromParam, partsToParam } from './parts'
@@ -17,6 +18,15 @@ const messageOf = (error: unknown) => (error instanceof ApiError ? error.message
  *  The chosen song and the parts are in the address (`?song=`, `&parts=`), so a reload or
  *  a shared link shows the same. A song analysed but not stored can't go in the address. */
 export default function SearchPage() {
+  return (
+    <PreviewPlayer>
+      <SearchScreen />
+    </PreviewPlayer>
+  )
+}
+
+function SearchScreen() {
+  const player = usePlayer()
   const [params, setParams] = useSearchParams()
   const reduce = useReducedMotion()
   const songId = Number(params.get('song')) || undefined
@@ -34,6 +44,10 @@ export default function SearchPage() {
   const toResults = () => document.getElementById('results')?.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
 
   function showSong(trackId: number) {
+    if (trackId === songId && !analysis) {
+      toResults() // already shown: no new step in the history
+      return
+    }
     setParams((p) => {
       p.set('song', String(trackId))
       return p
@@ -61,6 +75,7 @@ export default function SearchPage() {
   }
 
   function onPick(song: SongOut) {
+    player.stop() // the previous song's preview shouldn't keep playing
     setPicked(song)
     analyze.reset()
     if (song.track_id !== null) showSong(song.track_id)
@@ -87,12 +102,25 @@ export default function SearchPage() {
       title: `Matches for ${named.title} by ${named.artist}`,
       text: analysis ? "This song isn't kept in the catalog, so this page's link can't be shared." : 'Closest first. Switch parts off to change what counts.',
     }
+  } else if (target && recs.data) {
+    status = { title: 'Matches for the chosen song', text: 'Closest first. Switch parts off to change what counts.' }
   }
 
   let matches: MatchesState = { kind: 'idle' }
   if (analyze.isPending) matches = { kind: 'loading', text: 'Analysing the song…' }
   else if (analyze.isError && picked) matches = { kind: 'error', text: messageOf(analyze.error), retry: () => runAnalysis(picked) }
-  else if (recs.isError) matches = { kind: 'error', text: messageOf(recs.error) }
+  else if (recs.isError && analysis && recs.error instanceof ApiError && recs.error.code === 'expired') {
+    const again = analysis.song
+    matches = {
+      kind: 'error',
+      text: messageOf(recs.error),
+      retryLabel: 'Analyse again',
+      retry: () => {
+        setPicked(again)
+        runAnalysis(again)
+      },
+    }
+  } else if (recs.isError) matches = { kind: 'error', text: messageOf(recs.error) }
   else if (recs.data) matches = { kind: 'ready', data: recs.data }
   else if (target) matches = { kind: 'loading', text: 'Finding the closest songs…' }
 
@@ -101,9 +129,7 @@ export default function SearchPage() {
       <SearchHero status={status} onPick={onPick}>
         <Switches on={parts} onChange={onParts} />
       </SearchHero>
-      <PreviewPlayer>
-        <Matches state={matches} on={parts} />
-      </PreviewPlayer>
+      <Matches state={matches} on={parts} />
     </main>
   )
 }

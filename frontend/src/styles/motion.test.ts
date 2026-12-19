@@ -49,3 +49,7 @@ test('transitions never animate filter, and bars grow by transform, not width', 
     expect(fill).toMatch(/transition:[^;]*\btransform\b/)
   }
 })
+
+test('reduced motion also turns off smooth scrolling', () => {
+  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*html\s*\{\s*scroll-behavior:\s*auto/)
+})

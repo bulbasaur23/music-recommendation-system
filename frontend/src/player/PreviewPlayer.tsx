@@ -1,14 +1,7 @@
-import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiPost } from '@/api/client'
 import type { PreviewOut, SongOut } from '@/api/types'
-
-type Player = {
-  playing: number | null // itunes_track_id
-  loading: number | null
-  dead: ReadonlySet<number>
-  toggle(song: SongOut): void
-}
-const PlayerContext = createContext<Player | null>(null)
+import { PlayerContext, usePlayer } from './playerContext'
 
 /** One <audio> for the whole page, so only one preview plays at a time. Apple's preview links
  *  change over time: when one fails, the server is asked once for a fresh link
@@ -28,9 +21,11 @@ export function PreviewPlayer({ children }: { children: ReactNode }) {
     el.preload = 'none'
     const ended = () => setPlaying(null)
     el.addEventListener('ended', ended)
+    el.addEventListener('error', ended) // a preview that breaks mid-play resets its button
     audio.current = el
     return () => {
       el.removeEventListener('ended', ended)
+      el.removeEventListener('error', ended)
       turns.current++ // a refresh still on its way must not start playing after we've gone
       el.pause() // leaving the page stops the music
       audio.current = null
@@ -93,20 +88,26 @@ export function PreviewPlayer({ children }: { children: ReactNode }) {
     [playing],
   )
 
-  const value = useMemo(() => ({ playing, loading, dead, toggle }), [playing, loading, dead, toggle])
+  const stop = useCallback(() => {
+    turn.current++ // a play or refresh still on its way is dropped
+    audio.current?.pause()
+    setPlaying(null)
+    setLoading(null)
+  }, [])
+
+  const value = useMemo(() => ({ playing, loading, dead, toggle, stop }), [playing, loading, dead, toggle, stop])
   return <PlayerContext value={value}>{children}</PlayerContext>
 }
 
 /** Play / pause one song's 30-second preview from Apple. */
 export function PreviewButton({ song }: { song: SongOut }) {
-  const player = use(PlayerContext)
-  if (!player) throw new Error('PreviewButton needs a PreviewPlayer around it')
+  const player = usePlayer()
   const id = song.itunes_track_id
   const none = !song.preview_url || player.dead.has(id)
   const isPlaying = player.playing === id
   const label = none ? 'No preview' : player.loading === id ? 'Loading…' : isPlaying ? 'Pause preview' : 'Play preview'
   return (
-    <button type="button" className="folio-tag preview-button" disabled={none} aria-pressed={none ? undefined : isPlaying} data-cursor="PLAY" onClick={() => player.toggle(song)}>
+    <button type="button" className="folio-tag preview-button" disabled={none} data-cursor="PLAY" onClick={() => player.toggle(song)}>
       {label}
     </button>
   )

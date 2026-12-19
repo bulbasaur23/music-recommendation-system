@@ -20,6 +20,7 @@ export function HeroSection() {
     window.clearTimeout(timer.current)
     if (reduce) {
       setShown(step)
+      setFading(false) // a fade started before reduced motion was turned on
       return
     }
     setFading(true)
@@ -57,7 +58,7 @@ export function HeroSection() {
           </h1>
         </div>
         <div className="hero-subrow">
-          <div className="pillar-live-note" role="status" style={{ opacity: fading ? 0.4 : 1 }}>
+          <div className="pillar-live-note" role="status" style={{ opacity: fading && !reduce ? 0.4 : 1 }}>
             <strong>{shown.title}</strong>
             <span>{shown.text}</span>
           </div>

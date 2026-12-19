@@ -11,7 +11,13 @@ function useHashScroll() {
   const reduce = useReducedMotion()
   useEffect(() => {
     if (!hash) return
-    const el = document.getElementById(decodeURIComponent(hash.slice(1)))
+    let id: string
+    try {
+      id = decodeURIComponent(hash.slice(1))
+    } catch {
+      return // malformed escape like #%E0: nothing to scroll to
+    }
+    const el = document.getElementById(id)
     el?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
   }, [hash, key, reduce]) // key: clicking the same section link again is a new navigation
 }

@@ -9,6 +9,9 @@
     html {
       scroll-behavior: smooth;
     }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
 
     body {
       background-color: var(--bg-page);
@@ -1430,7 +1433,7 @@
       border: 1.5px solid #3D2F8B; background: #fff; padding: 0.55rem 0.7rem; min-width: 0;
     }
     .picked .swatch { width: 2.1rem; height: 2.1rem; flex-shrink: 0; display: grid; place-items: center;
-      font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.1rem; color: #F5F4EF; background: #3D2F8B; }
+      font-family: 'Cormorant Garamond', Georgia, serif; font-size: max(1.2rem, 19px); font-weight: 700; color: #F5F4EF; background: #3D2F8B; }
     .picked .swatch.b { background: #C19C74; color: #221859; }
     .picked .who { min-width: 0; }
     .picked .t { display: block; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

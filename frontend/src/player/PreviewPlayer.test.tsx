@@ -39,7 +39,7 @@ test('one at a time: playing B pauses A', async () => {
   setup(song(1, 'https://audio.example/a.m4a'), song(2, 'https://audio.example/b.m4a'))
   await act(async () => fireEvent.click(button(1)))
   expect(button(1)).toHaveTextContent('Pause preview')
-  expect(button(1)).toHaveAttribute('aria-pressed', 'true')
+  expect(button(1)).not.toHaveAttribute('aria-pressed') // the label says it; announced once
   await act(async () => fireEvent.click(button(2)))
   expect(played).toEqual(['https://audio.example/a.m4a', 'https://audio.example/b.m4a'])
   expect(paused).toBeGreaterThan(0)
@@ -117,4 +117,19 @@ test('leaving the page while a fresh link is on its way plays nothing afterwards
   await act(async () => release!())
   await new Promise((r) => setTimeout(r, 30))
   expect(played).not.toContain('https://audio.example/late.m4a')
+})
+
+test('a preview that breaks while playing resets its button', async () => {
+  const elements: HTMLMediaElement[] = []
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+    elements.push(this)
+    return Promise.resolve()
+  })
+  setup(song(9, 'https://audio.example/a.m4a'))
+  await act(async () => fireEvent.click(button(9)))
+  expect(button(9)).toHaveTextContent('Pause preview')
+  act(() => {
+    elements[0].dispatchEvent(new Event('error'))
+  })
+  expect(button(9)).toHaveTextContent('Play preview')
 })

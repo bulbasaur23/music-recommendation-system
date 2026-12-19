@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import App from '@/App'
 import { recommendationsOut, songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
@@ -169,4 +169,67 @@ test('keyboard: a row closes when focus moves to the next row, even from its own
   expect(bar1).toHaveAttribute('aria-expanded', 'true') // still inside the row
   act(() => bar2.focus())
   expect(bar1).toHaveAttribute('aria-expanded', 'false')
+})
+
+function ShowKey() {
+  return <output data-testid="location-key">{useLocation().key}</output>
+}
+
+test('picking another song stops the preview that was playing', async () => {
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve())
+  const playable = { ...TEN, results: TEN.results.map((r) => ({ ...r, song: { ...r.song, preview_url: 'https://audio.example/x.m4a' } })) }
+  api(() => HttpResponse.json(playable))
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [songOut(2, 'Golden Slumbers', 'The Beatles')], itunes: [] })))
+  renderWithProviders(<App />, { route: '/search?song=1' })
+  const first = (await rows())[0]
+  await act(async () => fireEvent.click(within(first).getByRole('button', { name: /preview/i })))
+  const before = pause.mock.calls.length
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'golden' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Golden Slumbers/ }))
+  await waitFor(() => expect(pause.mock.calls.length).toBeGreaterThan(before))
+  vi.restoreAllMocks()
+})
+
+test('an expired analysis offers to analyse the song again', async () => {
+  let posts = 0
+  api((url) =>
+    url.searchParams.get('analysis_id')
+      ? HttpResponse.json({ error: 'expired', message: 'That analysis has expired. Analyse the song again.' }, { status: 404 })
+      : HttpResponse.json(TEN),
+  )
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [{ ...BLUE, track_id: null, itunes_track_id: 559 }] })),
+    http.post('/api/analyze/itunes/:id', () => (posts++, HttpResponse.json({ track_id: null, analysis_id: 'old', song: { ...BLUE, track_id: null }, stored: false }))),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  expect(await screen.findByText('That analysis has expired. Analyse the song again.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Analyse again' }))
+  await waitFor(() => expect(posts).toBe(2))
+})
+
+test('matches without the song\'s name still say whose matches they are', async () => {
+  api(() => HttpResponse.json({ ...TEN, query: null }))
+  renderWithProviders(<App />, { route: '/search?song=1' })
+  await rows()
+  expect(screen.getByText('Matches for the chosen song')).toBeInTheDocument()
+})
+
+test('picking the song already shown adds no history entry', async () => {
+  api()
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [BLUE], itunes: [] })))
+  renderWithProviders(
+    <>
+      <App />
+      <ShowKey />
+    </>,
+    { route: '/search?song=1' },
+  )
+  await rows()
+  const key = screen.getByTestId('location-key').textContent
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  expect(screen.getByTestId('location-key').textContent).toBe(key)
 })

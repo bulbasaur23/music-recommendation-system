@@ -42,3 +42,9 @@ test('clicking a section link again scrolls again (same address, new navigation)
   const toFeatures = into.mock.contexts.filter((el) => (el as Element).id === 'features')
   expect(toFeatures).toHaveLength(2)
 })
+
+test('a malformed #hash does not break the page', () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  renderWithProviders(<App />, { route: '/#%E0' })
+  expect(screen.getByRole('heading', { level: 1, name: 'SEGUE' })).toBeInTheDocument()
+})
