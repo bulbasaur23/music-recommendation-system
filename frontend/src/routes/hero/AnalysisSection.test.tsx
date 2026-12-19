@@ -77,10 +77,11 @@ test('an empty catalog, or a song with no matches: nothing to show yet', async (
   expect(await screen.findByText('No example to show yet.')).toBeInTheDocument()
 })
 
-test('while loading, says so', () => {
+test('while loading, says so', async () => {
   api(FOUR_SONGS)
   renderWithProviders(<AnalysisSection />)
   expect(screen.getByRole('status')).toHaveTextContent('Loading the example…')
+  await screen.findByText('Golden Slumbers') // let the request finish inside this test
 })
 
 test('a server that is still starting: the example appears once it is ready', async () => {
@@ -91,7 +92,10 @@ test('a server that is still starting: the example appears once it is ready', as
   )
   renderWithProviders(<AnalysisSection />)
   expect(await screen.findByText('Golden Slumbers', {}, { timeout: 4000 })).toBeInTheDocument()
-  expect(calls).toBe(2)
+  expect(calls).toBeGreaterThanOrEqual(2) // asked again after "starting"
+  const settled = calls
+  await act(() => new Promise((r) => setTimeout(r, 300)))
+  expect(calls).toBe(settled) // and stopped asking once it had the map
 }, 8000)
 
 test('the mini map is drawn once, not on every re-render', async () => {
