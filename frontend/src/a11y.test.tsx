@@ -1,0 +1,61 @@
+/** Accessibility (Task 10 stage 5): axe on every page and on each tab of the open sheet.
+ *  Colour contrast is off here (jsdom can't lay out or paint); palettes.test.ts gates it. */
+import { fireEvent, screen, within } from '@testing-library/react'
+import axe from 'axe-core'
+import { http, HttpResponse } from 'msw/http'
+import App from '@/App'
+import { FOUR_SONGS, profileOut, recommendationsOut, songOut } from '@/test/fixtures'
+import { renderWithProviders } from '@/test/render'
+import { server } from '@/test/server'
+
+const BLUE = { ...songOut(1, 'Mr. Blue Sky', 'Electric Light Orchestra', [0.2, 0.3]), track_view_url: 'https://music.apple.com/song/1' }
+const RECS = {
+  ...recommendationsOut(
+    Array.from({ length: 10 }, (_, i) => ({ song: songOut(i + 2, `Song ${i + 2}`, `Artist ${i + 2}`, [0.3 + i / 50, 0.4]), score: 0.6 - i * 0.02, parts: [0.3, 0.5, 0.4, 0.8, 0.2, 0.4] })),
+  ),
+  query: BLUE,
+  query_profile: profileOut(),
+}
+
+beforeEach(() => {
+  server.use(
+    http.get('/api/map', () => HttpResponse.json(FOUR_SONGS)),
+    http.get('/api/recommendations', () => HttpResponse.json(RECS)),
+    http.get('/api/ready', () => HttpResponse.json({ status: 'ready', database: 'ok', services: 'loaded' })),
+  )
+})
+
+async function violations(root: Element = document.body) {
+  const result = await axe.run(root, { rules: { 'color-contrast': { enabled: false } } })
+  return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
+}
+
+test.each(['/', '/search', '/settings', '/no-such-page'])('%s has no axe violations', async (route) => {
+  renderWithProviders(<App />, { route })
+  await screen.findAllByRole('heading', { level: 1 })
+  expect(await violations()).toEqual([])
+})
+
+test('the search page with ten matches has no axe violations', async () => {
+  renderWithProviders(<App />, { route: '/search?song=1' })
+  await screen.findByRole('list', { name: 'Matches, closest first' })
+  expect(await violations()).toEqual([])
+})
+
+test('every tab of the open comparison sheet has no axe violations', async () => {
+  renderWithProviders(<App />, { route: '/search?song=1' })
+  const list = await screen.findByRole('list', { name: 'Matches, closest first' })
+  fireEvent.click(within(list).getAllByRole('button')[0])
+  const dialog = await screen.findByRole('dialog')
+  for (const tab of within(dialog).getAllByRole('tab')) {
+    fireEvent.click(tab)
+    expect(await violations(dialog), tab.textContent ?? '').toEqual([])
+  }
+})
+
+test('the open Upload menu has no axe violations', async () => {
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose a format' }))
+  await screen.findByRole('menu')
+  expect(await violations()).toEqual([])
+})

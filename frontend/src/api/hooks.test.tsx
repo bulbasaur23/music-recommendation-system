@@ -4,9 +4,10 @@ import { http, HttpResponse } from 'msw/http'
 import type { ReactNode } from 'react'
 import { Providers } from '@/Providers'
 import { BLUE_SKY_MATCHES, FOUR_SONGS, songOut } from '@/test/fixtures'
+import { audioFile, sendFormDataLikeNode } from '@/test/files'
 import { server } from '@/test/server'
 import { ApiError } from './client'
-import { useAnalyzeItunes, useMap, useMapCatchUp, useRecommendations, useSearch } from './hooks'
+import { useAnalyzeItunes, useAnalyzeUpload, useMap, useMapCatchUp, useRecommendations, useSearch } from './hooks'
 
 function wrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -138,4 +139,33 @@ test('useMapCatchUp: a recommendation laid out after the map in hand fetches the
   await waitFor(() => expect(result.current.data?.computed_at).toBe('2026-12-18T08:00:00Z'))
   expect(urls).toHaveLength(2)
   expect(urls[1].searchParams.get('v')).toBe('2026-12-18T08:00:00Z')
+})
+
+test('useAnalyzeUpload posts the file as multipart field "file"', async () => {
+  await sendFormDataLikeNode()
+  let body = ''
+  server.use(
+    http.post('/api/analyze/upload', async ({ request }) => {
+      body = await request.text()
+      return HttpResponse.json({ track_id: null, analysis_id: 'a1', song: null, stored: false })
+    }),
+  )
+  const { result } = renderHook(() => useAnalyzeUpload(), { wrapper: wrapper() })
+  let answer: unknown
+  await act(async () => {
+    answer = await result.current.mutateAsync(audioFile('my song.mp3'))
+  })
+  expect(answer).toMatchObject({ analysis_id: 'a1', stored: false })
+  expect(body).toContain('name="file"; filename="my song.mp3"')
+})
+
+test('useAnalyzeUpload: a 413 too_large answer is an ApiError with that code', async () => {
+  await sendFormDataLikeNode()
+  server.use(http.post('/api/analyze/upload', () => HttpResponse.json({ error: 'too_large', message: 'That file is too big.' }, { status: 413 })))
+  const { result } = renderHook(() => useAnalyzeUpload(), { wrapper: wrapper() })
+  await act(async () => {
+    await result.current.mutateAsync(audioFile('a.wav')).catch(() => {})
+  })
+  await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError))
+  expect(result.current.error?.code).toBe('too_large')
 })

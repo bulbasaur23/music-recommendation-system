@@ -2576,9 +2576,9 @@
   .sheet-score { display: flex; flex-direction: column; align-items: center; padding-top: 0.6rem; }
   .sheet-score .big { font-family: 'Playfair Display', Georgia, serif; font-size: 1.8rem; }
   .sheet-score .what { font-size: 0.75rem; color: var(--sleeve-muted); }
-  .sheet-tablist { display: flex; gap: 0.3rem; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid color-mix(in srgb, var(--sleeve-muted) 35%, transparent); }
+  .sheet-tablist { display: flex; flex-wrap: wrap; column-gap: 0.15rem; border-bottom: 1px solid color-mix(in srgb, var(--sleeve-muted) 35%, transparent); }
   .sheet-tab {
-    flex-shrink: 0; padding: 0.55rem 0.8rem; border: 0; border-bottom: 2px solid transparent; background: transparent;
+    flex-shrink: 0; padding: 0.55rem 0.6rem; border: 0; border-bottom: 2px solid transparent; background: transparent;
     color: var(--sleeve-muted); font-family: 'Belleza', sans-serif; font-size: 0.85rem; letter-spacing: 0.04em; cursor: pointer;
   }
   .sheet-tab[aria-selected='true'] { color: var(--sleeve-ink); border-bottom-color: var(--chart-match); }
@@ -2608,4 +2608,86 @@
 
 @layer components {
   .compare-button { margin-top: 1rem; }
+}
+
+/* Search and Upload (Task 10 stage 5): same size, pill-shaped, side by side, and inside the
+   bar: 48 px tall in the 68 px bar leaves 10 px of the bar around them (56 px overflowed its
+   8 px padding; user, 2026-12-19). Search is
+   filled (paper on the bar), Upload is outlined in the bar's own colours: both pairs are
+   contrast-tested in palettes.test.ts. The prototype's --action-btn-* were never defined. */
+@layer components {
+  .seek-search-stage { --action-btn-bg: var(--sleeve-paper-bg); --action-btn-ink: var(--sleeve-ink); }
+  .seek-wide-btn, .seek-upload { height: 48px; min-width: 9.25rem; border-radius: 999px; }
+  .seek-wide-btn { justify-content: center; }
+  .seek-upload-main { flex: 1; }
+  .seek-wide-btn { border: 1.5px solid var(--action-btn-bg); }
+  .seek-wide-btn:hover, .seek-wide-btn:focus-visible {
+    background-color: var(--action-btn-bg); color: var(--action-btn-ink);
+    box-shadow: 0 0 0 3px var(--primary-box-border);
+  }
+
+  .seek-upload { position: relative; display: inline-flex; border: 1.5px solid var(--primary-box-border); }
+  .seek-upload-main, .seek-upload-arrow {
+    height: 100%; background: transparent; color: var(--primary-box-ink); border: 0;
+    font-family: 'Belleza', sans-serif; font-size: 0.78rem; letter-spacing: 0.2em; text-transform: uppercase;
+    cursor: none; transition: transform 0.25s ease;
+  }
+  .seek-upload-main { padding: 0 1.1rem 0 1.4rem; border-radius: 999px 0 0 999px; }
+  .seek-upload-arrow { padding: 0 1rem 0 0.75rem; border-left: 1px solid var(--primary-box-border); border-radius: 0 999px 999px 0; font-size: 0.9rem; }
+  .seek-upload-main:hover, .seek-upload-arrow:hover { transform: scale(1.04); }
+  .seek-upload button:disabled { opacity: 0.6; transform: none; }
+  /* a press answers at once: 0.97, quicker than the hover lift */
+  .seek-wide-btn:active, .seek-upload-main:active, .seek-upload-arrow:active { transform: scale(0.97); transition-duration: 0.1s; }
+
+  .seek-upload-popup {
+    position: absolute; top: calc(100% + 0.5rem); right: 0; z-index: 30; width: 16rem;
+    padding: 0.5rem; border-radius: 14px; border: 1px solid var(--primary-box-border);
+    background: var(--sleeve-paper-bg); color: var(--sleeve-ink);
+    animation: seek-upload-in 0.16s ease-out;
+  }
+  @keyframes seek-upload-in { from { opacity: 0; } to { opacity: 1; } }
+  .seek-upload-menu { list-style: none; margin: 0; padding: 0; }
+  .seek-upload-menu button {
+    width: 100%; text-align: left; padding: 0.55rem 0.75rem; border-radius: 9px; border: 0;
+    background: transparent; color: var(--sleeve-ink); font-size: 0.95rem; cursor: none;
+  }
+  .seek-upload-menu button:hover, .seek-upload-menu button:focus-visible { outline: 2px solid var(--chart-match); outline-offset: -2px; }
+  .seek-upload-note { margin: 0.4rem 0.75rem 0.25rem; font-size: 0.8rem; color: var(--sleeve-muted); }
+
+  @media (max-width: 40rem) {
+    .seek-wide-btn, .seek-upload { height: 44px; }
+  }
+}
+
+/* Switch hints and songs to try (Task 10 stage 5) */
+@layer components {
+  /* An even grid, so a narrow window never leaves one switch alone on a row */
+  .switch-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; }
+  .switch-row .switch-label { grid-column: 1 / -1; margin-bottom: 0.1rem; }
+  .switch-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; min-width: 0; }
+  .switch-hint { font-size: 0.72rem; line-height: 1.35; color: var(--ink-muted); }
+
+  .try-songs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; max-width: 760px; margin-top: 0.6rem; padding: 0 0.4rem; box-sizing: border-box; }
+  .try-songs .try-chip {
+    text-transform: none; letter-spacing: 0.02em; font-size: 0.8rem;
+    background-color: transparent; color: var(--ink); border-color: var(--ink-muted);
+    max-width: 17rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; /* the full title stays the button's name */
+  }
+  .try-songs .try-chip:hover, .try-songs .try-chip:focus-visible { background-color: transparent; color: var(--ink); border-color: var(--ink); }
+
+  @media (max-width: 52rem) { .switch-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 40rem) { .switch-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+}
+
+/* "Why they match" (stage 5 Task 8): each part in simple words, then in musical terms */
+@layer components {
+  .why { color: var(--sleeve-ink); }
+  .why-lead { margin: 0 0 0.9rem; font-size: 0.95rem; line-height: 1.5; }
+  .why-head { margin: 1rem 0 0.4rem; font-family: 'Belleza', sans-serif; font-size: 0.8rem; letter-spacing: 0.08em; color: var(--sleeve-muted); font-weight: 400; }
+  .why-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+  .why-part { padding-left: 0.75rem; border-left: 3px solid var(--chart-match); }
+  .why-part.why-not-alike { border-left-color: color-mix(in srgb, var(--sleeve-muted) 45%, transparent); }
+  .why-part h4 { margin: 0 0 0.2rem; font-size: 0.95rem; font-weight: 600; }
+  .why-simple { margin: 0 0 0.25rem; font-size: 0.95rem; line-height: 1.45; }
+  .why-musical { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--sleeve-muted); }
 }

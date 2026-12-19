@@ -6,6 +6,14 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 
 > 🚧 Work in progress.
 
+## The site (Segue)
+- **Search** the catalog by title or artist, or a song from iTunes, which is analysed when you pick it.
+- **Upload** a file: MP3, M4A / AAC, OGG / Opus, FLAC or WAV, up to 25 MB (a WAV longer than about 2 minutes is over the limit). It is analysed and then deleted; nothing is stored, so an upload's page can't be shared.
+- **Six switches** choose which parts of the sound count: timbre, rhythm, harmony, dynamics, genre and overall sound.
+- **Ten matches**, closest first, each with its score and a link to the song on Apple Music. The site plays no audio.
+- **The comparison sheet** opens from a match: *Why they match* (the most and least alike parts, in simple words and in musical terms), a radar of six measured traits, the 12-note pitch profile, the six part scores, the song map and a table of facts.
+- **Three colour themes** (olive, cinnamon, violet), chosen in Settings.
+
 ## API
 | Endpoint | What it does |
 |---|---|

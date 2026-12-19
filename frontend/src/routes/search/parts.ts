@@ -9,6 +9,17 @@ export const PART_NAMES: Record<string, string> = {
 }
 export const PARTS = Object.keys(PART_NAMES)
 
+/** One plain line per part: what that group of measurements covers
+ *  (backend/app/audio/features.py, genre_prompts.py). */
+export const PART_HINTS: Record<string, string> = {
+  timbre: 'The colour of the sound: which instruments, how bright or rough.',
+  rhythm: 'Tempo, and how strong and regular the beat is.',
+  harmony: 'The notes and chords used, and the key.',
+  dynamics: 'How loud, and how much the loudness changes.',
+  genre: "The CLAP model's guess at the style.",
+  clap: "The CLAP model's sense of the whole recording.",
+}
+
 export const RANKS = ['Closest match', '2nd closest', '3rd closest', '4th closest', '5th closest', '6th closest', '7th closest', '8th closest', '9th closest', '10th closest']
 
 export const pct = (v: number) => `${Math.round(v * 100)}%`
@@ -30,5 +41,6 @@ export function liner(breakdown: Record<string, number>, on: string[]): string {
   if (on.length === 1) return `Only ${PART_NAMES[on[0]].toLowerCase()} is switched on.`
   const best = on.reduce((a, g) => (breakdown[g] > breakdown[a] ? g : a), on[0])
   const worst = on.reduce((a, g) => (breakdown[g] < breakdown[a] ? g : a), on[0])
-  return `Most alike in ${PART_NAMES[best].toLowerCase()} (${pct(breakdown[best])}), least in ${PART_NAMES[worst].toLowerCase()} (${pct(breakdown[worst])}).`
+  const shown = (v: number) => (v < 0 ? 'below zero' : pct(v)) // the bars show below-zero parts as 0%
+  return `Most alike in ${PART_NAMES[best].toLowerCase()} (${shown(breakdown[best])}), least in ${PART_NAMES[worst].toLowerCase()} (${shown(breakdown[worst])}).`
 }

@@ -20,5 +20,6 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    unstubGlobals: true, // vi.stubGlobal (e.g. sendFormDataLikeNode) ends with its test
   },
 })

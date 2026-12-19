@@ -2,8 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
 import { useLocation, useNavigate } from 'react-router'
 import App from '@/App'
-import { profileOut, recommendationsOut, songOut } from '@/test/fixtures'
+import { mapOut, profileOut, recommendationsOut, songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
+import { audioFile, sendFormDataLikeNode } from '@/test/files'
 import { server } from '@/test/server'
 
 const BLUE = songOut(1, 'Mr. Blue Sky', 'Electric Light Orchestra')
@@ -119,9 +120,10 @@ test('a busy server: its message and a Try again button that asks again', async 
   renderWithProviders(<App />, { route: '/search' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
   fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
-  expect(await screen.findByText('The server is analysing other songs. Try again in a moment.')).toBeInTheDocument()
+  expect(await screen.findByText('The server is busy analysing other songs. Try again in a minute.')).toBeInTheDocument()
+  expect(calls).toBe(4) // asked, then retried 3 times
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await waitFor(() => expect(calls).toBe(2))
+  await waitFor(() => expect(calls).toBe(8))
 })
 
 function Back() {
@@ -245,6 +247,7 @@ test('clicking a match opens the sheet for that pair; closing returns focus to t
   fireEvent.click(bar)
   const dialog = screen.getByRole('dialog', { name: 'Mr. Blue Sky and Golden Slumbers' })
   expect(within(dialog).getByText('Closest match')).toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Comparison' })) // "Why they match" opens first
   expect(within(dialog).getByText('118 vs 124 BPM')).toBeInTheDocument() // query_profile vs the match's profile
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -383,8 +386,270 @@ test("Back after a failed analysis: the error goes and the song's matches show",
   await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=2'))
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
   fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
-  expect(await screen.findByText('The server is analysing other songs. Try again in a moment.')).toBeInTheDocument()
+  expect(await screen.findByText('The server is busy analysing other songs. Try again in a minute.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Go back', hidden: true }))
-  await waitFor(() => expect(screen.queryByText('The server is analysing other songs. Try again in a moment.')).toBeNull())
+  await waitFor(() => expect(screen.queryByText('The server is busy analysing other songs. Try again in a minute.')).toBeNull())
   expect(await rows()).toHaveLength(10)
+})
+
+// --- Uploads (Task 10 stage 5) ---
+const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!
+const UPLOAD_TEN = { ...TEN, query: null }
+
+function uploadApi(answers: Array<() => Response> = [() => HttpResponse.json({ track_id: null, analysis_id: 'up1', song: null, stored: false })]) {
+  let n = 0
+  const posts: string[] = []
+  server.use(
+    http.post('/api/analyze/upload', async ({ request }) => {
+      posts.push(await request.text())
+      return answers[Math.min(n++, answers.length - 1)]()
+    }),
+  )
+  return posts
+}
+
+test('uploading a file: analysing, then its matches, with a status that says the link cannot be shared', async () => {
+  await sendFormDataLikeNode()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') === 'up1' ? UPLOAD_TEN : TEN))
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  server.use(
+    http.post('/api/analyze/upload', async () => {
+      await gate
+      return HttpResponse.json({ track_id: null, analysis_id: 'up1', song: null, stored: false })
+    }),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <ShowKey />
+    </>,
+    { route: '/search' },
+  )
+  fireEvent.change(fileInput(), { target: { files: [audioFile('My Demo.mp3')] } })
+  expect(await screen.findByText('Analysing your file…', { selector: '.seek-status-card strong' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Analysing…' })).toBeDisabled()
+  await act(async () => release())
+  expect(await screen.findByText('Matches for My Demo')).toBeInTheDocument()
+  expect(screen.getByText("Your upload isn't kept, so this page's link can't be shared.")).toBeInTheDocument()
+  expect(await rows()).toHaveLength(10)
+  expect(recUrls.at(-1)!.searchParams.get('analysis_id')).toBe('up1')
+  expect(window.location.search).not.toContain('song=')
+})
+
+test('an uploaded song opens the sheet as "Your upload"', async () => {
+  await sendFormDataLikeNode()
+  uploadApi()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') ? { ...UPLOAD_TEN, query_profile: profileOut() } : TEN))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('My Demo.wav')] } })
+  const first = (await rows())[0]
+  fireEvent.click(within(first).getAllByRole('button')[0])
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText('Your upload')).toBeInTheDocument()
+  expect(within(dialog).getAllByText('My Demo').length).toBeGreaterThan(0)
+})
+
+test('busy twice, then analysed: retried without asking, three requests in all', async () => {
+  await sendFormDataLikeNode()
+  const busy = () => HttpResponse.json({ error: 'busy', message: 'x' }, { status: 503 })
+  const posts = uploadApi([busy, busy, () => HttpResponse.json({ track_id: null, analysis_id: 'up1', song: null, stored: false })])
+  api(() => HttpResponse.json(UPLOAD_TEN))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('a.mp3')] } })
+  expect(await rows()).toHaveLength(10)
+  expect(posts).toHaveLength(3)
+})
+
+test('busy four times: the busy message after the fourth request', async () => {
+  await sendFormDataLikeNode()
+  const posts = uploadApi([() => HttpResponse.json({ error: 'busy', message: 'x' }, { status: 503 })])
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('a.mp3')] } })
+  expect(await screen.findByText('The server is busy analysing other songs. Try again in a minute.')).toBeInTheDocument()
+  expect(posts).toHaveLength(4)
+})
+
+test.each([
+  [429, 'rate_limited', "That's a lot of songs at once. Wait a minute and retry.", "That's a lot of songs at once. Wait a minute and retry."],
+  [413, 'too_large', 'That file is too big.', 'That file is over 25 MB. Try a shorter clip or an MP3.'],
+  [422, 'bad_audio', "We couldn't read that file as audio. Try an MP3 or M4A.", "We couldn't read that file as audio. Try an MP3 or M4A."],
+])('a %i %s answer is shown at once, never retried', async (status, error, message, shown) => {
+  await sendFormDataLikeNode()
+  const posts = uploadApi([() => HttpResponse.json({ error, message }, { status })])
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('a.mp3')] } })
+  expect(await screen.findByText(shown)).toBeInTheDocument()
+  expect(posts).toHaveLength(1)
+})
+
+test('a file over 25 MB is refused in the browser and never sent', async () => {
+  const posts = uploadApi()
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('huge.wav', 26 * 1024 * 1024)] } })
+  expect(await screen.findByText('That file is over 25 MB. Try a shorter clip or an MP3.')).toBeInTheDocument()
+  expect(posts).toHaveLength(0)
+})
+
+test('Back after an upload shows the previous song; Forward shows the upload again', async () => {
+  await sendFormDataLikeNode()
+  uploadApi()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') ? { ...UPLOAD_TEN, results: TEN.results.slice(0, 3) } : TEN))
+  function Forward() {
+    const navigate = useNavigate()
+    return (
+      <button type="button" onClick={() => navigate(1)}>
+        Go forward
+      </button>
+    )
+  }
+  renderWithProviders(
+    <>
+      <App />
+      <Back />
+      <Forward />
+    </>,
+    { route: '/search?song=1' },
+  )
+  expect(await rows()).toHaveLength(10)
+  fireEvent.change(fileInput(), { target: { files: [audioFile('My Demo.mp3')] } })
+  await waitFor(async () => expect(await rows()).toHaveLength(3))
+  fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+  await waitFor(async () => expect(await rows()).toHaveLength(10))
+  expect(screen.getByText('Matches for Mr. Blue Sky by Electric Light Orchestra')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Go forward' }))
+  await waitFor(async () => expect(await rows()).toHaveLength(3))
+  expect(screen.getByText('Matches for My Demo')).toBeInTheDocument()
+})
+
+test('an expired upload asks for the file again, with no Analyse again button', async () => {
+  await sendFormDataLikeNode()
+  uploadApi()
+  api((url) =>
+    url.searchParams.get('analysis_id')
+      ? HttpResponse.json({ error: 'expired', message: 'That analysis has expired. Analyse the song again.' }, { status: 404 })
+      : HttpResponse.json(TEN),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('a.mp3')] } })
+  expect(await screen.findByText('This upload has expired. Upload the file again to see its matches.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Analyse again' })).toBeNull()
+})
+
+// --- Songs to try and the catalog size (Task 10 stage 5) ---
+const TOUR_MAP = mapOut(
+  Array.from({ length: 9 }, (_, i) => ({ id: 100 + i, x: i / 10, y: i / 10, nearest: null, title: `Tour ${i}`, artist: `Band ${i}`, genre: 'Pop', tour: i !== 1 })),
+  12345,
+)
+
+test('before a song is picked: songs to try from the tour, and one opens its matches', async () => {
+  api()
+  server.use(http.get('/api/map', () => HttpResponse.json(TOUR_MAP)))
+  renderWithProviders(
+    <>
+      <App />
+      <ToSongTwo />
+    </>,
+    { route: '/search' },
+  )
+  const group = await screen.findByRole('group', { name: 'Songs to try' })
+  const buttons = within(group).getAllByRole('button')
+  expect(buttons.map((b) => b.textContent)).toEqual(['Tour 0 · Band 0', 'Tour 2 · Band 2', 'Tour 3 · Band 3', 'Tour 4 · Band 4', 'Tour 5 · Band 5', 'Tour 6 · Band 6'])
+  fireEvent.click(buttons[1])
+  await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=102'))
+  expect(screen.queryByRole('group', { name: 'Songs to try' })).toBeNull()
+})
+
+test('no tour songs (or no map): no songs to try', async () => {
+  api()
+  server.use(http.get('/api/map', () => HttpResponse.json(mapOut([{ id: 1, x: 0, y: 0, nearest: null, title: 'A', artist: 'B', genre: null }]))))
+  renderWithProviders(<App />, { route: '/search' })
+  await screen.findByText(/Search 1 song:/)
+  expect(screen.queryByRole('group', { name: 'Songs to try' })).toBeNull()
+})
+
+test('the first screen says how many songs can be searched, and what they are', async () => {
+  api()
+  server.use(http.get('/api/map', () => HttpResponse.json(TOUR_MAP)))
+  renderWithProviders(<App />, { route: '/search' })
+  expect(
+    await screen.findByText(
+      "Search 12,345 songs: English-language songs from the charts of six English-speaking stores, famous artists' catalogues and songs visitors have added.",
+    ),
+  ).toBeInTheDocument()
+  expect(screen.getByText('Pick a song')).toBeInTheDocument()
+})
+
+test('while the map is missing, the same words without the count', async () => {
+  api()
+  server.use(http.get('/api/map', () => HttpResponse.json({ error: 'unavailable', message: 'x' }, { status: 503 })))
+  renderWithProviders(<App />, { route: '/search' })
+  expect(
+    await screen.findByText(
+      "Search English-language songs from the charts of six English-speaking stores, famous artists' catalogues and songs visitors have added.",
+    ),
+  ).toBeInTheDocument()
+})
+
+test('the page scrolls to the matches once they are on the page, not while they load (stage 5 browser pass)', async () => {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  api(async () => {
+    await gate
+    return HttpResponse.json(TEN)
+  })
+  server.use(http.get('/api/map', () => HttpResponse.json(TOUR_MAP)))
+  const seen: string[] = []
+  const into = vi.fn(function (this: Element) {
+    seen.push(document.querySelectorAll('.recommendations-list > li').length ? 'matches shown' : 'still loading')
+  })
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = into
+  try {
+    renderWithProviders(<App />, { route: '/search' })
+    const group = await screen.findByRole('group', { name: 'Songs to try' })
+    fireEvent.click(within(group).getAllByRole('button')[0])
+    await act(() => new Promise((r) => setTimeout(r, 30)))
+    expect(seen).toEqual([]) // nothing yet: the matches are still loading
+    await act(async () => release())
+    await waitFor(() => expect(seen).toEqual(['matches shown']))
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+})
+
+test('final review: a refused file replaces an earlier upload error under the bar', async () => {
+  await sendFormDataLikeNode()
+  uploadApi([() => HttpResponse.json({ error: 'bad_audio', message: "We couldn't read that file as audio. Try an MP3 or M4A." }, { status: 422 })])
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('broken.mp3')] } })
+  expect(await screen.findByText("We couldn't read that file as audio. Try an MP3 or M4A.")).toBeInTheDocument()
+  fireEvent.change(fileInput(), { target: { files: [audioFile('huge.wav', 26 * 1024 * 1024)] } })
+  expect(await screen.findByText('That file is over 25 MB. Try a shorter clip or an MP3.')).toBeInTheDocument()
+  expect(screen.queryByText("We couldn't read that file as audio. Try an MP3 or M4A.")).toBeNull()
+})
+
+test('final review: a file that is sent clears an earlier refusal', async () => {
+  await sendFormDataLikeNode()
+  uploadApi()
+  api(() => HttpResponse.json(UPLOAD_TEN))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('huge.wav', 26 * 1024 * 1024)] } })
+  expect(await screen.findByText('That file is over 25 MB. Try a shorter clip or an MP3.')).toBeInTheDocument()
+  fireEvent.change(fileInput(), { target: { files: [audioFile('ok.mp3')] } })
+  await waitFor(() => expect(screen.queryByText('That file is over 25 MB. Try a shorter clip or an MP3.')).toBeNull())
+  expect(await rows()).toHaveLength(10)
+})
+
+test('final review: an upload\'s map tab says uploads are not placed on the map', async () => {
+  await sendFormDataLikeNode()
+  uploadApi()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') ? { ...UPLOAD_TEN, query_profile: profileOut() } : TEN))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('My Demo.wav')] } })
+  fireEvent.click(within((await rows())[0]).getAllByRole('button')[0])
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Map' }))
+  expect(within(dialog).getByText("Uploads aren't placed on the map, so only the match's place is known.")).toBeInTheDocument()
+  expect(within(dialog).queryByText(/isn't on the map yet/)).toBeNull()
 })

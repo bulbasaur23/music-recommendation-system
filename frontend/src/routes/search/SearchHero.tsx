@@ -3,6 +3,7 @@ import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useS
 import { ApiError } from '@/api/client'
 import { searchOptions, useSearch } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
+import { UploadButton } from '@/upload/UploadButton'
 import { SongArt } from './SongArt'
 import { useDebounced } from './useDebounced'
 
@@ -11,7 +12,9 @@ export type Status = { title: string; text: string }
 
 /** The first screen of /search: title, status card, the search bar with its list of songs
  *  found (an ARIA combobox), and whatever sits under the bar (the switches). */
-export function SearchHero({ status, onPick, children }: { status: Status; onPick(song: SongOut): void; children?: ReactNode }) {
+type Upload = { onFile(file: File): void; busy: boolean; message?: string; onRefused?(): void }
+
+export function SearchHero({ status, onPick, upload, children }: { status: Status; onPick(song: SongOut): void; upload?: Upload; children?: ReactNode }) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState<{ list: unknown; i: number }>({ list: undefined, i: -1 })
@@ -94,7 +97,7 @@ export function SearchHero({ status, onPick, children }: { status: Status; onPic
       ? 'Searching…'
       : nothing
         ? `No songs found for “${q.trim()}”.`
-        : hint
+        : (upload?.message ?? hint)
 
   return (
     <section className="seek-hero-section" aria-labelledby="searchTitle">
@@ -148,6 +151,19 @@ export function SearchHero({ status, onPick, children }: { status: Status; onPic
                 <span>Search</span>
                 <span aria-hidden="true">♫</span>
               </button>
+              {upload && (
+                <UploadButton
+                  onFile={(f) => {
+                    setHint('') // a file that is sent replaces an earlier refusal
+                    upload.onFile(f)
+                  }}
+                  busy={upload.busy}
+                  onRefused={(m) => {
+                    upload.onRefused?.() // ...and a refusal replaces an earlier upload error
+                    setHint(m)
+                  }}
+                />
+              )}
             </div>
           </form>
 

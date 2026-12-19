@@ -32,6 +32,7 @@ test('one song: the example, a map and its three closest matches', async () => {
   const card = (await screen.findByRole('heading', { level: 3, name: 'One song' })).closest('article')!
   expect(await within(card).findByText('Mr. Blue Sky')).toBeInTheDocument()
   expect(within(card).getByRole('img', { name: /Mr\. Blue Sky and its three closest matches/ })).toBeInTheDocument()
+  expect(within(card).getByText("Songs close together sound alike. The directions mean nothing, and distance across the map isn't a score.")).toBeInTheDocument()
   const items = within(card).getAllByRole('listitem').map((li) => li.textContent)
   expect(items).toEqual([
     'Closest match: Golden Slumbers, The Beatles (45%)',
@@ -127,7 +128,7 @@ test('"Compare these two" opens the same sheet with the example pair', async () 
   renderWithProviders(<AnalysisSection />)
   fireEvent.click(await screen.findByRole('button', { name: 'Compare these two' }))
   const dialog = screen.getByRole('dialog')
-  expect(within(dialog).getByRole('tab', { name: 'Comparison' })).toHaveAttribute('aria-selected', 'true')
+  expect(within(dialog).getByRole('tab', { name: 'Why they match' })).toHaveAttribute('aria-selected', 'true')
   expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/and Golden Slumbers$/)
   fireEvent.keyDown(dialog, { key: 'Escape' })
   expect(screen.queryByRole('dialog')).toBeNull()

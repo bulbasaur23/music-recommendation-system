@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMap, useMapCatchUp, useRecommendations } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
+import { MAP_CAPTION } from '@/map/caption'
 import { MiniMap } from '@/map/MiniMap'
 import { AnalysisSheet } from '@/sheet/AnalysisSheet'
 import { pct, pickExample, RANKS } from './exampleSong'
@@ -76,6 +77,7 @@ export function AnalysisSection() {
             <Picked song={example} mark="A" />
           </div>
           <MiniMap songs={songs} example={example.map!} matches={placed} label={`Song map: ${example.title} and its three closest matches`} />
+          <p className="chart-note">{MAP_CAPTION}</p>
           <ol className="near-list">
             {matches.map((m, r) => (
               <li key={m.song.itunes_track_id}>
