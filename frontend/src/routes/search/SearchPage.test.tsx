@@ -247,6 +247,7 @@ test('clicking a match opens the sheet for that pair; closing returns focus to t
   fireEvent.click(bar)
   const dialog = screen.getByRole('dialog', { name: 'Mr. Blue Sky and Golden Slumbers' })
   expect(within(dialog).getByText('Closest match')).toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Comparison' })) // "Why they match" opens first
   expect(within(dialog).getByText('118 vs 124 BPM')).toBeInTheDocument() // query_profile vs the match's profile
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog')).toBeNull()

@@ -153,7 +153,7 @@ export default function SearchPage() {
     const youProfile = recs.data?.query_profile
     if (!youProfile || !m.profile) return // an older server without measurements
     const you = named ?? UNNAMED
-    setSheet({ pair: { you, youProfile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank, layout: recs.data?.map_computed_at }, at: location.key })
+    setSheet({ pair: { you, youProfile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank, layout: recs.data?.map_computed_at, on: parts }, at: location.key })
   }
 
   let matches: MatchesState = { kind: 'idle' }

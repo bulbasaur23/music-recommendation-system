@@ -2576,9 +2576,9 @@
   .sheet-score { display: flex; flex-direction: column; align-items: center; padding-top: 0.6rem; }
   .sheet-score .big { font-family: 'Playfair Display', Georgia, serif; font-size: 1.8rem; }
   .sheet-score .what { font-size: 0.75rem; color: var(--sleeve-muted); }
-  .sheet-tablist { display: flex; gap: 0.3rem; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid color-mix(in srgb, var(--sleeve-muted) 35%, transparent); }
+  .sheet-tablist { display: flex; flex-wrap: wrap; column-gap: 0.15rem; border-bottom: 1px solid color-mix(in srgb, var(--sleeve-muted) 35%, transparent); }
   .sheet-tab {
-    flex-shrink: 0; padding: 0.55rem 0.8rem; border: 0; border-bottom: 2px solid transparent; background: transparent;
+    flex-shrink: 0; padding: 0.55rem 0.6rem; border: 0; border-bottom: 2px solid transparent; background: transparent;
     color: var(--sleeve-muted); font-family: 'Belleza', sans-serif; font-size: 0.85rem; letter-spacing: 0.04em; cursor: pointer;
   }
   .sheet-tab[aria-selected='true'] { color: var(--sleeve-ink); border-bottom-color: var(--chart-match); }
@@ -2677,4 +2677,17 @@
 
   @media (max-width: 52rem) { .switch-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 40rem) { .switch-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+}
+
+/* "Why they match" (stage 5 Task 8): each part in simple words, then in musical terms */
+@layer components {
+  .why { color: var(--sleeve-ink); }
+  .why-lead { margin: 0 0 0.9rem; font-size: 0.95rem; line-height: 1.5; }
+  .why-head { margin: 1rem 0 0.4rem; font-family: 'Belleza', sans-serif; font-size: 0.8rem; letter-spacing: 0.08em; color: var(--sleeve-muted); font-weight: 400; }
+  .why-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+  .why-part { padding-left: 0.75rem; border-left: 3px solid var(--chart-match); }
+  .why-part.why-not-alike { border-left-color: color-mix(in srgb, var(--sleeve-muted) 45%, transparent); }
+  .why-part h4 { margin: 0 0 0.2rem; font-size: 0.95rem; font-weight: 600; }
+  .why-simple { margin: 0 0 0.25rem; font-size: 0.95rem; line-height: 1.45; }
+  .why-musical { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--sleeve-muted); }
 }

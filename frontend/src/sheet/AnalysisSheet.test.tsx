@@ -58,16 +58,15 @@ test('Tab stays inside the sheet', () => {
   expect(close).not.toHaveFocus() // wrapped to the last focusable element
 })
 
-test('tabs: Comparison first; arrow keys move between the five tabs', () => {
+test('tabs: "Why they match" first; arrow keys move between the six tabs', () => {
   setup()
   const tabs = within(screen.getByRole('tablist', { name: 'Views' })).getAllByRole('tab')
-  expect(tabs.map((t) => t.textContent)).toEqual(['Comparison', 'Pitch profile', 'Six parts', 'Map', 'Facts'])
+  expect(tabs.map((t) => t.textContent)).toEqual(['Why they match', 'Comparison', 'Pitch profile', 'Six parts', 'Map', 'Facts'])
   expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
-  expect(screen.getByRole('tabpanel', { name: 'Comparison' })).toContainElement(screen.getByText('118 vs 124 BPM'))
   fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
   expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
   expect(tabs[1]).toHaveFocus()
-  expect(screen.getByRole('tabpanel', { name: 'Pitch profile' })).toBeInTheDocument()
+  expect(screen.getByRole('tabpanel', { name: 'Comparison' })).toContainElement(screen.getByText('118 vs 124 BPM'))
   fireEvent.keyDown(tabs[1], { key: 'End' })
   expect(screen.getByRole('tabpanel', { name: 'Facts' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('tab', { name: 'Six parts' }))
@@ -108,6 +107,43 @@ test('the Tab trap counts only what Tab can reach: unselected tab buttons are le
   const stops = tabStops(screen.getByRole('dialog'))
   expect(stops.length).toBeGreaterThan(0)
   expect(stops.filter((el) => el.getAttribute('tabindex') === '-1')).toEqual([])
-  expect(stops).toContain(screen.getByRole('tab', { name: 'Comparison' }))
+  expect(stops).toContain(screen.getByRole('tab', { name: 'Why they match' }))
   expect(stops).not.toContain(screen.getByRole('tab', { name: 'Facts' }))
+})
+
+test('"Why they match": the most alike parts, then the least alike, each in simple words and musical terms', () => {
+  setup()
+  const panel = screen.getByRole('tabpanel', { name: 'Why they match' })
+  expect(within(panel).getByText('Closest match: 45% overall, the average of the six parts switched on.')).toBeInTheDocument()
+  const alike = within(panel).getByRole('list', { name: 'Most alike' })
+  expect(within(alike).getAllByRole('listitem').map((li) => li.querySelector('h4')?.textContent)).toEqual(['Dynamics: very alike', 'Rhythm: fairly alike', 'Harmony: fairly alike'])
+  expect(within(alike).getByText("They're about as loud as each other.")).toBeInTheDocument()
+  expect(within(alike).getByText(/^Dynamics 85%: loudness \(RMS\)/)).toBeInTheDocument()
+  expect(within(alike).getByText('A similar feel to the beat, at the same tempo.')).toBeInTheDocument()
+  const least = within(panel).getByRole('list', { name: 'Least alike' })
+  expect(within(least).getByRole('heading', { name: 'Timbre: not alike' })).toBeInTheDocument()
+})
+
+test('"Why they match" counts only the parts switched on', () => {
+  setup({ ...PAIR, on: ['rhythm', 'timbre'] })
+  const panel = screen.getByRole('tabpanel', { name: 'Why they match' })
+  expect(within(panel).getByText('Closest match: 45% overall, the average of the two parts switched on.')).toBeInTheDocument()
+  expect(within(panel).queryByText(/Dynamics/)).toBeNull()
+  expect(within(within(panel).getByRole('list', { name: 'Least alike' })).getByRole('heading')).toHaveTextContent('Timbre: not alike')
+})
+
+test('the map says how to read it: only nearness counts', async () => {
+  setup()
+  fireEvent.click(screen.getByRole('tab', { name: 'Map' }))
+  await screen.findByRole('img', { name: 'Song map: Mr. Blue Sky and Golden Slumbers' })
+  expect(screen.getByText("Songs close together sound alike. The directions mean nothing, and distance across the map isn't a score.")).toBeInTheDocument()
+})
+
+test('six parts: a score below zero shows as 0%, matching its empty bar', () => {
+  setup({ ...PAIR, breakdown: { ...PAIR.breakdown, harmony: -0.24 } })
+  fireEvent.click(screen.getByRole('tab', { name: 'Six parts' }))
+  const row = within(screen.getByRole('list', { name: 'Similarity in each part' })).getByText('Harmony').closest('li')!
+  expect(row).toHaveTextContent('0%')
+  expect(row).not.toHaveTextContent('-24%')
+  expect(screen.getByText('Scores below zero show as 0%.')).toBeInTheDocument()
 })

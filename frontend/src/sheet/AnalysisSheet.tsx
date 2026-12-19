@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useMap, useMapCatchUp } from '@/api/hooks'
 import type { ProfileOut, SongOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
+import { MAP_CAPTION } from '@/map/caption'
 import { MiniMap } from '@/map/MiniMap'
 import { pct, RANKS } from '@/routes/search/parts'
 import { SongArt } from '@/routes/search/SongArt'
@@ -11,6 +12,7 @@ import { PitchChart } from './PitchChart'
 import { RadarChart } from './RadarChart'
 import { SheetTabs } from './SheetTabs'
 import { tabStops } from './tabStops'
+import { WhyTheyMatch } from './WhyTheyMatch'
 
 /** Your song and one of its matches, with what the analysis measured in both. */
 export type SheetPair = {
@@ -22,6 +24,7 @@ export type SheetPair = {
   breakdown: Record<string, number>
   rank: number // 0 = closest match
   layout?: string | null // the map layout the two map points come from
+  on?: string[] // the parts switched on (all six when left out)
 }
 
 /** Keep Tab and Shift+Tab inside the sheet (wrapping at the ends). */
@@ -49,7 +52,12 @@ function PairMap({ you, match, layout }: { you: SongOut; match: SongOut; layout?
   if (missing.length) return <p className="chart-note">{missing.map((s) => `${s.title} isn't on the map yet.`).join(' ')}</p>
   if (map.isPending) return <p className="chart-note">Loading the map…</p>
   if (!map.data) return <p className="chart-note">The map isn't available right now.</p>
-  return <MiniMap songs={map.data.songs} example={you.map!} matches={[match.map!]} label={`Song map: ${you.title} and ${match.title}`} />
+  return (
+    <>
+      <MiniMap songs={map.data.songs} example={you.map!} matches={[match.map!]} label={`Song map: ${you.title} and ${match.title}`} />
+      <p className="chart-note">{MAP_CAPTION}</p>
+    </>
+  )
 }
 
 function Song({ song, who }: { song: SongOut; who: 'you' | 'match' }) {
@@ -138,9 +146,16 @@ export function AnalysisSheet({ pair, onClose }: { pair: SheetPair; onClose(): v
         <SheetTabs
           label="Views"
           tabs={[
+            { label: 'Why they match', render: () => <WhyTheyMatch pair={pair} /> },
             { label: 'Comparison', render: () => <RadarChart {...charts} /> },
             { label: 'Pitch profile', render: () => <PitchChart {...charts} /> },
-            { label: 'Six parts', render: () => <PartBars breakdown={pair.breakdown} /> },
+            { label: 'Six parts', render: () => (
+                <>
+                  <PartBars breakdown={pair.breakdown} on={pair.on} />
+                  <p className="chart-note">Scores below zero show as 0%.</p>
+                </>
+              ),
+            },
             { label: 'Map', render: () => <PairMap you={pair.you} match={pair.match} layout={pair.layout} /> },
             { label: 'Facts', render: () => <FactsTable {...charts} /> },
           ]}

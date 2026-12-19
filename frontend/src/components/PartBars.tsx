@@ -20,7 +20,7 @@ export function PartBars({ breakdown, on = PARTS }: { breakdown: Record<string, 
             <span className="track" aria-hidden="true">
               <span className="fill" style={{ transform: `scaleX(${grown ? Math.min(1, Math.max(0, v)) : 0})` }} />
             </span>
-            <span className="pct">{pct(v)}</span>
+            <span className="pct">{pct(Math.max(0, v))}</span>
           </li>
         )
       })}
