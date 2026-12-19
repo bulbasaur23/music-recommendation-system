@@ -143,3 +143,42 @@ test('the arrow-key highlight starts over when the songs found change', async ()
   fireEvent.keyDown(box, { key: 'ArrowDown' })
   expect(box).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: /Golden Slumbers/ }).id)
 })
+
+test('ArrowUp with nothing highlighted goes to the last song, ArrowDown to the first (review item 5)', async () => {
+  api(found)
+  const box = setup()
+  fireEvent.change(box, { target: { value: 'blue' } })
+  const first = await screen.findByRole('option', { name: /Mr\. Blue Sky/ })
+  const last = screen.getByRole('option', { name: /Blue \(Da Ba Dee\)/ })
+  fireEvent.keyDown(box, { key: 'ArrowUp' })
+  expect(box).toHaveAttribute('aria-activedescendant', last.id)
+  fireEvent.keyDown(box, { key: 'Escape' })
+  fireEvent.focus(box)
+  fireEvent.keyDown(box, { key: 'ArrowDown' })
+  expect(box).toHaveAttribute('aria-activedescendant', first.id)
+})
+
+test('a song clicked while a Search is still waiting wins over that late answer (review item 6)', async () => {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  api(async (q) => {
+    if (q === 'golden') {
+      await gate
+      return HttpResponse.json({ catalog: [songOut(2, 'Golden Slumbers', 'The Beatles')], itunes: [] })
+    }
+    return HttpResponse.json({ catalog: [BLUE], itunes: [] })
+  })
+  const box = setup()
+  fireEvent.change(box, { target: { value: 'blue' } })
+  await screen.findByRole('option', { name: /Mr\. Blue Sky/ })
+  fireEvent.change(box, { target: { value: 'golden' } })
+  await act(async () => fireEvent.submit(screen.getByRole('search'))) // waits for 'golden'
+  fireEvent.click(screen.getByRole('option', { name: /Mr\. Blue Sky/ })) // the earlier list, still shown
+  await act(async () => {
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+  })
+  expect(await screen.findByText(/Matches for Mr\. Blue Sky/)).toBeInTheDocument()
+  expect(screen.queryByText(/Matches for Golden Slumbers/)).toBeNull()
+  expect(screen.queryByText('Searching…')).toBeNull()
+})

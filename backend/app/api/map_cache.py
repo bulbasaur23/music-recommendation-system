@@ -66,8 +66,10 @@ class MapCache:
             slot = int(now.timestamp() // REFRESH_EVERY.total_seconds())
             key = (total, laid_out, computed_at, sample_size, slot)
             if key != self._key:
-                self._value = _build(session, total, computed_at, sample_size, now, cfg)
-                self._key = key
+                self._value, laid_out = _build(session, total, computed_at, sample_size, now, cfg)
+                # A layout committed between the check above and the build: the build saw
+                # the new one, so remember the key it describes, not the one checked.
+                self._key = (self._value.total, laid_out, self._value.computed_at, *key[3:])
             return self._value
         finally:
             self._lock.release()
@@ -80,7 +82,11 @@ def _build(
     sample_size: int,
     now: datetime,
     cfg: EvictSettings,
-) -> MapOut:
+) -> tuple[MapOut, int]:
+    """The answer and how many songs are laid out. The layout's time and the catalog's
+    size are read in the same statement as the points (one snapshot), so a layout that
+    commits mid-request can't pair new points with the old time. `total` and
+    `computed_at` are only used when nothing is laid out."""
     # Which songs make the sample, in priority order:
     # 1. every tour song (famous top 10, charting now): the hero's tour visits them;
     # 2. other protected songs (new releases, user-added), but at most half the sample,
@@ -106,6 +112,12 @@ def _build(
             protected.label("protected"),
             mix.label("mix"),
             func.row_number().over(partition_by=(tour, protected), order_by=mix).label("nth"),
+            func.max(TrackMap.computed_at).over().label("layout_at"),
+            func.count().over().label("laid_out"),
+            select(func.count())
+            .where(TrackFeatures.feature_version == FEATURE_VERSION)
+            .scalar_subquery()
+            .label("total"),
         )
         .join(Track, Track.id == TrackMap.track_id)
         .outerjoin(Artist, Artist.itunes_artist_id == Track.ranked_for_artist_id)
@@ -119,10 +131,15 @@ def _build(
         else_=2,
     )
     rows = session.execute(
-        select(*list(ranked.c)[:9]).order_by(tier, ranked.c.mix).limit(sample_size)
+        select(*list(ranked.c)[:9], ranked.c.layout_at, ranked.c.laid_out, ranked.c.total)
+        .order_by(tier, ranked.c.mix)
+        .limit(sample_size)
     ).all()
-    columns = list(zip(*rows, strict=True)) if rows else [()] * 9
-    return MapOut(
+    laid_out = 0
+    if rows:
+        computed_at, laid_out, total = rows[0][9:]
+    columns = list(zip(*(r[:9] for r in rows), strict=True)) if rows else [()] * 9
+    out = MapOut(
         total=total,
         computed_at=computed_at,
         songs=MapSongs(
@@ -137,3 +154,4 @@ def _build(
             tour=[bool(v) for v in columns[8]],
         ),
     )
+    return out, laid_out

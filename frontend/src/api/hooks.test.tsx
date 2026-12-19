@@ -3,10 +3,10 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
 import type { ReactNode } from 'react'
 import { Providers } from '@/Providers'
-import { BLUE_SKY_MATCHES, songOut } from '@/test/fixtures'
+import { BLUE_SKY_MATCHES, FOUR_SONGS, songOut } from '@/test/fixtures'
 import { server } from '@/test/server'
 import { ApiError } from './client'
-import { useAnalyzeItunes, useRecommendations, useSearch } from './hooks'
+import { useAnalyzeItunes, useMap, useMapCatchUp, useRecommendations, useSearch } from './hooks'
 
 function wrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -113,4 +113,29 @@ test('useRecommendations: a different song does not show the previous song\'s li
   expect(result.current.data).toBeUndefined()
   await waitFor(() => expect(hold).toBeDefined())
   act(() => hold!())
+})
+
+test('useMapCatchUp: a recommendation laid out after the map in hand fetches the map again past the browser cache (review item 8)', async () => {
+  const later = { ...FOUR_SONGS, computed_at: '2026-12-18T08:00:00Z' }
+  server.use(
+    http.get('/api/map', ({ request }) => {
+      const url = new URL(request.url)
+      urls.push(url)
+      return HttpResponse.json(url.searchParams.get('v') ? later : FOUR_SONGS)
+    }),
+  )
+  const { result, rerender } = renderHook(({ layout }: { layout?: string | null }) => {
+    const map = useMap()
+    useMapCatchUp(layout)
+    return map
+  }, { wrapper: wrapper(), initialProps: { layout: undefined as string | null | undefined } })
+  await waitFor(() => expect(result.current.data?.computed_at).toBe('2026-12-17T08:00:00Z'))
+  rerender({ layout: '2026-12-17T08:00:00Z' }) // the same layout: nothing to do
+  rerender({ layout: null })
+  await act(() => new Promise((r) => setTimeout(r, 30)))
+  expect(urls).toHaveLength(1)
+  rerender({ layout: '2026-12-18T08:00:00Z' })
+  await waitFor(() => expect(result.current.data?.computed_at).toBe('2026-12-18T08:00:00Z'))
+  expect(urls).toHaveLength(2)
+  expect(urls[1].searchParams.get('v')).toBe('2026-12-18T08:00:00Z')
 })

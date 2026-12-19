@@ -13,6 +13,7 @@ from app.api.deps import get_services
 from app.api.errors import ApiError
 from app.api.queries import (
     feature_raw,
+    map_computed_at,
     map_points,
     profile_out,
     song_out,
@@ -68,17 +69,18 @@ def recommendations(
             except TrackNotIndexedError:
                 raise ApiError(404, "not_found", "We couldn't find that song.") from None
     else:
-        groups_of_analysis = services.cache.get(analysis_id)
-        if groups_of_analysis is None:
+        entry = services.cache.entry(analysis_id)  # one read: groups and raw together
+        if entry is None:
             raise ApiError(404, "expired", "That analysis has expired. Analyse the song again.")
-        hits = index.similar_to_features(groups_of_analysis, groups=enabled, k=k)
-        asked_values = trait_values(groups_of_analysis)
-        asked_raw = services.cache.raw(analysis_id)
+        hits = index.similar_to_features(entry.groups, groups=enabled, k=k)
+        asked_values = trait_values(entry.groups)
+        asked_raw = entry.raw
 
     with services.sessions() as session:
         asked = [track_id] if track_id is not None else []
         tracks = songs_by_id(session, [h.track_id for h in hits] + asked)
         points = map_points(session, tracks)
+        layout_at = map_computed_at(session)
         raws = feature_raw(session, tracks)
 
         def profile_of(tid: int):
@@ -112,5 +114,9 @@ def recommendations(
                 asked_values, index.trait_percentiles(asked_values), asked_raw
             )
     return RecommendationsOut(
-        results=results, groups=list(enabled), query=query, query_profile=query_profile
+        results=results,
+        groups=list(enabled),
+        query=query,
+        query_profile=query_profile,
+        map_computed_at=layout_at,
     )

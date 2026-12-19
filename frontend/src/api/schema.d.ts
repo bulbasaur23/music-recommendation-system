@@ -269,6 +269,8 @@ export interface components {
         RecommendationsOut: {
             /** Groups */
             groups: string[];
+            /** Map Computed At */
+            map_computed_at?: string | null;
             query?: components["schemas"]["SongOut"] | null;
             query_profile?: components["schemas"]["ProfileOut"] | null;
             /** Results */

@@ -1,4 +1,5 @@
-import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { ApiError, apiGet, apiPost } from './client'
 import type { AnalyzeOut, MapOut, ReadyOut, RecommendationsOut, SearchOut } from './types'
 
@@ -8,15 +9,30 @@ const FIVE_MINUTES = 5 * 60_000
 const whileStarting = (failures: number, error: Error) => error instanceof ApiError && error.code === 'starting' && failures < 20
 const STARTING_DELAY = 3000
 
+const mapQuery = (layout?: string) => ({
+  queryKey: ['map'],
+  // `v` only makes the address new, so the browser's 5-minute copy isn't reused
+  queryFn: () => apiGet<MapOut>('/api/map', layout ? { v: layout } : undefined),
+  staleTime: FIVE_MINUTES,
+  retry: whileStarting,
+  retryDelay: STARTING_DELAY,
+})
+
 /** The song map. It only changes when the worker lays the catalog out again. */
 export function useMap() {
-  return useQuery({
-    queryKey: ['map'],
-    queryFn: () => apiGet<MapOut>('/api/map'),
-    staleTime: FIVE_MINUTES,
-    retry: whileStarting,
-    retryDelay: STARTING_DELAY,
-  })
+  return useQuery(mapQuery())
+}
+
+/** Recommendations name the layout their map points come from. When that layout is newer
+ *  than the map in hand (a crawl laid the catalog out again), fetch the map again, so the
+ *  points and the map underneath line up. */
+export function useMapCatchUp(layout: string | null | undefined) {
+  const client = useQueryClient()
+  const held = useQuery({ ...mapQuery(), enabled: false }).data?.computed_at
+  const behind = !!layout && !!held && Date.parse(layout) > Date.parse(held)
+  useEffect(() => {
+    if (behind && layout) client.fetchQuery({ ...mapQuery(layout), staleTime: 0 }).catch(() => {}) // the map keeps its error state
+  }, [behind, layout, client])
 }
 
 /** Is the server ready (database up, CLAP and the index loaded)? Asks every 3 s until it is. */

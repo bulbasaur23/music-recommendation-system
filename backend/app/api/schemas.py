@@ -76,6 +76,9 @@ class RecommendationsOut(BaseModel):
     groups: list[str]
     query: SongOut | None = None  # the catalog song asked about (None for an analysis)
     query_profile: ProfileOut | None = None  # the song asked about: catalog song or analysis
+    # The layout the songs' map points come from (None: no layout yet). A page holding an
+    # older /api/map fetches it again, so the points and the map line up.
+    map_computed_at: datetime | None = None
 
 
 class MapSongs(BaseModel):

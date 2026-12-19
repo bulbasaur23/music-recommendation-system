@@ -106,6 +106,13 @@ def map_points(session: Session, track_ids: Iterable[int]) -> dict[int, MapPoint
     return {t: MapPoint(x=x, y=y) for t, x, y in rows}
 
 
+def map_computed_at(session: Session) -> datetime | None:
+    """When the current layout was made (the time /api/map reports); None: no layout yet."""
+    return session.scalar(
+        select(func.max(TrackMap.computed_at)).where(TrackMap.feature_version == FEATURE_VERSION)
+    )
+
+
 def songs_by_id(session: Session, track_ids: Iterable[int]) -> dict[int, Track]:
     ids = list(track_ids)
     if not ids:
