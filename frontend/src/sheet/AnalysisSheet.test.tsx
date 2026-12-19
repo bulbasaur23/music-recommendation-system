@@ -155,3 +155,10 @@ test('final review: headings are relative ("Closest parts", "Furthest part"), th
   expect(within(panel).getByRole('list', { name: 'Furthest part' })).toBeInTheDocument()
   expect(within(panel).getByText(/Scores below zero show as 0% but still pull the overall average down\./)).toBeInTheDocument()
 })
+
+test('no template labels in the header: plain links, the rank as plain text (stage 6)', () => {
+  setup()
+  const dialog = screen.getByRole('dialog')
+  expect(dialog.querySelector('.folio-tag, .sheet-eyebrow')).toBeNull()
+  expect(within(dialog).getByRole('link', { name: 'Open Mr. Blue Sky in Apple Music' })).toHaveClass('sheet-link')
+})

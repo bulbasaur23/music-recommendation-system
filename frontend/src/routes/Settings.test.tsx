@@ -72,3 +72,21 @@ test('the old /style address forwards to /settings, keeping ?theme=', () => {
   renderWithProviders(<App />, { route: '/style?theme=cinnamon' })
   expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
 })
+
+test('the style guide lists the three type tokens, none of the old faces (stage 6)', async () => {
+  answer(FOUR_SONGS)
+  renderWithProviders(<App />, { route: '/settings' })
+  const list = screen.getByRole('list', { name: 'Type' })
+  const items = within(list).getAllByRole('listitem').map((li) => li.textContent)
+  expect(items).toHaveLength(3)
+  expect(items[0]).toMatch(/^Playfair Display/)
+  expect(items[1]).toMatch(/^Cormorant Garamond/)
+  expect(items[2]).toMatch(/^Instrument Sans/)
+  expect(document.body.textContent).not.toMatch(/Belleza|Caveat/)
+})
+
+test('no text-sm or text-xs on Settings: they fall under 14 px on a 14 px root (stage 6)', () => {
+  answer(FOUR_SONGS)
+  const { container } = renderWithProviders(<App />, { route: '/settings' })
+  expect(container.querySelector('main .text-sm, main .text-xs')).toBeNull()
+})

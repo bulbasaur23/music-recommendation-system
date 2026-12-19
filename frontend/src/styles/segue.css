@@ -2764,3 +2764,15 @@
   .recommendations-section.paper :is(.recommendations-title, .empty-results, .empty-results p) { color: var(--sleeve-ink); }
   .recommendations-section.paper .rec-sub { color: var(--sleeve-muted); font-family: var(--font-text); font-size: var(--fs-body); }
 }
+
+/* Stage 6: plain links and labels in the sheet header and the row cards (no pills, no stamps). */
+@layer components {
+  .sheet-link, .sleeve-link {
+    font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-ink);
+    text-decoration: underline; text-underline-offset: 3px; cursor: none;
+  }
+  .sheet-no-link, .sleeve-no-link { font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-muted); }
+  .sheet-rank { display: block; font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-muted); }
+  .folio-heading { font-family: var(--font-data); font-size: var(--fs-small); font-weight: 600; }
+  .folio-score { font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-muted); }
+}

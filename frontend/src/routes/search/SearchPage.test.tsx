@@ -727,3 +727,10 @@ test('rows are plain: no dial, no spinning record, no 01-style numbers', async (
   expect(container.querySelector('.vu-dial, .vinyl-disc, .rec-index, .ambient-glow')).toBeNull()
   expect(document.getElementById('results')!.textContent).not.toMatch(/\b0[1-9]\./)
 })
+
+test('a row card has a plain Apple Music link, no pill (stage 6)', async () => {
+  api()
+  const { container } = renderWithProviders(<App />, { route: '/search?song=1' })
+  await rows()
+  expect(container.querySelector('#results .folio-tag, #results .folio-catalog-stamp')).toBeNull()
+})

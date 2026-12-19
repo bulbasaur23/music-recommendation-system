@@ -70,11 +70,11 @@ function Song({ song, who }: { song: SongOut; who: 'you' | 'match' }) {
         <span className="t">{song.title}</span>
         <span className="a">{song.artist}</span>
         {song.track_view_url ? (
-          <a className="folio-tag" href={song.track_view_url} target="_blank" rel="noreferrer" aria-label={`Open ${song.title} in Apple Music`}>
+          <a className="sheet-link" href={song.track_view_url} target="_blank" rel="noreferrer" aria-label={`Open ${song.title} in Apple Music`}>
             Open in Apple Music
           </a>
         ) : (
-          <span className="folio-tag no-link">No Apple Music link</span>
+          <span className="sheet-no-link">No Apple Music link</span>
         )}
       </div>
     </div>
@@ -128,7 +128,7 @@ export function AnalysisSheet({ pair, onClose }: { pair: SheetPair; onClose(): v
       <div ref={sheet} className="analysis-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <header className="sheet-header">
           <div className="sheet-heading">
-            <span className="sheet-eyebrow">{RANKS[pair.rank] ?? 'Match'}</span>
+            <span className="sheet-rank">{RANKS[pair.rank] ?? 'Match'}</span>
             <h2 id="sheet-title" className="sheet-title">
               {title}
             </h2>
