@@ -50,6 +50,8 @@ CLAUDE.md
 
 # ---- Claude Code local settings ----
 .claude/settings.local.json
+# taste-skill's design skill: 120 MB of scripts and assets, installed per machine (npx skills add Leonxlnx/taste-skill)
+.claude/skills/design-taste-frontend/
 
 # ---- Local scratch: plan ledgers, brainstorm mockups ----
 .superpowers/
