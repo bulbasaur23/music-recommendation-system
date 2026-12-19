@@ -2610,12 +2610,16 @@
   .compare-button { margin-top: 1rem; }
 }
 
-/* Search and Upload (Task 10 stage 5): same height, pill-shaped, side by side. Search is
+/* Search and Upload (Task 10 stage 5): same size, pill-shaped, side by side, and inside the
+   bar: 48 px tall in the 68 px bar leaves 10 px of the bar around them (56 px overflowed its
+   8 px padding; user, 2026-12-19). Search is
    filled (paper on the bar), Upload is outlined in the bar's own colours: both pairs are
    contrast-tested in palettes.test.ts. The prototype's --action-btn-* were never defined. */
 @layer components {
   .seek-search-stage { --action-btn-bg: var(--sleeve-paper-bg); --action-btn-ink: var(--sleeve-ink); }
-  .seek-wide-btn, .seek-upload { height: 56px; border-radius: 999px; }
+  .seek-wide-btn, .seek-upload { height: 48px; min-width: 9.25rem; border-radius: 999px; }
+  .seek-wide-btn { justify-content: center; }
+  .seek-upload-main { flex: 1; }
   .seek-wide-btn { border: 1.5px solid var(--action-btn-bg); }
   .seek-wide-btn:hover, .seek-wide-btn:focus-visible {
     background-color: var(--action-btn-bg); color: var(--action-btn-ink);
@@ -2632,6 +2636,8 @@
   .seek-upload-arrow { padding: 0 1rem 0 0.75rem; border-left: 1px solid var(--primary-box-border); border-radius: 0 999px 999px 0; font-size: 0.9rem; }
   .seek-upload-main:hover, .seek-upload-arrow:hover { transform: scale(1.04); }
   .seek-upload button:disabled { opacity: 0.6; transform: none; }
+  /* a press answers at once: 0.97, quicker than the hover lift */
+  .seek-wide-btn:active, .seek-upload-main:active, .seek-upload-arrow:active { transform: scale(0.97); transition-duration: 0.1s; }
 
   .seek-upload-popup {
     position: absolute; top: calc(100% + 0.5rem); right: 0; z-index: 30; width: 16rem;
@@ -2649,7 +2655,7 @@
   .seek-upload-note { margin: 0.4rem 0.75rem 0.25rem; font-size: 0.8rem; color: var(--sleeve-muted); }
 
   @media (max-width: 40rem) {
-    .seek-wide-btn, .seek-upload { height: 48px; }
+    .seek-wide-btn, .seek-upload { height: 44px; }
   }
 }
 
