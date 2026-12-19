@@ -198,6 +198,8 @@
       padding: 0.28rem 0.55rem;
       border: 1px solid rgba(61, 47, 139, 0.28);
       background: rgba(255, 255, 255, 0.78);
+      flex-wrap: wrap;
+      max-width: 100%;
     }
 
     .switcher-title {
@@ -2622,4 +2624,24 @@
   .why-part h4 { margin: 0 0 0.2rem; font-size: var(--fs-small); font-weight: 600; }
   .why-simple { margin: 0 0 0.25rem; font-size: var(--fs-small); line-height: 1.45; }
   .why-musical { margin: 0; font-size: var(--fs-data); line-height: 1.45; color: var(--sleeve-muted); }
+}
+
+/* Stage 6: reading surfaces on the theme's paper; the colour buttons fit and are big enough to tap. */
+@layer components {
+  .paper { background: var(--sleeve-paper-bg); color: var(--sleeve-ink); }
+  .paper .muted, .paper p.muted { color: var(--sleeve-muted); }
+
+  @media (pointer: coarse) {
+    .color-choice-btn { min-height: 44px; min-width: 44px; justify-content: center; }
+  }
+
+  /* Under 400 px the "Main colour:" text gives way; the group keeps it as its accessible name. */
+  @media (max-width: 25rem) {
+    .switcher-title {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap;
+    }
+    .palette-matrix-switcher { padding: 0.25rem; gap: 0.3rem; }
+    .color-choice-btn { padding: 0.28rem 0.45rem; }
+  }
 }
