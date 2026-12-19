@@ -2,23 +2,42 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { contrast, deltaE76, oklchHue } from './color'
 import { familyOf } from './families'
-import { THEMES, type Theme, DEFAULT_THEME } from './palettes'
+import { DEFAULT_THEME, THEMES, type Theme } from './palettes'
 
-const roles = (t: Theme) => [t.bg, t.surface, t.text, t.muted, t.accent, t.onAccent, t.secondary, t.other, ...Object.values(t.families)]
+const solid = (t: Theme) => [
+  t.bgPage, t.ink, t.inkMuted, t.primary, t.secondary, t.tertiary, t.boxBg, t.boxInk, t.boxBorder,
+  t.sleeveFrame, t.sleevePaper, t.sleeveInk, t.sleeveMuted, t.other, t.chartYou, t.chartMatch,
+  ...Object.values(t.families),
+]
+
+test('there are three themes, main colour first', () => {
+  expect(Object.keys(THEMES)).toEqual(['olive', 'cinnamon', 'violet'])
+  expect(THEMES.olive.source[0]).toBe('#a5a792')
+  expect(THEMES.cinnamon.source[0]).toBe('#c19c74')
+  expect(THEMES.violet.source[0]).toBe('#3d2f8b')
+  for (const t of Object.values(THEMES)) expect(t.source).toHaveLength(3)
+})
+
+test('Violet is the site default (user, 2026-12-19)', () => {
+  expect(DEFAULT_THEME).toBe('violet')
+})
 
 describe.each(Object.values(THEMES))('theme $name', (t) => {
-  test('text is readable', () => {
-    for (const fg of [t.text, t.muted]) {
-      expect(contrast(fg, t.bg)).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(fg, t.surface)).toBeGreaterThanOrEqual(4.5)
-    }
-    expect(contrast(t.onAccent, t.accent)).toBeGreaterThanOrEqual(4.5) // button labels
+  test('every colour is a solid #rrggbb', () => {
+    for (const c of solid(t)) expect(c).toMatch(/^#[0-9a-f]{6}$/)
   })
 
-  test('accents and map dots stand out', () => {
-    for (const c of [t.accent, t.secondary, t.other, ...Object.values(t.families)]) {
-      expect(contrast(c, t.bg)).toBeGreaterThanOrEqual(3)
-    }
+  test('text is readable', () => {
+    expect(contrast(t.ink, t.bgPage)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(t.inkMuted, t.bgPage)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(t.boxInk, t.boxBg)).toBeGreaterThanOrEqual(4.5) // buttons, card faces
+    expect(contrast(t.sleeveInk, t.sleevePaper)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(t.sleeveMuted, t.sleevePaper)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  test('map dots and chart marks stand out', () => {
+    for (const c of [t.other, ...Object.values(t.families)]) expect(contrast(c, t.bgPage)).toBeGreaterThanOrEqual(3)
+    for (const c of [t.chartYou, t.chartMatch]) expect(contrast(c, t.sleevePaper)).toBeGreaterThanOrEqual(3)
   })
 
   test('the six families are distinguishable', () => {
@@ -28,10 +47,10 @@ describe.each(Object.values(THEMES))('theme $name', (t) => {
       for (let j = i + 1; j < f.length; j++) expect(deltaE76(f[i], f[j])).toBeGreaterThanOrEqual(15)
   })
 
-  test('every colour keeps one of the four source hues', () => {
+  test('every colour keeps one of the three source hues', () => {
     // The user's rule: lightness may move, hue never. Near-greys have no hue to keep.
     const sourceHues = t.source.map(oklchHue).filter((h): h is number => h !== null)
-    for (const c of roles(t)) {
+    for (const c of solid(t)) {
       const h = oklchHue(c)
       if (h === null) continue
       const drift = Math.min(...sourceHues.map((s) => Math.abs(((h - s + 540) % 360) - 180)))
@@ -40,9 +59,25 @@ describe.each(Object.values(THEMES))('theme $name', (t) => {
   })
 })
 
-test('there are three themes, each built from four source colours', () => {
-  expect(Object.keys(THEMES)).toEqual(['fuji', 'kikyo', 'hashita'])
-  for (const t of Object.values(THEMES)) expect(t.source).toHaveLength(4)
+test('literal colours in segue.css and the decor washes keep a source hue', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/segue.css'), 'utf8')
+  const toHex = (r: number, g: number, b: number) => '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')
+  const found = [
+    ...[...css.matchAll(/#([0-9a-fA-F]{6})\b/g)].map((m) => '#' + m[1].toLowerCase()),
+    ...[...css.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) => toHex(+m[1], +m[2], +m[3])),
+    ...Object.values(THEMES).flatMap((t) => Object.values(t.decor)).map((v) => {
+      const m = v.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+      return m ? toHex(+m[1], +m[2], +m[3]) : v
+    }),
+  ]
+  const sourceHues = THEMES.olive.source.map(oklchHue).filter((h): h is number => h !== null)
+  expect(found.length).toBeGreaterThan(10)
+  for (const c of new Set(found)) {
+    const h = oklchHue(c)
+    if (h === null) continue
+    const drift = Math.min(...sourceHues.map((s) => Math.abs(((h - s + 540) % 360) - 180)))
+    expect(drift, c).toBeLessThanOrEqual(8)
+  }
 })
 
 test('contrast and deltaE76 match known values', () => {
@@ -65,16 +100,29 @@ test('familyOf maps iTunes genres', () => {
   expect(familyOf(null)).toBeNull()
 })
 
-test('Hashita is the site theme (user, 2026-12-17)', () => {
-  expect(DEFAULT_THEME).toBe('hashita')
-})
-
-test("index.css's first-paint colours are the default theme's (no drift from palettes.ts)", () => {
+test("index.css's first paint is the default theme's (no drift from palettes.ts)", () => {
   const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
   const d = THEMES[DEFAULT_THEME]
   const expected: Record<string, string> = {
-    bg: d.bg, surface: d.surface, text: d.text, muted: d.muted,
-    accent: d.accent, 'on-accent': d.onAccent, secondary: d.secondary,
+    'bg-page': d.bgPage, ink: d.ink, 'ink-muted': d.inkMuted, 'color-primary': d.primary,
+    'color-secondary': d.secondary, 'color-tertiary': d.tertiary, 'primary-box-bg': d.boxBg,
+    'primary-box-ink': d.boxInk,
   }
-  for (const [name, value] of Object.entries(expected)) expect(css).toContain(`--theme-${name}: ${value};`)
+  for (const [name, value] of Object.entries(expected)) expect(css).toContain(`--${name}: ${value};`)
+})
+
+test("index.html paints the stored theme before the app loads (no fade from Violet), with palettes.ts's values", () => {
+  const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+  const json = html.match(/var paint = (\{[^\n]*\});/)
+  expect(json, 'index.html needs `var paint = {...};` in its first-paint script').not.toBeNull()
+  const paint = JSON.parse(json![1]) as Record<string, [string, string]>
+  expect(paint).toEqual(Object.fromEntries(Object.values(THEMES).map((t) => [t.name, [t.bgPage, t.ink]])))
+  expect(html.indexOf('var paint')).toBeLessThan(html.indexOf('src/main.tsx'))
+})
+
+test('the page colour only animates after the first theme is applied', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/segue.css'), 'utf8')
+  const body = css.match(/\n    body \{[^}]*\}/)![0]
+  expect(body).not.toMatch(/transition/)
+  expect(css).toMatch(/\.theme-ready body \{[^}]*transition: background-color/)
 })

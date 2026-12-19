@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+// The user asked for animations that don't feel laggy: anything that runs on its own (keyframes)
+// or follows the pointer across many elements may only change transform and opacity, which the
+// browser composites without layout or repaint.
+const css = readFileSync(resolve(__dirname, 'segue.css'), 'utf8')
+// One-shot, small effects that run once on a user's action (allowed to paint)
+const ONE_SHOT = new Set(['drawMelody', 'flashRing'])
+
+function keyframes(): [string, string][] {
+  const out: [string, string][] = []
+  const re = /@keyframes\s+([\w-]+)\s*\{/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(css))) {
+    let depth = 1
+    let i = re.lastIndex
+    while (depth > 0) {
+      if (css[i] === '{') depth++
+      else if (css[i] === '}') depth--
+      i++
+    }
+    out.push([m[1], css.slice(re.lastIndex, i - 1)])
+  }
+  return out
+}
+
+test('keyframes change only transform and opacity', () => {
+  const bad = keyframes()
+    .filter(([name]) => !ONE_SHOT.has(name))
+    .flatMap(([name, body]) =>
+      [...body.matchAll(/([a-z-]+)\s*:/g)].map((p) => p[1]).filter((p) => p !== 'transform' && p !== 'opacity').map((p) => `${name}: ${p}`),
+    )
+  expect(bad).toEqual([])
+})
+
+test('no blur filters (they repaint large areas); the navbar backdrop blur is static', () => {
+  const blurs = [...css.matchAll(/(^|[^-])filter:\s*blur\([^)]*\)/gm)].map((m) => m[0].trim())
+  expect(blurs).toEqual([])
+})
+
+test('transitions never animate filter, and bars grow by transform, not width', () => {
+  const transitions = [...css.matchAll(/transition:\s*([^;]+);/g)].map((m) => m[1])
+  expect(transitions.filter((t) => /\bfilter\b/.test(t))).toEqual([])
+  const fill = css.match(/\.part-bars \.fill \{[^}]*\}/)![0]
+  expect(fill).not.toMatch(/transition:[^;]*\bwidth\b/)
+  expect(fill).toMatch(/transition:[^;]*\btransform\b/)
+})

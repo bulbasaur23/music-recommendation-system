@@ -1,0 +1,83 @@
+import { screen, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw/http'
+import { BLUE_SKY_MATCHES, FOUR_SONGS, mapOut, recommendationsOut } from '@/test/fixtures'
+import { renderWithProviders } from '@/test/render'
+import { server } from '@/test/server'
+import { AnalysisSection } from './AnalysisSection'
+import { pickExample } from './exampleSong'
+
+const urls: URL[] = []
+function api(map: unknown, recs: unknown = BLUE_SKY_MATCHES, mapStatus = 200) {
+  urls.length = 0
+  server.use(
+    http.get('/api/map', () => HttpResponse.json(map as object, { status: mapStatus })),
+    http.get('/api/recommendations', ({ request }) => {
+      urls.push(new URL(request.url))
+      return HttpResponse.json(recs as object)
+    }),
+  )
+}
+
+test('pickExample: the first tour song, else the first song, else nothing', () => {
+  const songs = (tour: boolean[]) => mapOut(tour.map((t, i) => ({ id: i + 10, x: 0, y: 0, nearest: null, title: 't', artist: 'a', genre: null, tour: t }))).songs
+  expect(pickExample(songs([false, true, true]))).toBe(11)
+  expect(pickExample(songs([false, false]))).toBe(10)
+  expect(pickExample(songs([]))).toBeUndefined()
+})
+
+test('one song: the example, a map and its three closest matches', async () => {
+  api(FOUR_SONGS)
+  renderWithProviders(<AnalysisSection />)
+  const card = (await screen.findByRole('heading', { level: 3, name: 'One song' })).closest('article')!
+  expect(await within(card).findByText('Mr. Blue Sky')).toBeInTheDocument()
+  expect(within(card).getByRole('img', { name: /Mr\. Blue Sky and its three closest matches/ })).toBeInTheDocument()
+  const items = within(card).getAllByRole('listitem').map((li) => li.textContent)
+  expect(items).toEqual([
+    'Closest match: Golden Slumbers, The Beatles (45%)',
+    '2nd closest: Be Her, Ibeyi (44%)',
+    '3rd closest: Easy Lover, Philip Bailey (41%)',
+  ])
+})
+
+test('two songs: overall score and the six part bars', async () => {
+  api(FOUR_SONGS)
+  renderWithProviders(<AnalysisSection />)
+  const card = (await screen.findByRole('heading', { level: 3, name: 'Compare two songs' })).closest('article')!
+  expect(await within(card).findByText('Golden Slumbers')).toBeInTheDocument()
+  expect(within(card).getByText('45%')).toBeInTheDocument()
+  const bars = within(card).getByRole('list', { name: 'Similarity in each part' })
+  expect(within(bars).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'Timbre14%', 'Rhythm58%', 'Harmony42%', 'Dynamics85%', 'Genre30%', 'Overall sound40%',
+  ])
+})
+
+test("the example doesn't count as use", async () => {
+  api(FOUR_SONGS)
+  renderWithProviders(<AnalysisSection />)
+  await screen.findByText('Golden Slumbers')
+  expect(urls[0].searchParams.get('touch')).toBe('false')
+  expect(urls[0].searchParams.get('track_id')).toBe('1')
+})
+
+test('API down or starting: a plain message, nothing else breaks', async () => {
+  api({ error: 'starting', message: 'The server is starting.' }, BLUE_SKY_MATCHES, 503)
+  renderWithProviders(<AnalysisSection />)
+  expect(await screen.findByText("The example isn't available right now.")).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Analysis' })).toBeInTheDocument()
+})
+
+test('an empty catalog, or a song with no matches: nothing to show yet', async () => {
+  api(mapOut([]))
+  const first = renderWithProviders(<AnalysisSection />)
+  expect(await screen.findByText('No example to show yet.')).toBeInTheDocument()
+  first.unmount()
+  api(FOUR_SONGS, recommendationsOut([]))
+  renderWithProviders(<AnalysisSection />)
+  expect(await screen.findByText('No example to show yet.')).toBeInTheDocument()
+})
+
+test('while loading, says so', () => {
+  api(FOUR_SONGS)
+  renderWithProviders(<AnalysisSection />)
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the example…')
+})

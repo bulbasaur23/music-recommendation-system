@@ -1,14 +1,27 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* Self-hosted type: Bricolage Grotesque (display), Atkinson Hyperlegible (text) */
-@import "@fontsource-variable/bricolage-grotesque";
-@import "@fontsource/atkinson-hyperlegible/400.css";
-@import "@fontsource/atkinson-hyperlegible/700.css";
+@import "./styles/segue.css";
+/* Self-hosted type (no font requests to Google): Playfair Display (SEGUE), Belleza (labels,
+   nav, buttons), Cormorant Garamond (text), Caveat (the hero's handwritten notes) */
+@import "@fontsource/playfair-display/400.css";
+@import "@fontsource/playfair-display/500.css";
+@import "@fontsource/playfair-display/400-italic.css";
+@import "@fontsource/belleza/400.css";
+@import "@fontsource/cormorant-garamond/300.css";
+@import "@fontsource/cormorant-garamond/400.css";
+@import "@fontsource/cormorant-garamond/600.css";
+@import "@fontsource/cormorant-garamond/300-italic.css";
+@import "@fontsource/caveat/400.css";
+@import "@fontsource/caveat/600.css";
 
 @theme inline {
-  --font-heading: 'Bricolage Grotesque Variable', ui-sans-serif, sans-serif;
-  --font-sans: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-label: 'Belleza', ui-sans-serif, sans-serif;
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-hand: 'Caveat', cursive;
+  --font-heading: var(--font-display);
+  --font-sans: var(--font-serif);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -27,7 +40,7 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --color-link: var(--theme-secondary);
+  --color-link: var(--ink);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -38,39 +51,45 @@
 }
 
 /*
- * The theme's colours arrive as --theme-* variables, set on <html> by ThemeProvider
- * from src/theme/palettes.ts (the one source of truth). The values below are Hashita's
- * (the default theme),
- * so the first paint before the script runs is already on-theme.
+ * The theme's colours arrive as the prototype's CSS variables (--bg-page, --ink, ...), set on
+ * <html> by ThemeProvider from src/theme/palettes.ts (the one source of truth). The values
+ * below are Violet's (the default theme), so the first paint before the script runs is
+ * already on-theme; palettes.test.ts fails if they drift.
  */
 :root {
   color-scheme: dark;
-  --theme-bg: #151419;
-  --theme-surface: #1e2a73;
-  --theme-text: #f8e9d1;
-  --theme-muted: #c2b6a2;
-  --theme-accent: #d0a85f;
-  --theme-on-accent: #151419;
-  --theme-secondary: #8b5499;
+  --bg-page: #231a52;
+  --ink: #f5f4ef;
+  --ink-muted: #bebbc6;
+  --color-primary: #3d2f8b;
+  --color-secondary: #a5a792;
+  --color-tertiary: #c19c74;
+  --primary-box-bg: #3d2f8b;
+  --primary-box-ink: #f5f4ef;
+  --primary-box-border: #c19c74;
+  --sleeve-frame-bg: #c19c74;
+  --sleeve-paper-bg: #f8f6f0;
+  --sleeve-ink: #1f1552;
+  --sleeve-muted: #463980;
 
-  --background: var(--theme-bg);
-  --foreground: var(--theme-text);
-  --card: var(--theme-surface);
-  --card-foreground: var(--theme-text);
-  --popover: var(--theme-surface);
-  --popover-foreground: var(--theme-text);
-  --primary: var(--theme-accent);
-  --primary-foreground: var(--theme-on-accent);
-  --secondary: var(--theme-surface);
-  --secondary-foreground: var(--theme-text);
-  --muted: var(--theme-surface);
-  --muted-foreground: var(--theme-muted);
-  --accent: color-mix(in oklab, var(--theme-surface) 80%, var(--theme-text));
-  --accent-foreground: var(--theme-text);
-  --destructive: #ff8a80;
-  --border: color-mix(in oklab, var(--theme-text) 22%, transparent);
-  --input: color-mix(in oklab, var(--theme-text) 28%, transparent);
-  --ring: var(--theme-accent);
+  --background: var(--bg-page);
+  --foreground: var(--ink);
+  --card: var(--sleeve-paper-bg);
+  --card-foreground: var(--sleeve-ink);
+  --popover: var(--sleeve-paper-bg);
+  --popover-foreground: var(--sleeve-ink);
+  --primary: var(--primary-box-bg);
+  --primary-foreground: var(--primary-box-ink);
+  --secondary: var(--color-secondary);
+  --secondary-foreground: var(--sleeve-ink);
+  --muted: color-mix(in oklab, var(--bg-page) 85%, var(--ink));
+  --muted-foreground: var(--ink-muted);
+  --accent: color-mix(in oklab, var(--bg-page) 80%, var(--ink));
+  --accent-foreground: var(--ink);
+  --destructive: #8b2f3d;
+  --border: color-mix(in oklab, var(--ink) 22%, transparent);
+  --input: color-mix(in oklab, var(--ink) 28%, transparent);
+  --ring: var(--color-tertiary);
   --radius: 0.625rem;
 }
 
@@ -88,9 +107,9 @@
     @apply font-heading;
     text-wrap: balance;
   }
-  /* Keyboard focus is always visible, in the accent colour */
+  /* Keyboard focus is always visible */
   :focus-visible {
-    outline: 2px solid var(--theme-accent);
+    outline: 2px solid var(--color-tertiary);
     outline-offset: 2px;
   }
 }

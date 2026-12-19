@@ -4,7 +4,24 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Song map: find songs that sound alike</title>
+    <title>Segue: find songs that sound alike</title>
+    <script>
+      // First paint in the visitor's theme, before the app loads (no fade from the default).
+      // Values must equal palettes.ts (a test checks); ThemeProvider sets everything else.
+      (function () {
+        var paint = {"olive":["#efefe9","#3d2f8b"],"cinnamon":["#f4eae0","#3d2f8b"],"violet":["#231a52","#f5f4ef"]};
+        var name = new URLSearchParams(location.search).get('theme');
+        if (!name || !Object.prototype.hasOwnProperty.call(paint, name)) {
+          try { name = localStorage.getItem('segue-theme'); } catch (e) { name = null; }
+        }
+        if (!name || !Object.prototype.hasOwnProperty.call(paint, name)) return;
+        var root = document.documentElement;
+        root.dataset.theme = name;
+        root.style.setProperty('--bg-page', paint[name][0]);
+        root.style.setProperty('--ink', paint[name][1]);
+        root.style.colorScheme = name === 'violet' ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
