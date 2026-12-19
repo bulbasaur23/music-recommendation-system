@@ -2495,3 +2495,29 @@
   /* Closing waits 0.3 s, so a pointer crossing empty space on its way to the link still makes it */
   .rec-row:not(:hover, .pinned) .rec-sleeve-slideout { visibility: hidden; transition: transform 0.58s cubic-bezier(0.19, 1, 0.22, 1) 0.3s, opacity 0.42s ease 0.3s, visibility 0s linear 0.72s; }
 }
+
+/* Comparison sheet charts (stage 4): colours from the theme only; your song = --chart-you,
+   the match = --chart-match, text in the sheet's inks */
+@layer components {
+  .sheet-chart { margin: 0; color: var(--sleeve-ink); }
+  .sheet-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .sheet-chart .ring, .sheet-chart .spoke, .sheet-chart .baseline { fill: none; stroke: var(--sleeve-muted); stroke-opacity: 0.3; stroke-width: 1; }
+  .sheet-chart .axis-label { fill: var(--sleeve-muted); font-family: 'Belleza', sans-serif; font-size: 11px; letter-spacing: 0.04em; }
+  .sheet-chart .axis-values { fill: var(--sleeve-ink); font-family: 'Cormorant Garamond', Georgia, serif; font-size: 13px; font-weight: 600; }
+  .sheet-chart .shape { stroke-width: 2; stroke-linejoin: round; fill-opacity: 0.14; }
+  .sheet-chart .you { fill: var(--chart-you); stroke: var(--chart-you); }
+  .sheet-chart .match { fill: var(--chart-match); stroke: var(--chart-match); }
+  .sheet-chart .vertex { stroke: var(--sleeve-paper-bg); stroke-width: 2; }
+  .sheet-chart .bar { stroke: none; }
+  .chart-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin-top: 0.6rem; font-size: 0.85rem; color: var(--sleeve-ink); }
+  .chart-legend .key { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .chart-legend .key::before { content: ''; width: 0.8rem; height: 0.8rem; border-radius: 2px; }
+  .chart-legend .key.you::before { background: var(--chart-you); }
+  .chart-legend .key.match::before { background: var(--chart-match); }
+  .chart-note { flex-basis: 100%; margin: 0.4rem 0 0; font-size: 0.8rem; color: var(--sleeve-muted); }
+  .sheet-table { width: 100%; margin-top: 1rem; border-collapse: collapse; font-size: 0.88rem; color: var(--sleeve-ink); }
+  .sheet-table caption { text-align: left; font-family: 'Belleza', sans-serif; letter-spacing: 0.06em; font-size: 0.8rem; color: var(--sleeve-muted); padding-bottom: 0.35rem; }
+  .sheet-table th, .sheet-table td { text-align: left; padding: 0.4rem 0.5rem 0.4rem 0; border-bottom: 1px solid color-mix(in srgb, var(--sleeve-muted) 25%, transparent); vertical-align: top; }
+  .sheet-table thead th { font-weight: 600; }
+  .sheet-table tbody th { font-weight: 400; color: var(--sleeve-muted); }
+}
