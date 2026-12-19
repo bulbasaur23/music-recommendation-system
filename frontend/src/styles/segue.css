@@ -2591,4 +2591,6 @@
   }
 }
 
+@layer components {
   .compare-button { margin-top: 1rem; }
+}
