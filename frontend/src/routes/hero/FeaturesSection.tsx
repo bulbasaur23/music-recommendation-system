@@ -105,15 +105,15 @@ function FeatureCard({ feature, index, revealed }: { feature: Feature; index: nu
     </div>
   )
   return (
-    <article
-      role="listitem"
+    <div
+      role="listitem" // an <article> may not be a list item (axe: aria-allowed-role)
       className={`feature-row ${side}${revealed ? ' in-view' : ''}${open ? ' open' : ''}`}
       id={`feature-${n}`}
       data-cursor={feature.tag.toUpperCase()}
       data-index={index}
     >
       {side === 'row-left' ? [number, group] : [group, number]}
-    </article>
+    </div>
   )
 }
 
