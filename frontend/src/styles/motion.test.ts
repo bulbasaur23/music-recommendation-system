@@ -53,3 +53,13 @@ test('transitions never animate filter, and bars grow by transform, not width', 
 test('reduced motion also turns off smooth scrolling', () => {
   expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*html\s*\{\s*scroll-behavior:\s*auto/)
 })
+
+test('a match card stays reachable on the way from the bar to its link (user, 2026-12-19)', () => {
+  // the 20 px gap between the bar and the card is bridged, so the row keeps its hover
+  expect(css).toMatch(/\.rec-sleeve-slideout::before\s*\{[^}]*content:\s*''[^}]*left:\s*-\d+px/)
+  // closing waits 0.3 s, and only visibility (not pointer-events) makes a closed card unreachable
+  const closing = css.match(/\.rec-row:not\(:hover, \.pinned\) \.rec-sleeve-slideout \{([^}]*)\}/)?.[1] ?? ''
+  expect(closing).toMatch(/opacity [\d.]+s ease 0\.3s/)
+  expect(closing).toMatch(/visibility 0s linear 0\.\d+s/)
+  expect(css).toMatch(/\.rec-sleeve-slideout \{ pointer-events: auto; \}/)
+})

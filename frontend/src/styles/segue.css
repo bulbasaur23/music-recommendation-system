@@ -2488,5 +2488,10 @@
 
 @layer components {
   /* A closed sleeve is out of the tab order and invisible (it fades, then hides) */
-  .rec-row:not(:hover, .pinned) .rec-sleeve-slideout { visibility: hidden; transition: transform 0.58s cubic-bezier(0.19, 1, 0.22, 1), opacity 0.42s ease, visibility 0s linear 0.42s; }
+  /* The card is reachable whenever it's visible; a hidden card ignores the mouse by visibility */
+  .rec-sleeve-slideout { pointer-events: auto; }
+  /* Bridges the 20 px gap to the bar, so moving from the bar to the card keeps the row hovered */
+  .rec-sleeve-slideout::before { content: ''; position: absolute; top: -2px; bottom: -2px; left: -30px; width: 30px; }
+  /* Closing waits 0.3 s, so a pointer crossing empty space on its way to the link still makes it */
+  .rec-row:not(:hover, .pinned) .rec-sleeve-slideout { visibility: hidden; transition: transform 0.58s cubic-bezier(0.19, 1, 0.22, 1) 0.3s, opacity 0.42s ease 0.3s, visibility 0s linear 0.72s; }
 }
