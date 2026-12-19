@@ -5,6 +5,7 @@ import { FOUR_SONGS, profileOut, songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
 import { server } from '@/test/server'
 import { AnalysisSheet, type SheetPair } from './AnalysisSheet'
+import { tabStops } from './tabStops'
 
 const you: SongOut = { ...songOut(1, 'Mr. Blue Sky', 'Electric Light Orchestra', [0.2, 0.3]), track_view_url: 'https://music.apple.com/song/1' }
 const match: SongOut = songOut(2, 'Golden Slumbers', 'The Beatles', [0.6, 0.5])
@@ -100,4 +101,13 @@ test('Esc still closes after a click on a part of the sheet that takes no focus'
   expect(document.activeElement).toBe(document.body)
   fireEvent.keyDown(document.body, { key: 'Escape' })
   expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+test('the Tab trap counts only what Tab can reach: unselected tab buttons are left out (review item 11)', () => {
+  setup()
+  const stops = tabStops(screen.getByRole('dialog'))
+  expect(stops.length).toBeGreaterThan(0)
+  expect(stops.filter((el) => el.getAttribute('tabindex') === '-1')).toEqual([])
+  expect(stops).toContain(screen.getByRole('tab', { name: 'Comparison' }))
+  expect(stops).not.toContain(screen.getByRole('tab', { name: 'Facts' }))
 })

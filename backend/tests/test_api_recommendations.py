@@ -195,3 +195,32 @@ def test_profile_tolerates_missing_raw_keys(api, db_session_factory):
     assert profile["chroma"] == [] and profile["key"] is None and profile["genres"] == []
     assert profile["seconds_analysed"] is None
     assert len(profile["traits"]) == 6
+
+
+def test_the_answer_names_the_map_layout_its_points_come_from(api, db_session_factory):
+    """Review item 8: the page fetches the map again when its copy is older than this."""
+    from tests.test_api_map import lay_out
+
+    ids = lay_out(db_session_factory, 10)
+    api.app.state.services.index.load()
+    body = api.get(URL, params={"track_id": ids[0], "k": 3}).json()
+    map_body = api.get("/api/map").json()
+    assert body["map_computed_at"] is not None
+    assert body["map_computed_at"] == map_body["computed_at"]
+
+
+def test_no_layout_yet_means_no_map_time(api, catalog):
+    body = api.get(URL, params={"track_id": catalog[0], "k": 2}).json()
+    assert body["map_computed_at"] is None
+
+
+def test_an_analysis_reads_its_groups_and_profile_in_one_go(api, catalog):
+    """Review item 10: expiring between two reads must not drop the profile."""
+    services = api.app.state.services
+    times = iter([0.0, 3599.0])  # put; then the first read, a second before expiry
+    services.cache = AnalysisCache(3600, 500, clock=lambda: next(times, 3601.0))
+    analysis_id = services.cache.put(
+        fake_features(seed=3).groups, raw={**RAW_SAMPLE, "key": "D minor"}
+    )
+    body = api.get(URL, params={"analysis_id": analysis_id, "k": 2}).json()
+    assert body["query_profile"]["key"] == "D minor"

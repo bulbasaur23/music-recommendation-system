@@ -33,19 +33,26 @@ export function HeroSection() {
 
   // The title drifts a little as the page scrolls: one transform per frame at most
   useEffect(() => {
-    if (reduce) return
-    let queued = false
+    const el = title.current
+    if (reduce || !el) return
+    let frame = 0
+    let live = true
     const onScroll = () => {
-      if (queued) return
-      queued = true
-      requestAnimationFrame(() => {
-        queued = false
-        if (title.current && window.scrollY < window.innerHeight)
-          title.current.style.transform = `translate3d(0, ${window.scrollY * 0.12}px, 0)`
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (live && window.scrollY < window.innerHeight) el.style.transform = `translate3d(0, ${window.scrollY * 0.12}px, 0)`
       })
     }
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    return () => {
+      // Reduced motion turned on (or the page left) mid-scroll: drop the queued frame
+      // and put the title back where it belongs
+      live = false
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+      el.style.transform = ''
+    }
   }, [reduce])
 
   return (

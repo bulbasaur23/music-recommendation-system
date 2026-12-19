@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useMap, useRecommendations } from '@/api/hooks'
+import { useMap, useMapCatchUp, useRecommendations } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
 import { MiniMap } from '@/map/MiniMap'
@@ -37,6 +37,7 @@ export function AnalysisSection() {
   const songs = map.data?.songs
   const exampleId = songs ? pickExample(songs) : undefined
   const recs = useRecommendations(exampleId === undefined ? undefined : { trackId: exampleId }, { k: 3, touch: false })
+  useMapCatchUp(recs.data?.map_computed_at) // matches placed on a newer layout: fetch that map
   // Same objects between renders, so the mini map draws once per change, not on every render
   const exampleAt = useMemo(() => {
     const i = songs && exampleId !== undefined ? songs.id.indexOf(exampleId) : -1
@@ -103,7 +104,7 @@ export function AnalysisSection() {
           )}
           {comparing && recs.data.query_profile && closest.profile && (
             <AnalysisSheet
-              pair={{ you: example, youProfile: recs.data.query_profile, match: closest.song, matchProfile: closest.profile, score: closest.score, breakdown: closest.breakdown, rank: 0 }}
+              pair={{ you: example, youProfile: recs.data.query_profile, match: closest.song, matchProfile: closest.profile, score: closest.score, breakdown: closest.breakdown, rank: 0, layout: recs.data.map_computed_at }}
               onClose={() => setComparing(false)}
             />
           )}

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useMap } from '@/api/hooks'
+import { useMap, useMapCatchUp } from '@/api/hooks'
 import type { ProfileOut, SongOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
 import { MiniMap } from '@/map/MiniMap'
@@ -10,6 +10,7 @@ import { FactsTable } from './FactsTable'
 import { PitchChart } from './PitchChart'
 import { RadarChart } from './RadarChart'
 import { SheetTabs } from './SheetTabs'
+import { tabStops } from './tabStops'
 
 /** Your song and one of its matches, with what the analysis measured in both. */
 export type SheetPair = {
@@ -20,15 +21,14 @@ export type SheetPair = {
   score: number
   breakdown: Record<string, number>
   rank: number // 0 = closest match
+  layout?: string | null // the map layout the two map points come from
 }
-
-const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /** Keep Tab and Shift+Tab inside the sheet (wrapping at the ends). */
 function trapTab(e: KeyboardEvent) {
   const sheet = document.querySelector<HTMLElement>('.analysis-sheet')
   if (!sheet) return
-  const items = Array.from(sheet.querySelectorAll<HTMLElement>(FOCUSABLE))
+  const items = tabStops(sheet)
   if (!items.length) return
   const first = items[0]
   const last = items[items.length - 1]
@@ -42,8 +42,9 @@ function trapTab(e: KeyboardEvent) {
   }
 }
 
-function PairMap({ you, match }: { you: SongOut; match: SongOut }) {
+function PairMap({ you, match, layout }: { you: SongOut; match: SongOut; layout?: string | null }) {
   const map = useMap()
+  useMapCatchUp(layout)
   const missing = [you, match].filter((s) => !s.map)
   if (missing.length) return <p className="chart-note">{missing.map((s) => `${s.title} isn't on the map yet.`).join(' ')}</p>
   if (map.isPending) return <p className="chart-note">Loading the map…</p>
@@ -140,7 +141,7 @@ export function AnalysisSheet({ pair, onClose }: { pair: SheetPair; onClose(): v
             { label: 'Comparison', render: () => <RadarChart {...charts} /> },
             { label: 'Pitch profile', render: () => <PitchChart {...charts} /> },
             { label: 'Six parts', render: () => <PartBars breakdown={pair.breakdown} /> },
-            { label: 'Map', render: () => <PairMap you={pair.you} match={pair.match} /> },
+            { label: 'Map', render: () => <PairMap you={pair.you} match={pair.match} layout={pair.layout} /> },
             { label: 'Facts', render: () => <FactsTable {...charts} /> },
           ]}
         />

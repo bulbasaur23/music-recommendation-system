@@ -73,3 +73,29 @@ test('turning on reduced motion mid-fade leaves the note fully visible', () => {
   expect(note()).toHaveTextContent(STEPS[2].title)
   expect(note()).toHaveStyle({ opacity: '1' })
 })
+
+test('turning on reduced motion mid-scroll puts the title back and drops the queued frame (review item 7)', () => {
+  const frames: FrameRequestCallback[] = []
+  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb))
+  Object.defineProperty(window, 'scrollY', { value: 200, configurable: true })
+  try {
+    const view = renderWithProviders(<HeroSection />)
+    const title = screen.getByRole('heading', { level: 1 })
+    act(() => {
+      window.dispatchEvent(new Event('scroll'))
+    })
+    act(() => frames.splice(0).forEach((f) => f(0)))
+    expect(title.style.transform).toBe('translate3d(0, 24px, 0)')
+    act(() => {
+      window.dispatchEvent(new Event('scroll')) // queues another frame
+    })
+    setMatchMedia({ '(prefers-reduced-motion: reduce)': true })
+    view.rerender(<HeroSection />)
+    expect(title.style.transform).toBe('')
+    act(() => frames.splice(0).forEach((f) => f(0))) // frames queued before the switch
+    expect(title.style.transform).toBe('')
+  } finally {
+    raf.mockRestore()
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+  }
+})

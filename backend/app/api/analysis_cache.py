@@ -59,6 +59,11 @@ class AnalysisCache:
                 return None
             return entry
 
+    def entry(self, analysis_id: str) -> _Entry | None:
+        """Groups, raw and song of one live analysis, read together (they can't expire
+        between two reads)."""
+        return self._live(analysis_id)
+
     def get(self, analysis_id: str) -> dict[str, np.ndarray] | None:
         entry = self._live(analysis_id)
         return entry.groups if entry else None

@@ -38,6 +38,8 @@ export function SearchHero({ status, onPick, children }: { status: Status; onPic
 
   function pick(option: Option | undefined) {
     if (!option?.song) return
+    submits.current++ // a Search still waiting for its answer must not pick over this
+    setWaiting(false)
     setOpen(false)
     setActive(-1)
     onPick(option.song)
@@ -53,7 +55,8 @@ export function SearchHero({ status, onPick, children }: { status: Status; onPic
         return
       }
       const step = e.key === 'ArrowDown' ? 1 : -1
-      setActive((i) => (i + step + options.length) % options.length)
+      // Nothing highlighted yet: ↓ goes to the first song, ↑ to the last
+      setActive((i) => (i < 0 ? (step > 0 ? 0 : options.length - 1) : (i + step + options.length) % options.length))
     } else if (e.key === 'Enter' && showList && active >= 0) {
       e.preventDefault()
       pick(options[active])
