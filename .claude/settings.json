@@ -1,4 +1,15 @@
 {
+  "enabledPlugins": {
+    "emil@emilkowalski": true
+  },
+  "extraKnownMarketplaces": {
+    "emilkowalski": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/emilkowalski/skills.git"
+      }
+    }
+  },
   "hooks": {
     "Stop": [
       {
