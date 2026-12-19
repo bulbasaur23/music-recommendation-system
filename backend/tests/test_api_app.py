@@ -168,3 +168,9 @@ def test_song_routes_say_unavailable_while_loading_keeps_failing(db_engine):
         response = client.get("/api/search", params={"q": "hello"})
     assert response.status_code == 503
     assert response.json()["error"] == "unavailable"
+
+
+def test_preview_refresh_route_is_gone(api):
+    """The site plays no audio (user, 2026-12-19), so nothing repairs preview links."""
+    paths = api.get("/openapi.json").json()["paths"]
+    assert not any(path.startswith("/api/tracks") for path in paths)

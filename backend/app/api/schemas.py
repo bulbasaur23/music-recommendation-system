@@ -51,10 +51,6 @@ class RecommendationsOut(BaseModel):
     query: SongOut | None = None  # the catalog song asked about (None for an analysis)
 
 
-class PreviewOut(BaseModel):
-    preview_url: str | None
-
-
 class MapSongs(BaseModel):
     """One list per field, same order (a column layout: about half the size of a list
     of objects for 3,000 songs, because the keys aren't repeated)."""
