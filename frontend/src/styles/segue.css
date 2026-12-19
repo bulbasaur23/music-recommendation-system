@@ -2645,3 +2645,20 @@
     .color-choice-btn { padding: 0.28rem 0.45rem; }
   }
 }
+
+/* Stage 6: the match staff (src/components/MatchStaff.tsx), drawn on paper. */
+@layer components {
+  .match-staff { display: block; width: 100%; height: auto; color: var(--sleeve-ink); overflow: visible; }
+  .staff-line { stroke: var(--sleeve-muted); stroke-width: 1.2; opacity: 0.5; }
+  .staff-stem { stroke: currentColor; stroke-width: 2; }
+  .staff-head { fill: var(--sleeve-paper-bg); stroke: currentColor; stroke-width: 2.2; transition: fill 0.2s ease, stroke-width 0.15s ease; }
+  .staff-hit { fill: transparent; }
+  .staff-note { cursor: none; outline: none; }
+  .staff-note[data-closest] .staff-head { fill: var(--chart-match); stroke: var(--chart-match); }
+  .staff-note[data-closest] .staff-stem { stroke: var(--chart-match); }
+  .staff-note[aria-current="true"] .staff-head { stroke-width: 4; }
+  .staff-note:focus-visible .staff-head { stroke: var(--chart-you); stroke-width: 4.5; }
+  @media (hover: hover) and (pointer: fine) {
+    .staff-note:hover .staff-head { stroke-width: 3.5; }
+  }
+}
