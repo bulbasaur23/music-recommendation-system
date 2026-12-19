@@ -2655,9 +2655,10 @@
 
 /* Switch hints and songs to try (Task 10 stage 5) */
 @layer components {
-  .switch-row { align-items: flex-start; }
-  .switch-row .switch-label { flex-basis: 100%; margin-bottom: 0.1rem; }
-  .switch-item { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; width: 6.9rem; }
+  /* An even grid, so a narrow window never leaves one switch alone on a row */
+  .switch-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; }
+  .switch-row .switch-label { grid-column: 1 / -1; margin-bottom: 0.1rem; }
+  .switch-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; min-width: 0; }
   .switch-hint { font-size: 0.72rem; line-height: 1.35; color: var(--ink-muted); }
 
   .try-songs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; max-width: 760px; margin-top: 0.6rem; padding: 0 0.4rem; box-sizing: border-box; }
@@ -2668,7 +2669,6 @@
   }
   .try-songs .try-chip:hover, .try-songs .try-chip:focus-visible { background-color: transparent; color: var(--ink); border-color: var(--ink); }
 
-  @media (max-width: 40rem) {
-    .switch-item { width: calc(50% - 0.3rem); }
-  }
+  @media (max-width: 52rem) { .switch-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 40rem) { .switch-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 }

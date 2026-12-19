@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { messageFor } from '@/api/errors'
@@ -58,18 +58,30 @@ export default function SearchPage() {
     resetUpload()
   }, [chosen, resetAnalysis, resetUpload])
 
-  const toResults = () => document.getElementById('results')?.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  const scrollToResults = () => document.getElementById('results')?.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  // Scroll once the chosen song's matches (or its error) are on the page: started while
+  // they load, the page is still short and changing, and the browser stops short of them.
+  const scrollFor = useRef<string | null>(null)
+  const toResults = (key: string) => {
+    scrollFor.current = key
+  }
+  const settled = (!!recs.data && !recs.isPlaceholderData) || recs.isError
+  useEffect(() => {
+    if (scrollFor.current === null || scrollFor.current !== chosen || !settled) return
+    scrollFor.current = null
+    document.getElementById('results')?.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  }, [chosen, settled, reduce])
 
   function showSong(trackId: number) {
     if (trackId === songId && !analysis) {
-      toResults() // already shown: no new step in the history
+      scrollToResults() // already shown: no new step in the history
       return
     }
     setParams((p) => {
       p.set('song', String(trackId))
       return p
     })
-    toResults()
+    toResults(`s:${trackId}`)
   }
 
   /** Show an analysis that isn't stored: it has no id for the address, so it goes in this
@@ -82,7 +94,7 @@ export default function SearchPage() {
       },
       { state: { analysis: kept } },
     )
-    toResults()
+    toResults(`a:${kept.id}`)
   }
 
   function runAnalysis(song: SongOut) {

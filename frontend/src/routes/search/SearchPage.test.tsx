@@ -589,3 +589,30 @@ test('while the map is missing, the same words without the count', async () => {
     ),
   ).toBeInTheDocument()
 })
+
+test('the page scrolls to the matches once they are on the page, not while they load (stage 5 browser pass)', async () => {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  api(async () => {
+    await gate
+    return HttpResponse.json(TEN)
+  })
+  server.use(http.get('/api/map', () => HttpResponse.json(TOUR_MAP)))
+  const seen: string[] = []
+  const into = vi.fn(function (this: Element) {
+    seen.push(document.querySelectorAll('.recommendations-list > li').length ? 'matches shown' : 'still loading')
+  })
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = into
+  try {
+    renderWithProviders(<App />, { route: '/search' })
+    const group = await screen.findByRole('group', { name: 'Songs to try' })
+    fireEvent.click(within(group).getAllByRole('button')[0])
+    await act(() => new Promise((r) => setTimeout(r, 30)))
+    expect(seen).toEqual([]) // nothing yet: the matches are still loading
+    await act(async () => release())
+    await waitFor(() => expect(seen).toEqual(['matches shown']))
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+})
