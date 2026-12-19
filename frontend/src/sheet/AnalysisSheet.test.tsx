@@ -93,3 +93,11 @@ test('map tab with both points draws the map', async () => {
   fireEvent.click(screen.getByRole('tab', { name: 'Map' }))
   expect(await screen.findByRole('img', { name: 'Song map: Mr. Blue Sky and Golden Slumbers' })).toBeInTheDocument()
 })
+
+test('Esc still closes after a click on a part of the sheet that takes no focus', () => {
+  const { onClose } = setup()
+  ;(document.activeElement as HTMLElement).blur() // e.g. a click on the title: focus falls to <body>
+  expect(document.activeElement).toBe(document.body)
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(onClose).toHaveBeenCalledTimes(1)
+})

@@ -132,3 +132,11 @@ test('"Compare these two" opens the same sheet with the example pair', async () 
   fireEvent.keyDown(dialog, { key: 'Escape' })
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+test('the hero sheet links song A to Apple Music when Apple gives a link', async () => {
+  const query = { ...BLUE_SKY_MATCHES.results[0].song, track_id: 1, title: 'Mr. Blue Sky', track_view_url: 'https://music.apple.com/song/a' }
+  api(FOUR_SONGS, { ...BLUE_SKY_MATCHES, query })
+  renderWithProviders(<AnalysisSection />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Compare these two' }))
+  expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Open Mr. Blue Sky in Apple Music' })).toHaveAttribute('href', 'https://music.apple.com/song/a')
+})

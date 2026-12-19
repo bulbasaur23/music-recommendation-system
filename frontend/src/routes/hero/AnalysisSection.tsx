@@ -50,7 +50,7 @@ export function AnalysisSection() {
   else if (!songs || exampleId === undefined || !recs.data?.results.length) body = <Message>No example to show yet.</Message>
   else {
     const i = songs.id.indexOf(exampleId)
-    const example: SongOut = {
+    const built: SongOut = {
       track_id: exampleId,
       itunes_track_id: 0,
       title: songs.title[i],
@@ -62,6 +62,8 @@ export function AnalysisSection() {
       track_view_url: null,
       map: exampleAt ?? null,
     }
+    // The answer's own record of the song has its Apple Music link; the map gives the rest
+    const example: SongOut = recs.data.query ? { ...recs.data.query, map: exampleAt ?? recs.data.query.map } : built
     const matches = recs.data.results
     const closest = matches[0]
     body = (

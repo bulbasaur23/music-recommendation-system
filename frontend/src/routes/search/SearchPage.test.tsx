@@ -290,3 +290,32 @@ test('an analysed song (not stored) opens the sheet with its in-memory profile',
   fireEvent.click(within(dialog).getByRole('tab', { name: 'Facts' }))
   expect(within(dialog).getByText('D minor')).toBeInTheDocument()
 })
+
+function BackButton() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      History back
+    </button>
+  )
+}
+
+test('after leaving, coming back to the same entry does not reopen the sheet', async () => {
+  api()
+  renderWithProviders(
+    <>
+      <App />
+      <GoElsewhere />
+      <BackButton />
+    </>,
+    { route: '/search?song=1' },
+  )
+  const items = await rows()
+  fireEvent.click(within(items[1]).getAllByRole('button')[0])
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Elsewhere', hidden: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'History back' }))
+  await rows()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

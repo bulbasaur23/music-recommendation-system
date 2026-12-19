@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useMap } from '@/api/hooks'
 import type { ProfileOut, SongOut } from '@/api/types'
@@ -23,6 +23,24 @@ export type SheetPair = {
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Keep Tab and Shift+Tab inside the sheet (wrapping at the ends). */
+function trapTab(e: KeyboardEvent) {
+  const sheet = document.querySelector<HTMLElement>('.analysis-sheet')
+  if (!sheet) return
+  const items = Array.from(sheet.querySelectorAll<HTMLElement>(FOCUSABLE))
+  if (!items.length) return
+  const first = items[0]
+  const last = items[items.length - 1]
+  const inside = sheet.contains(document.activeElement)
+  if (e.shiftKey && (document.activeElement === first || !inside)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+    e.preventDefault()
+    first.focus()
+  }
+}
 
 function PairMap({ you, match }: { you: SongOut; match: SongOut }) {
   const map = useMap()
@@ -58,6 +76,10 @@ function Song({ song, who }: { song: SongOut; who: 'you' | 'match' }) {
 export function AnalysisSheet({ pair, onClose }: { pair: SheetPair; onClose(): void }) {
   const sheet = useRef<HTMLDivElement>(null)
   const close = useRef<HTMLButtonElement>(null)
+  const closeSheet = useRef(onClose)
+  useEffect(() => {
+    closeSheet.current = onClose
+  })
   const title = `${pair.you.title} and ${pair.match.title}`
 
   useEffect(() => {
@@ -72,38 +94,27 @@ export function AnalysisSheet({ pair, onClose }: { pair: SheetPair; onClose(): v
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     close.current?.focus()
+    // On the document, not the dialog: a click on text inside the sheet drops focus to <body>
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        closeSheet.current()
+      } else if (e.key === 'Tab') trapTab(e)
+    }
+    document.addEventListener('keydown', onKey)
     return () => {
+      document.removeEventListener('keydown', onKey)
       for (const el of made) el.removeAttribute('inert')
       document.body.style.overflow = overflow
       if (opener?.isConnected) opener.focus()
     }
   }, [])
 
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.stopPropagation()
-      onClose()
-      return
-    }
-    if (e.key !== 'Tab' || !sheet.current) return
-    const items = Array.from(sheet.current.querySelectorAll<HTMLElement>(FOCUSABLE))
-    if (!items.length) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (e.shiftKey && (document.activeElement === first || !sheet.current.contains(document.activeElement))) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
-
   const charts = { you: pair.youProfile, match: pair.matchProfile, youName: pair.you.title, matchName: pair.match.title }
   return createPortal(
     <div className="sheet-layer">
       <div className="sheet-backdrop" aria-hidden="true" onClick={onClose} />
-      <div ref={sheet} className="analysis-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onKeyDown={onKeyDown}>
+      <div ref={sheet} className="analysis-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <header className="sheet-header">
           <div className="sheet-heading">
             <span className="sheet-eyebrow">{RANKS[pair.rank] ?? 'Match'}</span>

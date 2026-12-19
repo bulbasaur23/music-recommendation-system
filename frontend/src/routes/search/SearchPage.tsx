@@ -32,6 +32,7 @@ export default function SearchPage() {
   const analyze = useAnalyzeItunes()
   // The open sheet belongs to the address it was opened at: Back or a link closes it
   const [sheet, setSheet] = useState<{ pair: SheetPair; at: string } | null>(null)
+  if (sheet && sheet.at !== location.key) setSheet(null) // left its page: gone for good
   const target = analysis ? { analysisId: analysis.id } : songId !== undefined ? { trackId: songId } : undefined
   const recs = useRecommendations(target, { groups: partsParam === null ? undefined : parts })
 

@@ -58,8 +58,16 @@ test('a match card stays reachable on the way from the bar to its link (user, 20
   // the 20 px gap between the bar and the card is bridged, so the row keeps its hover
   expect(css).toMatch(/\.rec-sleeve-slideout::before\s*\{[^}]*content:\s*''[^}]*left:\s*-\d+px/)
   // closing waits 0.3 s, and only visibility (not pointer-events) makes a closed card unreachable
-  const closing = css.match(/\.rec-row:not\(:hover, \.pinned\) \.rec-sleeve-slideout \{([^}]*)\}/)?.[1] ?? ''
+  const closing = css.match(/^\s*\.rec-row:not\(:hover, \.pinned\) \.rec-sleeve-slideout \{([^}]*)\}/m)?.[1] ?? ''
   expect(closing).toMatch(/opacity [\d.]+s ease 0\.3s/)
   expect(closing).toMatch(/visibility 0s linear 0\.\d+s/)
   expect(css).toMatch(/\.rec-sleeve-slideout \{ pointer-events: auto; \}/)
+})
+
+test('the bridge never covers the bar, and a closing card never takes hover from another row', () => {
+  // the bar paints above its card (z-index 10), so the bridge can't swallow clicks on it
+  const bar = css.match(/\.rec-primary-bar \{ position: relative; z-index: (\d+); \}/)
+  expect(Number(bar?.[1])).toBeGreaterThan(10)
+  // while any row is hovered, the other rows' (closing) cards ignore the pointer
+  expect(css).toMatch(/\.recommendations-list:has\(\.rec-row:hover\) \.rec-row:not\(:hover, \.pinned\) \.rec-sleeve-slideout \{ pointer-events: none; \}/)
 })
