@@ -427,7 +427,7 @@ test('uploading a file: analysing, then its matches, with a status that says the
     { route: '/search' },
   )
   fireEvent.change(fileInput(), { target: { files: [audioFile('My Demo.mp3')] } })
-  expect(await screen.findByText('Analysing your file…', { selector: '.seek-status-card strong' })).toBeInTheDocument()
+  expect(await screen.findByText('Analysing your file…', { selector: '.seek-status strong' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Analysing…' })).toBeDisabled()
   await act(async () => release())
   expect(await screen.findByText('Matches for My Demo')).toBeInTheDocument()
@@ -696,4 +696,34 @@ test("/search?song=1&q=x: song 1's matches, and the box holds x", async () => {
   renderWithProviders(<App />, { route: '/search?song=1&q=x' })
   expect(await rows()).toHaveLength(10)
   expect(screen.getByRole('combobox', { name: 'Song title or artist' })).toHaveValue('x')
+})
+
+// Stage 6: no template chrome on the search page
+test('the title has one sentence beside it, as a status line, and no label above it', async () => {
+  server.use(http.get('/api/map', () => HttpResponse.json(mapOut([], 12345))))
+  renderWithProviders(<App />, { route: '/search' })
+  expect(screen.queryByText('Search the catalog')).toBeNull()
+  const status = screen.getByText('Pick a song').closest('p')!
+  expect(status).toHaveAttribute('role', 'status')
+  expect(document.querySelector('.seek-status-card')).toBeNull()
+})
+
+test('the matches sit on paper under a staff of ten notes; picking a note goes to that row', async () => {
+  api()
+  renderWithProviders(<App />, { route: '/search?song=1' })
+  const list = await rows()
+  const staff = screen.getByRole('group', { name: 'The ten closest matches' })
+  const notes = within(staff).getAllByRole('button')
+  expect(notes).toHaveLength(10)
+  fireEvent.click(notes[2])
+  expect(within(list[2]).getAllByRole('button')[0]).toHaveFocus()
+  expect(document.getElementById('results')).toHaveClass('paper')
+})
+
+test('rows are plain: no dial, no spinning record, no 01-style numbers', async () => {
+  api()
+  const { container } = renderWithProviders(<App />, { route: '/search?song=1' })
+  await rows()
+  expect(container.querySelector('.vu-dial, .vinyl-disc, .rec-index, .ambient-glow')).toBeNull()
+  expect(document.getElementById('results')!.textContent).not.toMatch(/\b0[1-9]\./)
 })

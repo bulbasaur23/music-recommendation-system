@@ -117,16 +117,12 @@ export function SearchHero({
     <section className="seek-hero-section" aria-labelledby="searchTitle">
       <div className="seek-hero-inner">
         <div className="seek-header-block">
-          <div>
-            <div className="seek-eyebrow">Search the catalog</div>
-            <h1 className="seek-script-title" id="searchTitle">
-              Search
-            </h1>
-          </div>
-          <div className="seek-status-card" aria-live="polite">
-            <strong>{status.title}</strong>
-            <span>{status.text}</span>
-          </div>
+          <h1 className="seek-script-title" id="searchTitle">
+            Search
+          </h1>
+          <p className="seek-status" role="status">
+            <strong>{status.title}</strong> {status.text}
+          </p>
         </div>
 
         <div className="seek-search-stage">
