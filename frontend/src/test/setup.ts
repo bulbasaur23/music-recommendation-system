@@ -3,6 +3,9 @@ import 'vitest-canvas-mock'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll } from 'vitest'
 import { server } from './server'
+import { timing } from '@/api/hooks'
+
+timing.busyRetryMs = 1 // "busy" is retried 3 times, 3 s apart; tests don't wait
 
 /** jsdom has no matchMedia, IntersectionObserver or ResizeObserver: small stubs whose
  *  answers a test can set. */

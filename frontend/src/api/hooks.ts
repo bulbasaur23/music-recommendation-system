@@ -9,6 +9,15 @@ const FIVE_MINUTES = 5 * 60_000
 const whileStarting = (failures: number, error: Error) => error instanceof ApiError && error.code === 'starting' && failures < 20
 const STARTING_DELAY = 3000
 
+/** "busy" (the server is analysing other songs) is asked again 3 times, 3 s apart, before
+ *  the page shows it. "rate_limited" and every other answer are shown at once. Tests set
+ *  `busyRetryMs` low. */
+export const timing = { busyRetryMs: 3000 }
+const busyRetry = {
+  retry: (failures: number, error: ApiError) => error.code === 'busy' && failures < 3,
+  retryDelay: () => timing.busyRetryMs,
+}
+
 const mapQuery = (layout?: string) => ({
   queryKey: ['map'],
   // `v` only makes the address new, so the browser's 5-minute copy isn't reused
@@ -92,6 +101,7 @@ export function useSearch(text: string) {
 export function useAnalyzeItunes() {
   return useMutation<AnalyzeOut, ApiError, number>({
     mutationFn: (itunesTrackId) => apiPost<AnalyzeOut>(`/api/analyze/itunes/${itunesTrackId}`),
+    ...busyRetry,
   })
 }
 
@@ -103,5 +113,6 @@ export function useAnalyzeUpload() {
       body.append('file', file)
       return apiPost<AnalyzeOut>('/api/analyze/upload', body)
     },
+    ...busyRetry,
   })
 }
