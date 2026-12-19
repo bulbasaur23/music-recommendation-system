@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { RecommendationsOut } from '@/api/types'
+import type { RecommendationOut, RecommendationsOut } from '@/api/types'
 import { useReducedMotion } from '@/site/useMediaQuery'
 import { MatchRow } from './MatchRow'
 
@@ -10,7 +10,7 @@ export type MatchesState =
   | { kind: 'ready'; data: RecommendationsOut }
 
 /** Below the first screen: the ten matches, closest first, revealed one after another. */
-export function Matches({ state, on }: { state: MatchesState; on: string[] }) {
+export function Matches({ state, on, onOpen }: { state: MatchesState; on: string[]; onOpen?: (match: RecommendationOut, rank: number) => void }) {
   const reduce = useReducedMotion()
   const ready = state.kind === 'ready'
   const [shown, setShown] = useState(false)
@@ -58,7 +58,7 @@ export function Matches({ state, on }: { state: MatchesState; on: string[] }) {
         {state.kind === 'ready' && state.data.results.length > 0 && (
           <ol className="recommendations-list" aria-label="Matches, closest first">
             {state.data.results.map((m, i) => (
-              <MatchRow key={m.song.itunes_track_id} match={m} rank={i} on={on} shown={reduce || shown} />
+              <MatchRow key={m.song.itunes_track_id} match={m} rank={i} on={on} shown={reduce || shown} onOpen={onOpen && (() => onOpen(m, i))} />
             ))}
           </ol>
         )}

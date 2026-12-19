@@ -2590,3 +2590,5 @@
     .sheet-backdrop, .analysis-sheet { animation: none; }
   }
 }
+
+  .compare-button { margin-top: 1rem; }

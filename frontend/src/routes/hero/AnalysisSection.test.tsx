@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { http, HttpResponse } from 'msw/http'
 import { BLUE_SKY_MATCHES, FOUR_SONGS, mapOut, recommendationsOut } from '@/test/fixtures'
@@ -120,4 +120,15 @@ test('the mini map is drawn once, not on every re-render', async () => {
   await act(() => new Promise((r) => setTimeout(r, 50)))
   expect(clears.mock.calls.length).toBe(drawn)
   clears.mockRestore()
+})
+
+test('"Compare these two" opens the same sheet with the example pair', async () => {
+  api(FOUR_SONGS)
+  renderWithProviders(<AnalysisSection />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Compare these two' }))
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByRole('tab', { name: 'Comparison' })).toHaveAttribute('aria-selected', 'true')
+  expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/and Golden Slumbers$/)
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

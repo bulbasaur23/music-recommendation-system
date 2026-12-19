@@ -1,15 +1,13 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { RecommendationOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
 import { liner, pct, RANKS } from './parts'
 import { SongArt } from './SongArt'
 
 /** One match: a bar (rank, artwork, title, score) whose sleeve slides out on hover or focus
- *  with the six part bars. A press that focuses the bar doesn't also close it. */
-export function MatchRow({ match, rank, on, shown }: { match: RecommendationOut; rank: number; on: string[]; shown: boolean }) {
+ *  with the six part bars. Clicking the bar (or Enter) opens the comparison sheet. */
+export function MatchRow({ match, rank, on, shown, onOpen }: { match: RecommendationOut; rank: number; on: string[]; shown: boolean; onOpen?: () => void }) {
   const [open, setOpen] = useState(false)
-  const pressing = useRef(false)
-  const openedByPress = useRef(false)
   const { song, score, breakdown } = match
   const details = `match-${song.itunes_track_id}`
   const needle = -28 + Math.max(0, Math.min(1, score)) * 60
@@ -27,19 +25,11 @@ export function MatchRow({ match, rank, on, shown }: { match: RecommendationOut;
         <button
           type="button"
           className="rec-primary-bar"
-          aria-expanded={open}
-          aria-controls={details}
-          data-cursor="DETAILS"
-          onPointerDown={() => (pressing.current = true)}
-          onFocus={() => {
-            openedByPress.current = pressing.current
-            setOpen(true)
-          }}
-          onClick={() => {
-            pressing.current = false
-            if (openedByPress.current) openedByPress.current = false
-            else setOpen((o) => !o)
-          }}
+          aria-haspopup={onOpen ? 'dialog' : undefined}
+          aria-describedby={`${details}-liner`}
+          data-cursor="COMPARE"
+          onFocus={() => setOpen(true)}
+          onClick={onOpen}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setOpen(false)
           }}
@@ -74,7 +64,9 @@ export function MatchRow({ match, rank, on, shown }: { match: RecommendationOut;
               <span className="folio-catalog-stamp">{pct(score)} overall</span>
             </div>
             <PartBars breakdown={breakdown} on={on} />
-            <p className="folio-liner-notes">{liner(breakdown, on)}</p>
+            <p className="folio-liner-notes" id={`${details}-liner`}>
+              {liner(breakdown, on)}
+            </p>
             <div className="folio-footer-tags">
               {song.track_view_url ? (
                 <a className="folio-tag" href={song.track_view_url} target="_blank" rel="noreferrer" data-cursor="APPLE">

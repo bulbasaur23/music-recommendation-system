@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useMap, useRecommendations } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
 import { PartBars } from '@/components/PartBars'
 import { MiniMap } from '@/map/MiniMap'
+import { AnalysisSheet } from '@/sheet/AnalysisSheet'
 import { pct, pickExample, RANKS } from './exampleSong'
 
 function Picked({ song, mark }: { song: SongOut; mark: 'A' | 'B' }) {
@@ -32,6 +33,7 @@ function Message({ children, busy = false }: { children: string; busy?: boolean 
  *  doesn't count as anyone using those songs. */
 export function AnalysisSection() {
   const map = useMap()
+  const [comparing, setComparing] = useState(false)
   const songs = map.data?.songs
   const exampleId = songs ? pickExample(songs) : undefined
   const recs = useRecommendations(exampleId === undefined ? undefined : { trackId: exampleId }, { k: 3, touch: false })
@@ -92,6 +94,17 @@ export function AnalysisSection() {
             <span className="what">alike overall; B is A’s closest match</span>
           </div>
           <PartBars breakdown={closest.breakdown} />
+          {recs.data.query_profile && closest.profile && (
+            <button type="button" className="filter-chip compare-button" onClick={() => setComparing(true)}>
+              Compare these two
+            </button>
+          )}
+          {comparing && recs.data.query_profile && closest.profile && (
+            <AnalysisSheet
+              pair={{ you: example, youProfile: recs.data.query_profile, match: closest.song, matchProfile: closest.profile, score: closest.score, breakdown: closest.breakdown, rank: 0 }}
+              onClose={() => setComparing(false)}
+            />
+          )}
           <p className="card-note">
             Scores are averages over the six parts, so even a close match rarely gets near 100%. The catalog has {map.data!.total.toLocaleString('en')} songs.
           </p>
