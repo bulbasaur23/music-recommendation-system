@@ -51,3 +51,14 @@ test('the address keeps the parts: absent means all six', () => {
   expect(partsToParam(['timbre', 'rhythm', 'harmony', 'dynamics', 'genre', 'clap'])).toBeNull()
   expect(partsToParam(['rhythm', 'genre'])).toBe('rhythm,genre')
 })
+
+test('each switch says in plain words what it measures', () => {
+  render(<Harness seen={[]} />)
+  expect(screen.getByRole('button', { name: 'Timbre' })).toHaveAccessibleDescription('The colour of the sound: which instruments, how bright or rough.')
+  expect(screen.getByRole('button', { name: 'Rhythm' })).toHaveAccessibleDescription('Tempo, and how strong and regular the beat is.')
+  expect(screen.getByRole('button', { name: 'Harmony' })).toHaveAccessibleDescription('The notes and chords used, and the key.')
+  expect(screen.getByRole('button', { name: 'Dynamics' })).toHaveAccessibleDescription('How loud, and how much the loudness changes.')
+  expect(screen.getByRole('button', { name: 'Genre' })).toHaveAccessibleDescription("The CLAP model's guess at the style.")
+  expect(screen.getByRole('button', { name: 'Overall sound' })).toHaveAccessibleDescription("The CLAP model's sense of the whole recording.")
+  expect(screen.getByText('Tempo, and how strong and regular the beat is.')).toBeVisible()
+})

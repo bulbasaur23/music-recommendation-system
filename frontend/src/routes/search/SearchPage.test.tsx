@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
 import { useLocation, useNavigate } from 'react-router'
 import App from '@/App'
-import { profileOut, recommendationsOut, songOut } from '@/test/fixtures'
+import { mapOut, profileOut, recommendationsOut, songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
 import { audioFile, sendFormDataLikeNode } from '@/test/files'
 import { server } from '@/test/server'
@@ -533,4 +533,59 @@ test('an expired upload asks for the file again, with no Analyse again button', 
   fireEvent.change(fileInput(), { target: { files: [audioFile('a.mp3')] } })
   expect(await screen.findByText('This upload has expired. Upload the file again to see its matches.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Analyse again' })).toBeNull()
+})
+
+// --- Songs to try and the catalog size (Task 10 stage 5) ---
+const TOUR_MAP = mapOut(
+  Array.from({ length: 9 }, (_, i) => ({ id: 100 + i, x: i / 10, y: i / 10, nearest: null, title: `Tour ${i}`, artist: `Band ${i}`, genre: 'Pop', tour: i !== 1 })),
+  12345,
+)
+
+test('before a song is picked: songs to try from the tour, and one opens its matches', async () => {
+  api()
+  server.use(http.get('/api/map', () => HttpResponse.json(TOUR_MAP)))
+  renderWithProviders(
+    <>
+      <App />
+      <ToSongTwo />
+    </>,
+    { route: '/search' },
+  )
+  const group = await screen.findByRole('group', { name: 'Songs to try' })
+  const buttons = within(group).getAllByRole('button')
+  expect(buttons.map((b) => b.textContent)).toEqual(['Tour 0 · Band 0', 'Tour 2 · Band 2', 'Tour 3 · Band 3', 'Tour 4 · Band 4', 'Tour 5 · Band 5', 'Tour 6 · Band 6'])
+  fireEvent.click(buttons[1])
+  await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=102'))
+  expect(screen.queryByRole('group', { name: 'Songs to try' })).toBeNull()
+})
+
+test('no tour songs (or no map): no songs to try', async () => {
+  api()
+  server.use(http.get('/api/map', () => HttpResponse.json(mapOut([{ id: 1, x: 0, y: 0, nearest: null, title: 'A', artist: 'B', genre: null }]))))
+  renderWithProviders(<App />, { route: '/search' })
+  await screen.findByText(/Search 1 song:/)
+  expect(screen.queryByRole('group', { name: 'Songs to try' })).toBeNull()
+})
+
+test('the first screen says how many songs can be searched, and what they are', async () => {
+  api()
+  server.use(http.get('/api/map', () => HttpResponse.json(TOUR_MAP)))
+  renderWithProviders(<App />, { route: '/search' })
+  expect(
+    await screen.findByText(
+      "Search 12,345 songs: English-language songs from the charts of six English-speaking stores, famous artists' catalogues and songs visitors have added.",
+    ),
+  ).toBeInTheDocument()
+  expect(screen.getByText('Pick a song')).toBeInTheDocument()
+})
+
+test('while the map is missing, the same words without the count', async () => {
+  api()
+  server.use(http.get('/api/map', () => HttpResponse.json({ error: 'unavailable', message: 'x' }, { status: 503 })))
+  renderWithProviders(<App />, { route: '/search' })
+  expect(
+    await screen.findByText(
+      "Search English-language songs from the charts of six English-speaking stores, famous artists' catalogues and songs visitors have added.",
+    ),
+  ).toBeInTheDocument()
 })

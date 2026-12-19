@@ -2652,3 +2652,23 @@
     .seek-wide-btn, .seek-upload { height: 48px; }
   }
 }
+
+/* Switch hints and songs to try (Task 10 stage 5) */
+@layer components {
+  .switch-row { align-items: flex-start; }
+  .switch-row .switch-label { flex-basis: 100%; margin-bottom: 0.1rem; }
+  .switch-item { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; width: 6.9rem; }
+  .switch-hint { font-size: 0.72rem; line-height: 1.35; color: var(--ink-muted); }
+
+  .try-songs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; max-width: 760px; margin-top: 0.6rem; padding: 0 0.4rem; box-sizing: border-box; }
+  .try-songs .try-chip {
+    text-transform: none; letter-spacing: 0.02em; font-size: 0.8rem;
+    background-color: transparent; color: var(--ink); border-color: var(--ink-muted);
+    max-width: 17rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; /* the full title stays the button's name */
+  }
+  .try-songs .try-chip:hover, .try-songs .try-chip:focus-visible { background-color: transparent; color: var(--ink); border-color: var(--ink); }
+
+  @media (max-width: 40rem) {
+    .switch-item { width: calc(50% - 0.3rem); }
+  }
+}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { messageFor } from '@/api/errors'
-import { useAnalyzeItunes, useAnalyzeUpload, useRecommendations } from '@/api/hooks'
+import { useAnalyzeItunes, useAnalyzeUpload, useMap, useRecommendations } from '@/api/hooks'
 import type { RecommendationOut, SongOut } from '@/api/types'
 import { AnalysisSheet, type SheetPair } from '@/sheet/AnalysisSheet'
 import { useReducedMotion } from '@/site/useMediaQuery'
@@ -10,8 +10,14 @@ import { Matches, type MatchesState } from './Matches'
 import { partsFromParam, partsToParam } from './parts'
 import { SearchHero, type Status } from './SearchHero'
 import { Switches } from './Switches'
+import { TrySongs } from './TrySongs'
 
-const IDLE: Status = { title: 'Pick a song', text: 'Type a title or artist and choose a song from the list.' }
+const SCOPE = "English-language songs from the charts of six English-speaking stores, famous artists' catalogues and songs visitors have added."
+/** Before a song is picked: what can be searched, with the catalog's size once the map says. */
+const idle = (total: number | undefined): Status => ({
+  title: 'Pick a song',
+  text: total === undefined ? `Search ${SCOPE}` : `Search ${total.toLocaleString('en-US')} song${total === 1 ? '' : 's'}: ${SCOPE}`,
+})
 /** Stands in when a shared link's song can't be named (missing from the search index). */
 const UNNAMED: SongOut = { track_id: null, itunes_track_id: 0, title: 'The chosen song', artist: '', album: null, itunes_genre: null, artwork_url: null, preview_url: null, track_view_url: null, map: null }
 const UPLOAD_KEPT = "Your upload isn't kept, so this page's link can't be shared."
@@ -34,6 +40,7 @@ export default function SearchPage() {
   const analysis = (location.state as { analysis?: { id: string; song: SongOut; upload?: boolean } } | null)?.analysis
   const analyze = useAnalyzeItunes()
   const upload = useAnalyzeUpload()
+  const map = useMap() // the catalog's size, and songs to try
   // The open sheet belongs to the address it was opened at: Back or a link closes it
   const [sheet, setSheet] = useState<{ pair: SheetPair; at: string } | null>(null)
   if (sheet && sheet.at !== location.key) setSheet(null) // left its page: gone for good
@@ -117,7 +124,7 @@ export default function SearchPage() {
   }
 
   const named = analysis?.song ?? (picked?.track_id === songId ? picked : recs.data?.query)
-  let status: Status = IDLE
+  let status: Status = idle(map.data?.total)
   if (upload.isPending) status = { title: 'Analysing your file…', text: 'This takes a few seconds. The file is deleted on the server once it is analysed.' }
   else if (analyze.isPending && picked) status = { title: `Analysing ${picked.title}`, text: 'This takes a few seconds. The server analyses one song at a time.' }
   else if (named && target && analysis?.upload) status = { title: `Matches for ${named.title}`, text: UPLOAD_KEPT }
@@ -161,6 +168,7 @@ export default function SearchPage() {
     <main>
       <SearchHero status={status} onPick={onPick} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined }}>
         <Switches on={parts} onChange={onParts} />
+        {!target && !analyze.isPending && !upload.isPending && <TrySongs songs={map.data?.songs} onPick={showSong} />}
       </SearchHero>
       <Matches state={matches} on={parts} onOpen={openSheet} />
       {sheet && sheet.at === location.key && <AnalysisSheet pair={sheet.pair} onClose={() => setSheet(null)} />}
