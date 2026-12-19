@@ -2521,3 +2521,72 @@
   .sheet-table thead th { font-weight: 600; }
   .sheet-table tbody th { font-weight: 400; color: var(--sleeve-muted); }
 }
+
+/* The comparison sheet (stage 4): a dialog over a blurred page. Motion is transform and
+   opacity only; the blur is a static backdrop-filter, never animated. */
+@layer components {
+  .sheet-layer { position: fixed; inset: 0; z-index: 900; }
+  .sheet-backdrop {
+    position: absolute; inset: 0;
+    background: color-mix(in srgb, var(--bg-page) 45%, transparent);
+    backdrop-filter: blur(6px);
+    animation: sheetFade 0.3s ease both;
+  }
+  .analysis-sheet {
+    position: absolute; top: 0; right: 0; bottom: 0;
+    width: min(36rem, 100vw); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+    padding: 1.4rem 1.6rem 2rem;
+    background: var(--sleeve-paper-bg); color: var(--sleeve-ink);
+    border-left: 2px solid var(--color-tertiary);
+    box-shadow: -18px 0 48px rgba(0, 0, 0, 0.24);
+    animation: sheetFromRight 0.42s cubic-bezier(0.19, 1, 0.22, 1) both;
+  }
+  .sheet-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+  .sheet-eyebrow { display: block; font-family: 'Belleza', sans-serif; font-size: 0.78rem; letter-spacing: 0.08em; color: var(--sleeve-muted); }
+  .sheet-title { margin: 0.2rem 0 0; font-family: 'Playfair Display', Georgia, serif; font-size: 1.45rem; line-height: 1.2; }
+  .sheet-close {
+    flex-shrink: 0; width: 2.4rem; height: 2.4rem; border-radius: 50%;
+    border: 1.5px solid var(--sleeve-muted); background: transparent; color: var(--sleeve-ink);
+    font-size: 1.4rem; line-height: 1; cursor: pointer;
+  }
+  .sheet-close:focus-visible, .sheet-tab:focus-visible, .sheet-panel:focus-visible { outline: 2px solid var(--chart-match); outline-offset: 2px; }
+  .sheet-pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.8rem; align-items: start; margin: 1.2rem 0 1rem; }
+  .sheet-song { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; padding-left: 0.6rem; border-left: 4px solid var(--chart-you); }
+  .sheet-song.match { border-left-color: var(--chart-match); }
+  .sheet-song .sheet-art { width: 3.4rem; height: 3.4rem; object-fit: cover; border-radius: 4px; }
+  .sheet-song-text { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+  .sheet-song-text .t { font-weight: 600; overflow-wrap: anywhere; }
+  .sheet-song-text .a { font-size: 0.85rem; color: var(--sleeve-muted); }
+  .sheet-song-text .folio-tag { align-self: flex-start; margin-top: 0.3rem; }
+  .sheet-score { display: flex; flex-direction: column; align-items: center; padding-top: 0.6rem; }
+  .sheet-score .big { font-family: 'Playfair Display', Georgia, serif; font-size: 1.8rem; }
+  .sheet-score .what { font-size: 0.75rem; color: var(--sleeve-muted); }
+  .sheet-tablist { display: flex; gap: 0.3rem; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid color-mix(in srgb, var(--sleeve-muted) 35%, transparent); }
+  .sheet-tab {
+    flex-shrink: 0; padding: 0.55rem 0.8rem; border: 0; border-bottom: 2px solid transparent; background: transparent;
+    color: var(--sleeve-muted); font-family: 'Belleza', sans-serif; font-size: 0.85rem; letter-spacing: 0.04em; cursor: pointer;
+  }
+  .sheet-tab[aria-selected='true'] { color: var(--sleeve-ink); border-bottom-color: var(--chart-match); }
+  .sheet-panel { padding-top: 1rem; }
+  .sheet-panel .part-bars { color: var(--sleeve-ink); }
+  .sheet-panel .mini-map { width: 100%; border-radius: 6px; }
+
+  @keyframes sheetFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes sheetFromRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
+  @keyframes sheetFromBottom { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+  /* Phones: the sheet rises from the bottom and scrolls inside */
+  @media (max-width: 767px) {
+    .analysis-sheet {
+      top: auto; left: 0; width: 100%; max-height: 88svh; padding: 1.1rem 1rem 1.6rem;
+      border-left: 0; border-top: 2px solid var(--color-tertiary); border-radius: 14px 14px 0 0;
+      box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.24);
+      animation-name: sheetFromBottom;
+    }
+    .sheet-pair { grid-template-columns: 1fr 1fr; }
+    .sheet-score { grid-column: 1 / -1; grid-row: 1; flex-direction: row; gap: 0.5rem; align-items: baseline; padding-top: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sheet-backdrop, .analysis-sheet { animation: none; }
+  }
+}
