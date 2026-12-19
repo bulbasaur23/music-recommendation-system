@@ -2669,7 +2669,7 @@
     display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 4vw; align-items: center;
     min-height: calc(100svh - var(--nav-h, 5rem)); padding: 6vh 6vw 9vh; color: var(--ink);
   }
-  .home-title { font-family: var(--font-display); font-size: var(--fs-h1); font-weight: 400; line-height: 1.04; margin: 0; max-width: 11ch; text-wrap: balance; }
+  .home-title { font-family: var(--font-display); font-size: var(--fs-h1); font-weight: 400; line-height: 1.04; margin: 0; max-width: 15ch; text-wrap: balance; }
   .home-lead { font-family: var(--font-text); font-size: var(--fs-lead); line-height: 1.45; max-width: 34ch; margin: 1.4rem 0 2rem; }
   .home-search { display: flex; gap: 0.5rem; max-width: 32rem; }
   .home-search-input {
@@ -2693,7 +2693,6 @@
   .home-frame > * { animation: home-swap 0.35s cubic-bezier(0.23, 1, 0.32, 1); }
   .home-frame-art { width: 96px; height: 96px; object-fit: cover; border-radius: 3px; }
   .home-frame-art.art-fallback { font-size: var(--fs-h2); background: var(--sleeve-frame-bg); color: var(--sleeve-ink); }
-  .home-frame-rank { display: block; font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-muted); }
   .home-frame-title { font-family: var(--font-display); font-size: var(--fs-h3); font-weight: 400; line-height: 1.15; margin: 0.15rem 0 0.1rem; overflow-wrap: anywhere; }
   .home-frame-artist { font-family: var(--font-text); font-size: var(--fs-body); overflow-wrap: anywhere; }
   .home-frame-why { font-family: var(--font-text); font-size: var(--fs-body); line-height: 1.4; margin: 0.45rem 0 0; }

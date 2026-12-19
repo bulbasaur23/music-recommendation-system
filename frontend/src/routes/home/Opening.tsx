@@ -41,7 +41,6 @@ function Frame({ ex }: { ex: Ready }) {
       <section className="home-frame" aria-label="Example match">
         <SongArt song={m.song} className="home-frame-art" />
         <div className="home-frame-text">
-          <span className="home-frame-rank">{RANKS[index] ?? `Match ${index + 1}`}</span>
           <h2 className="home-frame-title">{m.song.title}</h2>
           <span className="home-frame-artist">{m.song.artist}</span>
           <p className="home-frame-why">
@@ -49,7 +48,7 @@ function Frame({ ex }: { ex: Ready }) {
           </p>
         </div>
         <p className="home-frame-score">
-          <span className="home-score">{pct(m.score)}</span> alike
+          <span className="home-score">{pct(m.score)}</span> alike, {(RANKS[index] ?? `match ${index + 1}`).toLowerCase()}
         </p>
       </section>
       <div className="home-staff-row">

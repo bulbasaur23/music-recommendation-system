@@ -26,6 +26,7 @@ export function MatchStaff({
   const points = notePositions(matches.map((m) => m.score), W, H)
   const lines = staffLines(H)
   const current = Math.min(Math.max(active, 0), matches.length - 1)
+  const step = W / matches.length
 
   const move = (from: number, to: number) => {
     const next = Math.min(Math.max(to, 0), matches.length - 1)
@@ -62,7 +63,8 @@ export function MatchStaff({
             {/* a stem, as on a printed score: up from the head */}
             <line className="staff-stem" x1={x + R - 1} x2={x + R - 1} y1={y} y2={y - 34} aria-hidden="true" />
             <ellipse className="staff-head" cx={x} cy={y} rx={R + 2} ry={R} transform={`rotate(-20 ${x} ${y})`} />
-            <rect className="staff-hit" x={x - 22} y={0} width={44} height={H} />
+            {/* the whole column is the tap area: 30 px wide even on a 390 px phone */}
+            <rect className="staff-hit" x={x - step / 2} y={0} width={step} height={H} />
           </g>
         )
       })}

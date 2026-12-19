@@ -59,3 +59,12 @@ test('the open Upload menu has no axe violations', async () => {
   await screen.findByRole('menu')
   expect(await violations()).toEqual([])
 })
+
+test('the home page with its example loaded, playhead paused, has no axe violations (stage 6)', async () => {
+  renderWithProviders(<App />, { route: '/' })
+  await screen.findByRole('region', { name: 'Example match' })
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+  await screen.findByRole('button', { name: 'Play' })
+  await screen.findByRole('img', { name: /Song map: Mr\. Blue Sky/ })
+  expect(await violations()).toEqual([])
+})
