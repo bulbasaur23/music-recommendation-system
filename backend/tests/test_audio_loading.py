@@ -70,6 +70,22 @@ def test_decodes_aac_m4a_like_itunes_previews(stereo_wav, tmp_path):
     assert y.size == pytest.approx(10 * SAMPLE_RATE, rel=0.01)
 
 
+@pytest.mark.parametrize(
+    ("suffix", "codec"),
+    [("mp3", "libmp3lame"), ("ogg", "libvorbis"), ("opus", "libopus"), ("flac", "flac")],
+)
+def test_every_upload_format_decodes(stereo_wav, tmp_path, suffix, codec):
+    """Task 10 stage 5: the Upload menu lists only formats proven here (WAV and M4A above)."""
+    encoded = tmp_path / f"tone.{suffix}"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(stereo_wav), "-c:a", codec, str(encoded)], check=True
+    )
+    y = decode(encoded)
+    assert y.dtype == np.float32 and y.ndim == 1
+    assert y.size == pytest.approx(decode(stereo_wav).size, rel=0.05)
+    assert probe(encoded).duration == pytest.approx(10.0, abs=0.1)
+
+
 def test_garbage_file_raises_decode_error(tmp_path):
     bad = tmp_path / "not_audio.mp3"
     bad.write_bytes(b"this is not audio at all" * 100)
