@@ -26,6 +26,7 @@ from app.audio.analyze import GROUP_DIMS
 from app.audio.features import FEATURE_VERSION
 from app.db.models import FEATURE_GROUPS
 from app.similarity.catalog import CatalogVectors, load_catalog
+from app.similarity.profile import TRAITS, percentiles, trait_values
 from app.similarity.stats import MIN_TRACKS, GroupStats, compute_stats, load_stats
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,16 @@ class SimilarityIndex:
             m = _zscore_unit(catalog.groups[g], self.stats[g])
             m.setflags(write=False)
             self._matrices[g] = m
+        self._set_traits(trait_values(catalog.groups))
+
+    def _set_traits(self, traits: np.ndarray) -> None:
+        """Each row's six measured traits (raw units), and each column sorted for percentiles."""
+        traits = np.asarray(traits, dtype=np.float64).reshape(-1, len(TRAITS))
+        traits.setflags(write=False)
+        self._traits = traits
+        ordered = np.sort(traits, axis=0)
+        ordered.setflags(write=False)
+        self._sorted_traits = ordered
 
     @property
     def size(self) -> int:
@@ -103,7 +114,23 @@ class SimilarityIndex:
             m = np.concatenate([self._matrices[g][keep], added])[order]
             m.setflags(write=False)
             new._matrices[g] = m
+        new._set_traits(
+            np.concatenate(
+                [self._traits[keep], trait_values(extra.groups).reshape(-1, len(TRAITS))]
+            )[order]
+        )
         return new
+
+    def traits_of(self, track_id: int) -> np.ndarray:
+        """A catalog song's six measured traits (raw units, TRAITS order)."""
+        row = self._row_of.get(int(track_id))
+        if row is None:
+            raise TrackNotIndexedError(track_id)
+        return self._traits[row]
+
+    def trait_percentiles(self, values: np.ndarray) -> list[int | None]:
+        """Where six trait values sit in this catalog (mid-rank percentiles, None if empty)."""
+        return percentiles(self._sorted_traits, values)
 
     @property
     def track_ids(self) -> np.ndarray:
