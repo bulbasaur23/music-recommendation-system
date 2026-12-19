@@ -48,3 +48,33 @@ test('a malformed #hash does not break the page', () => {
   renderWithProviders(<App />, { route: '/#%E0' })
   expect(screen.getByRole('heading', { level: 1, name: 'SEGUE' })).toBeInTheDocument()
 })
+
+test('if the browser drops the smooth scroll, the page jumps to the section', () => {
+  vi.useFakeTimers()
+  const into = vi.fn() // the smooth scroll "happens" but the page doesn't move
+  Element.prototype.scrollIntoView = into
+  const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 768 } as DOMRect)
+  try {
+    renderWithProviders(<App />, { route: '/#features' })
+    expect(into).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(500)
+    expect(into).toHaveBeenCalledTimes(2)
+    expect(into.mock.calls[1][0]).toMatchObject({ behavior: 'auto' })
+  } finally {
+    rect.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+test('when the smooth scroll works, nothing else moves the page', () => {
+  vi.useFakeTimers()
+  const into = vi.fn()
+  Element.prototype.scrollIntoView = into
+  try {
+    renderWithProviders(<App />, { route: '/#features' }) // jsdom: the section reads as already at the top
+    vi.advanceTimersByTime(500)
+    expect(into).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})

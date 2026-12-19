@@ -319,3 +319,72 @@ test('after leaving, coming back to the same entry does not reopen the sheet', a
   await rows()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+function ToSongTwo() {
+  const navigate = useNavigate()
+  const { search } = useLocation()
+  return (
+    <>
+      <button type="button" onClick={() => navigate('/search?song=2')}>
+        To song 2
+      </button>
+      <output aria-label="address">{search}</output>
+    </>
+  )
+}
+
+const UNSTORED = { ...BLUE, title: 'Unstored', track_id: null, itunes_track_id: 560 }
+
+test('Back while a song is being analysed: the finished analysis does not move the page', async () => {
+  let finish: (r: Response) => void = () => {}
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => new Promise<Response>((resolve) => (finish = resolve))),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <ToSongTwo />
+      <Back />
+    </>,
+    { route: '/search?song=1' },
+  )
+  await rows()
+  fireEvent.click(screen.getByRole('button', { name: 'To song 2', hidden: true }))
+  await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=2'))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  expect(await screen.findByText('Analysing the song…')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Go back', hidden: true }))
+  await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=1'))
+  await act(async () => finish(HttpResponse.json({ track_id: 9, analysis_id: null, song: { ...UNSTORED, track_id: 9 }, stored: true })))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getByLabelText('address')).toHaveTextContent('?song=1')
+  expect(await rows()).toHaveLength(10)
+})
+
+test("Back after a failed analysis: the error goes and the song's matches show", async () => {
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => HttpResponse.json({ error: 'busy', message: 'The server is analysing other songs. Try again in a moment.' }, { status: 503 })),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <ToSongTwo />
+      <Back />
+    </>,
+    { route: '/search?song=1' },
+  )
+  await rows()
+  fireEvent.click(screen.getByRole('button', { name: 'To song 2', hidden: true }))
+  await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=2'))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  expect(await screen.findByText('The server is analysing other songs. Try again in a moment.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Go back', hidden: true }))
+  await waitFor(() => expect(screen.queryByText('The server is analysing other songs. Try again in a moment.')).toBeNull())
+  expect(await rows()).toHaveLength(10)
+})

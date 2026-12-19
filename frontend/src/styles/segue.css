@@ -1516,7 +1516,15 @@
   .placeholder-page { min-height: 60vh; padding: 12vh 6vw; display: grid; align-content: start; gap: 1.2rem; font-family: var(--font-serif); font-size: 1.2rem; }
   .placeholder-page a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
   /* The custom cursor replaces the native one only where it exists (mouse devices) */
-  body:not(.has-custom-cursor) { cursor: auto; }
+  /* Many controls set `cursor: none` for the custom cursor; where there is none, every
+     control gets the normal pointer back (otherwise the pointer vanishes over them) */
+  body:not(.has-custom-cursor) *, body:not(.has-custom-cursor) { cursor: auto !important; }
+  body:not(.has-custom-cursor) :is(a, button, [role="button"], [role="tab"], label, summary) { cursor: pointer !important; }
+  /* The custom cursor is also hidden below 1040 px wide (see Responsive adjustments) */
+  @media (max-width: 1040px) {
+    body *, body { cursor: auto !important; }
+    body :is(a, button, [role="button"], [role="tab"], label, summary) { cursor: pointer !important; }
+  }
 }
 
 @layer components {

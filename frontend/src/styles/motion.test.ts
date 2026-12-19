@@ -71,3 +71,12 @@ test('the bridge never covers the bar, and a closing card never takes hover from
   // while any row is hovered, the other rows' (closing) cards ignore the pointer
   expect(css).toMatch(/\.recommendations-list:has\(\.rec-row:hover\) \.rec-row:not\(:hover, \.pinned\) \.rec-sleeve-slideout \{ pointer-events: none; \}/)
 })
+
+test('without the custom cursor (no mouse, or narrower than 1040 px) every control shows a normal pointer', () => {
+  // no custom cursor at all: nothing may stay `cursor: none`
+  expect(css).toMatch(/body:not\(\.has-custom-cursor\) \*, body:not\(\.has-custom-cursor\) \{ cursor: auto !important; \}/)
+  expect(css).toMatch(/body:not\(\.has-custom-cursor\) :is\(a, button, \[role="button"\], \[role="tab"\], label, summary\) \{ cursor: pointer !important; \}/)
+  // custom cursor hidden by width: the same fallback inside the 1040 px query
+  const narrow = css.match(/@media \(max-width: 1040px\) \{\s*body \*, body \{ cursor: auto !important; \}\s*body :is\(a, button, \[role="button"\], \[role="tab"\], label, summary\) \{ cursor: pointer !important; \}/)
+  expect(narrow).not.toBeNull()
+})

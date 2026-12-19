@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useAnalyzeItunes, useRecommendations } from '@/api/hooks'
@@ -35,6 +35,15 @@ export default function SearchPage() {
   if (sheet && sheet.at !== location.key) setSheet(null) // left its page: gone for good
   const target = analysis ? { analysisId: analysis.id } : songId !== undefined ? { trackId: songId } : undefined
   const recs = useRecommendations(target, { groups: partsParam === null ? undefined : parts })
+
+  // An analysis belongs to the song chosen when it started. When the chosen song changes
+  // (Back, Forward, a link), forget it: a late answer must not move the page, and an old
+  // error must not hide this song's matches. Switching parts keeps the same song.
+  const { reset: resetAnalysis } = analyze
+  const chosen = analysis ? `a:${analysis.id}` : `s:${songId ?? ''}`
+  useEffect(() => {
+    resetAnalysis()
+  }, [chosen, resetAnalysis])
 
   const toResults = () => document.getElementById('results')?.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
 
