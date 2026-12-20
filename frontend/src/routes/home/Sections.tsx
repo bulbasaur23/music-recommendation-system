@@ -124,20 +124,21 @@ export function SixParts({ ex }: { ex: Example }) {
 }
 
 /** Section 4: the explanation for the example and its closest match; the full sheet a click away. */
-export function WhySection({ ex }: { ex: Example }) {
+export function WhySection({ ex, index = 0 }: { ex: Example; index?: number }) {
   const [open, setOpen] = useState(false)
   const ready: Ready | undefined = ex.state === 'ready' ? ex : undefined
-  const m = ready?.recs.results[0]
+  const rank = ready ? Math.min(Math.max(index, 0), ready.recs.results.length - 1) : 0
+  const m = ready?.recs.results[rank]
   const pair: SheetPair | undefined =
     ready && m && ready.recs.query_profile && m.profile
-      ? { you: ready.you, youProfile: ready.recs.query_profile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank: 0, layout: ready.recs.map_computed_at }
+      ? { you: ready.you, youProfile: ready.recs.query_profile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank, layout: ready.recs.map_computed_at }
       : undefined
   return (
     <Section id="why" title="Why a match matches">
       {pair ? (
         <>
           <p className="home-intro">
-            {pair.you.title} and its closest match, {pair.match.title}: the parts most and least alike, in simple words and then in musical terms.
+            {pair.you.title} and its {rank === 0 ? 'closest match' : `${RANKS[rank] ?? `match ${rank + 1}`} match`}, {pair.match.title}: the parts most and least alike, in simple words and then in musical terms. It follows the example above.
           </p>
           <div className="home-why">
             <WhyTheyMatch pair={pair} />

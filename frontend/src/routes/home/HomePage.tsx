@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
+import { usePlayhead } from '@/components/usePlayhead'
 import { useReducedMotion } from '@/site/useMediaQuery'
 import { Opening } from './Opening'
 import { CatalogSection, Limits, MapSection, SixParts, Steps, UploadSection, WhySection } from './Sections'
@@ -36,13 +37,15 @@ function useHashScroll() {
 export default function HomePage() {
   useHashScroll()
   const ex = useExample()
+  // One playhead for the page: the frame, the staff and "Why a match matches" show the same match
+  const playhead = usePlayhead(ex.state === 'ready' ? ex.recs.results.length : 0)
   return (
     <main>
-      <Opening ex={ex} />
+      <Opening ex={ex} playhead={playhead} />
       <div className="paper home-paper">
         <Steps ex={ex} />
         <SixParts ex={ex} />
-        <WhySection ex={ex} />
+        <WhySection ex={ex} index={playhead.index} />
         <MapSection ex={ex} />
         <CatalogSection ex={ex} />
         <UploadSection />

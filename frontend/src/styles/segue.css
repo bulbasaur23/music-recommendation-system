@@ -2594,13 +2594,13 @@
     flex: 1; min-width: 0; height: 52px; padding: 0 1.2rem; border-radius: 999px; border: 1.5px solid var(--sleeve-ink);
     background: var(--sleeve-paper-bg); color: var(--sleeve-ink); font-family: var(--font-data); font-size: var(--fs-small);
   }
-  .home-search-go, .home-button {
+  .home-search-go, .home-button, .home-find {
     display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 1.5rem; border: 0; border-radius: 999px;
     background: var(--sleeve-ink); color: var(--sleeve-paper-bg); font-family: var(--font-data); font-size: var(--fs-small);
     text-decoration: none; cursor: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
   }
-  .home-search-go:active, .home-button:active, .home-play:active { transform: scale(0.97); }
-  .home-search-input:focus-visible, .home-search-go:focus-visible, .home-button:focus-visible, .home-play:focus-visible {
+  .home-search-go:active, .home-button:active, .home-find:active, .home-play:active { transform: scale(0.97); }
+  .home-search-input:focus-visible, .home-search-go:focus-visible, .home-button:focus-visible, .home-find:focus-visible, .home-play:focus-visible {
     outline: 2px solid var(--chart-you); outline-offset: 3px;
   }
 
@@ -2678,7 +2678,7 @@
   .seek-status strong { display: block; font-family: var(--font-data); font-size: var(--fs-small); font-weight: 600; margin-bottom: 0.2rem; }
   .rec-staff { max-width: 38rem; margin: 0 0 2.2rem; }
   /* Stage 7: the status line's one action ("Analyse this song") */
-  .seek-action { margin-top: 0.8rem; min-height: 44px; padding: 0 1.2rem; border-radius: 11px; border: 1.5px solid var(--ink); background: var(--action-btn-bg); color: var(--action-btn-ink); font-family: var(--font-data); font-size: var(--fs-data); cursor: pointer; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .seek-action { margin-top: 0.8rem; min-height: 44px; padding: 0 1.2rem; border-radius: 11px; border: 1.5px solid var(--ink); background: var(--action-btn-bg); color: var(--action-btn-ink); font-family: var(--font-data); font-size: var(--fs-data); cursor: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
   .seek-action:active { transform: scale(0.97); }
   /* On paper the header, notes and messages take the paper's ink, not the ground's */
   .recommendations-section.paper :is(.recommendations-title, .empty-results, .empty-results p) { color: var(--sleeve-ink); }
@@ -2705,7 +2705,7 @@
   /* One thumb slides under the chosen preset (transform only); none chosen: it fades out */
   .preset-thumb { position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 10px; background: var(--primary-box-bg); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 240ms cubic-bezier(0.77, 0, 0.175, 1), opacity 160ms ease; }
   .preset-bar[data-picked="false"] .preset-thumb { opacity: 0; }
-  .preset { min-height: 44px; padding: 0 0.5rem; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-family: var(--font-data); font-size: var(--fs-data); cursor: pointer; transition: color 160ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .preset { min-height: 44px; padding: 0 0.5rem; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-family: var(--font-data); font-size: var(--fs-data); cursor: none; transition: color 160ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
   .preset[aria-checked="true"] { color: var(--primary-box-ink); }
   .preset:active { transform: scale(0.97); }
   .part-cards { gap: 0.6rem; }

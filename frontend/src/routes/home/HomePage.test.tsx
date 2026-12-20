@@ -23,8 +23,12 @@ function api(map: unknown = FOUR_SONGS, recs: unknown = TEN_MATCHES, mapStatus =
   )
 }
 function Where() {
-  const { pathname, search } = useLocation()
-  return <output data-testid="where">{pathname + search}</output>
+  const { pathname, search, state } = useLocation()
+  return (
+    <output data-testid="where" data-state={JSON.stringify(state ?? null)}>
+      {pathname + search}
+    </output>
+  )
 }
 const page = () =>
   renderWithProviders(
@@ -41,21 +45,18 @@ afterEach(() => {
   setMatchMedia({})
 })
 
-test('the opening: one headline, one sentence, and a search box that hands its text to /search', async () => {
+test('the opening: one headline, one sentence, no search box, and "Find a song" to the search page (stage 7)', async () => {
   api()
   page()
   expect(screen.getByRole('heading', { level: 1, name: 'Find songs that sound alike.' })).toBeInTheDocument()
   expect(screen.getByText('Search a song or upload a file. Segue measures how it sounds and finds the ten closest songs in the catalog.')).toBeInTheDocument()
-  const box = within(screen.getByRole('search')).getByRole('searchbox', { name: 'Song title or artist' })
-  await userEvent.type(box, 'blue sky{Enter}')
-  expect(screen.getByTestId('where')).toHaveTextContent('/search?q=blue+sky')
-})
-
-test('an empty search box goes to the search page as it is', async () => {
-  api()
-  page()
-  await userEvent.click(within(screen.getByRole('search')).getByRole('button', { name: 'Search' }))
+  expect(screen.queryByRole('search')).toBeNull()
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  const go = screen.getByRole('link', { name: 'Find a song' })
+  expect(go).toHaveAttribute('href', '/search')
+  await userEvent.click(go)
   expect(screen.getByTestId('where')).toHaveTextContent(/^\/search$/)
+  expect(screen.getByTestId('where')).toHaveAttribute('data-state', JSON.stringify({ focusSearch: true }))
 })
 
 test('the frame shows the closest match and its strongest part; the staff shows all ten', async () => {
@@ -187,12 +188,12 @@ test('plain limits', () => {
   expect(within(lim).getByText(/averages/)).toBeInTheDocument()
 })
 
-test('API down: headline, sentence and search box stay; the frame says so', async () => {
+test('API down: headline, sentence and "Find a song" stay; the frame says so', async () => {
   api(FOUR_SONGS, TEN_MATCHES, 500)
   page()
   expect(await screen.findByText("The example isn't available right now.")).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
-  expect(screen.getByRole('search')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Find a song' })).toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'Example match' })).toBeNull()
 })
 
@@ -241,4 +242,18 @@ test('arrowing along the staff shows that match in the frame and stops the playh
   await userEvent.keyboard('{ArrowRight}{ArrowRight}')
   expect(within(frame()).getByText('Easy Lover')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+})
+
+
+test('one playhead: picking the 2nd note shows that pair in "Why a match matches" too (stage 7)', async () => {
+  playheadTiming.stepMs = 60_000
+  api()
+  page()
+  const why = screen.getByRole('region', { name: 'Why a match matches' })
+  expect(await within(why).findByText(/Closest match: 45% overall/)).toBeInTheDocument()
+  const staff = screen.getByRole('group', { name: /ten closest matches/ })
+  await userEvent.click(within(staff).getAllByRole('button')[1])
+  expect(within(frame()).getByText('Be Her')).toBeInTheDocument()
+  expect(await within(why).findByText(/2nd closest: 44% overall/)).toBeInTheDocument()
+  expect(within(why).getByText(/Mr\. Blue Sky and its 2nd closest match, Be Her/)).toBeInTheDocument()
 })
