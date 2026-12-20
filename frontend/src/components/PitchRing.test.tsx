@@ -38,3 +38,14 @@ test('no pitch profile: a sentence instead of a ring', () => {
   expect(screen.queryByRole('img')).toBeNull()
   expect(container).toHaveTextContent('No pitch profile was measured for this pair.')
 })
+
+test("the ring stretches between the pair's quietest and strongest note; the table keeps shares of the strongest", () => {
+  const { container } = render(<PitchRing you={YOU} match={MATCH} youName="Mr. Blue Sky" matchName="Golden Slumbers" />)
+  const lens = (cls: string) => Array.from(container.querySelectorAll<SVGElement>(cls)).map((b) => Number(b.style.getPropertyValue('--len')))
+  const all = [...lens('.ring-bar-you'), ...lens('.ring-bar-match')]
+  expect(Math.min(...all)).toBeCloseTo(0.08)
+  expect(Math.max(...all)).toBeCloseTo(1)
+  expect(screen.getByText(/Bars run from the quietest note of the two songs to the strongest/)).toBeInTheDocument()
+  const rows = within(screen.getByRole('table', { name: /Pitch profile/ })).getAllByRole('row').slice(1)
+  expect(rows[0]).toHaveTextContent(/^C44%100%$/)
+})

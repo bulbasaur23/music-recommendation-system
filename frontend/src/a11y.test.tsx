@@ -1,12 +1,13 @@
 /** Accessibility (Task 10 stage 5): axe on every page and on each tab of the open sheet.
  *  Colour contrast is off here (jsdom can't lay out or paint); palettes.test.ts gates it. */
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import axe from 'axe-core'
 import { http, HttpResponse } from 'msw/http'
 import App from '@/App'
 import { FOUR_SONGS, profileOut, recommendationsOut, songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
 import { server } from '@/test/server'
+import { observed } from '@/test/setup'
 
 const BLUE = { ...songOut(1, 'Mr. Blue Sky', 'Electric Light Orchestra', [0.2, 0.3]), track_view_url: 'https://music.apple.com/song/1' }
 const RECS = {
@@ -66,5 +67,26 @@ test('the home page with its example loaded, playhead paused, has no axe violati
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
   await screen.findByRole('button', { name: 'Play' })
   await screen.findByRole('img', { name: /Song map: Mr\. Blue Sky/ })
+  expect(await violations()).toEqual([])
+})
+
+test('the home page with the pipeline seen and the pitch ring drawn has no axe violations (stage 7)', async () => {
+  renderWithProviders(<App />, { route: '/' })
+  await screen.findByRole('img', { name: /circle of fifths/ })
+  const pipeline = document.querySelector('ol.pipeline')!
+  const mine = observed.find((o) => o.el === pipeline)!
+  act(() => mine.cb([{ isIntersecting: true, target: pipeline } as unknown as IntersectionObserverEntry], {} as IntersectionObserver))
+  expect(pipeline).toHaveAttribute('data-seen', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+  expect(await violations()).toEqual([])
+})
+
+test('the search page with a song waiting for "Analyse this song" and the presets has no axe violations (stage 7)', async () => {
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [{ ...BLUE, track_id: null, itunes_track_id: 777 }] })))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  expect(screen.getByRole('radiogroup', { name: 'Presets' })).toBeInTheDocument()
   expect(await violations()).toEqual([])
 })

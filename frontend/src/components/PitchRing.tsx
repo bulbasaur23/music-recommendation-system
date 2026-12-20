@@ -16,8 +16,11 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 export function PitchRing({ you, match, youName, matchName }: { you: ProfileOut; match: ProfileOut; youName: string; matchName: string }) {
   if (you.chroma.length !== 12 || match.chroma.length !== 12) return <p className="ring-none">No pitch profile was measured for this pair.</p>
   const peak = Math.max(...you.chroma, ...match.chroma)
-  const mine = ringBars(you.chroma, peak)
-  const theirs = ringBars(match.chroma, peak)
+  const floor = Math.min(...you.chroma, ...match.chroma)
+  const mine = ringBars(you.chroma, peak, floor) // drawn stretched, so the shape shows
+  const theirs = ringBars(match.chroma, peak, floor)
+  const share = (chroma: number[]) => ringBars(chroma, peak) // the table: plain shares of the strongest note
+  const [mineShare, theirShare] = [share(you.chroma), share(match.chroma)]
   const label = `Pitch profiles around the circle of fifths: ${youName} in ${keyOf(you)}, ${matchName} in ${keyOf(match)}`
   return (
     <figure className="pitch-ring">
@@ -35,7 +38,8 @@ export function PitchRing({ you, match, youName, matchName }: { you: ProfileOut;
         ))}
       </svg>
       <figcaption className="pitch-ring-caption">
-        {youName} is in {keyOf(you)}, {matchName} in {keyOf(match)}.
+        {youName} is in {keyOf(you)}, {matchName} in {keyOf(match)}.{' '}
+        <span className="pitch-ring-scale">Bars run from the quietest note of the two songs to the strongest.</span>
       </figcaption>
       <table className="sr-only" aria-label={`Pitch profile, each note as a share of the strongest note: ${youName} and ${matchName}`}>
         <thead>
@@ -46,11 +50,11 @@ export function PitchRing({ you, match, youName, matchName }: { you: ProfileOut;
           </tr>
         </thead>
         <tbody>
-          {mine.map((b, i) => (
+          {mineShare.map((b, i) => (
             <tr key={b.note}>
               <th scope="row">{b.note}</th>
               <td>{pct(b.length)}</td>
-              <td>{pct(theirs[i].length)}</td>
+              <td>{pct(theirShare[i].length)}</td>
             </tr>
           ))}
         </tbody>

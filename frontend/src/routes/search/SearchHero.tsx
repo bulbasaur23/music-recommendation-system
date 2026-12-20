@@ -137,14 +137,16 @@ export function SearchHero({
           <h1 className="seek-script-title" id="searchTitle">
             Which song should we start from?
           </h1>
-          <p className="seek-status" role="status">
-            <strong>{status.title}</strong> {status.text}
-          </p>
-          {status.action && (
-            <button type="button" className="seek-action" onClick={status.action.onClick}>
-              {status.action.label}
-            </button>
-          )}
+          <div className="seek-status-wrap">
+            <p className="seek-status" role="status">
+              <strong>{status.title}</strong> {status.text}
+            </p>
+            {status.action && (
+              <button type="button" className="seek-action" onClick={status.action.onClick}>
+                {status.action.label}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="seek-search-stage">
@@ -216,7 +218,7 @@ export function SearchHero({
                   <span className="t">{o.song.title}</span>
                   <span className="a">{o.song.artist}</span>
                 </span>
-                <span className="g">{o.fromItunes ? 'From iTunes, analysed when picked' : (o.song.itunes_genre ?? '')}</span>
+                <span className="g">{o.fromItunes ? 'From iTunes, not in the catalog yet' : (o.song.itunes_genre ?? '')}</span>
               </li>
             ))}
           </ul>

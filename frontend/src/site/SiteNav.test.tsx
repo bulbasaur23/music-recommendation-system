@@ -79,6 +79,7 @@ test('one underline sits under the current page link; no current link, no underl
   expect(list).toHaveAttribute('data-underline', 'on')
   expect(list.style.getPropertyValue('--ux')).not.toBe('')
   expect(list.style.getPropertyValue('--uw')).not.toBe('')
+  expect(list.style.getPropertyValue('--uy')).not.toBe('') // links wrap onto rows on a phone: the underline follows the row
   unmount()
   renderWithProviders(<App />, { route: '/no-such-page' })
   expect(screen.getByRole('navigation', { name: 'Main' }).querySelector('.nav-page-links')).toHaveAttribute('data-underline', 'off')

@@ -24,7 +24,7 @@ export function SiteNav() {
   const { pathname } = useLocation()
   const [scores, setScores] = useState<Record<string, number>>()
   const [scrolled, setScrolled] = useState(false)
-  const [underline, setUnderline] = useState<{ x: number; w: number } | null>(null)
+  const [underline, setUnderline] = useState<{ x: number; y: number; w: number } | null>(null)
 
   // Pages size their first screen to the window minus the navbar: publish its height
   useEffect(() => {
@@ -53,7 +53,8 @@ export function SiteNav() {
     if (!el) return
     const measure = () => {
       const current = el.querySelector<HTMLElement>('a[aria-current="page"]')
-      setUnderline(current ? { x: current.offsetLeft, w: current.offsetWidth } : null)
+      // y: the bottom of the link's row (links wrap onto two rows on a phone)
+      setUnderline(current ? { x: current.offsetLeft, y: current.offsetTop + current.offsetHeight, w: current.offsetWidth } : null)
     }
     measure()
     window.addEventListener('resize', measure)
@@ -72,7 +73,7 @@ export function SiteNav() {
           className="nav-page-links"
           ref={list}
           data-underline={underline ? 'on' : 'off'}
-          style={underline ? { ['--ux' as string]: `${underline.x}px`, ['--uw' as string]: String(underline.w) } : undefined}
+          style={underline ? { ['--ux' as string]: `${underline.x}px`, ['--uy' as string]: `${underline.y}px`, ['--uw' as string]: String(underline.w) } : undefined}
         >
           <li>
             <NavLink to="/" end data-cursor="HOME">
