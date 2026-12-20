@@ -3,10 +3,15 @@ name: Catalog crawl
 # Grows the production catalog: genre charts -> new songs -> features -> Postgres.
 # Audio is downloaded to temp files and deleted right after analysis; nothing is kept.
 #
-# OFF until Task 11 (deploy): it only runs when the repository variable CRAWL_ENABLED
-# is "true" and the MUSICREC_DATABASE_URL secret points at Supabase (use a direct or
-# session-mode connection: the crawl's advisory lock doesn't work through a
-# transaction-mode pooler).
+# It only runs when the repository variable CRAWL_ENABLED is "true" and the
+# MUSICREC_DATABASE_URL secret points at Supabase's SESSION pooler (port 5432, IPv4):
+# the crawl's advisory lock doesn't work through the transaction pooler (6543).
+#
+# The crawl never migrates: only the deploy does (Task 11). If the database isn't at the
+# schema this code expects (a deploy half done, or failed), the worker skips the run.
+#
+# Backfill (Task 11): run it by hand with "backfill" ticked to fill the catalog fast:
+# up to 350 minutes and 5,000 songs (or the limit you give) instead of 60 min / 300.
 
 on:
   schedule:
@@ -14,9 +19,13 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: "Max new songs this run"
-        default: "300"
-        required: true
+        description: "Max new songs this run (empty: 300, or 5000 with backfill)"
+        default: ""
+        required: false
+      backfill:
+        description: "Backfill: a long run (up to 350 min) to fill the catalog after a deploy"
+        type: boolean
+        default: false
 
 # Never two crawls at once (the advisory lock in the worker is the second line of defence)
 concurrency:
@@ -27,7 +36,8 @@ jobs:
   crawl:
     if: vars.CRAWL_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A scheduled crawl gets an hour; a manual backfill up to GitHub's 6 h ceiling, minus setup.
+    timeout-minutes: ${{ inputs.backfill && 350 || 60 }}
     defaults:
       run:
         working-directory: backend
@@ -65,14 +75,11 @@ jobs:
           path: ~/.cache/huggingface/hub
           key: clap-${{ steps.clap.outputs.revision }}
 
-      - name: Apply database migrations
-        run: uv run alembic upgrade head
-
       - name: Crawl
         env:
           # Cache hit: never contact the Hub (faster, no rate limits, no surprises)
           HF_HUB_OFFLINE: ${{ steps.model-cache.outputs.cache-hit == 'true' && '1' || '0' }}
           # Inputs go through env vars, never pasted into the script (injection hardening)
-          CRAWL_LIMIT: ${{ inputs.limit || '300' }}
+          CRAWL_LIMIT: ${{ inputs.limit || (inputs.backfill && '5000' || '300') }}
           CRAWL_TRIGGER: ${{ github.event_name == 'schedule' && 'cron' || 'manual' }}
         run: uv run python -m app.worker crawl --trigger "$CRAWL_TRIGGER" --limit "$CRAWL_LIMIT"
