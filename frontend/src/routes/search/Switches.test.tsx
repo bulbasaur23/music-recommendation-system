@@ -110,3 +110,17 @@ test('switching one part so the set matches no preset unchecks the preset', () =
   fireEvent.click(screen.getByRole('button', { name: 'Rhythm' }))
   expect(radios().filter((r) => r.getAttribute('aria-checked') === 'true')).toHaveLength(0)
 })
+
+
+test('each part card is the switch itself: one button per card, no box inside it (user, stage 7)', () => {
+  const { container } = render(<Harness seen={[]} />)
+  const cards = container.querySelectorAll('.part-card')
+  expect(cards).toHaveLength(6)
+  for (const card of Array.from(cards)) {
+    expect(card.tagName).toBe('BUTTON')
+    expect(card.querySelectorAll('button')).toHaveLength(0)
+  }
+  const timbre = screen.getByRole('button', { name: 'Timbre' })
+  expect(timbre).toHaveClass('part-card')
+  expect(timbre).toHaveAttribute('aria-pressed', 'true')
+})

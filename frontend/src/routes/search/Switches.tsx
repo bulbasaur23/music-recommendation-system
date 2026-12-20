@@ -61,21 +61,24 @@ export function Switches({ on, onChange }: { on: string[]; onChange(on: string[]
         </div>
         <div className="switch-row part-cards">
           {PARTS.map((part) => (
-            <span key={part} className="switch-item part-card" data-on={on.includes(part) ? 'true' : 'false'}>
-              <button
-                type="button"
-                className="filter-chip part-toggle"
-                aria-pressed={on.includes(part)}
-                aria-describedby={`${base}-${part}`}
-                data-cursor={PART_NAMES[part].toUpperCase()}
-                onClick={() => toggle(part)}
-              >
+            // The whole card is the switch: the name labels it, the hint describes it
+            <button
+              key={part}
+              type="button"
+              className="part-card"
+              aria-pressed={on.includes(part)}
+              aria-labelledby={`${base}-${part}-name`}
+              aria-describedby={`${base}-${part}`}
+              data-cursor={PART_NAMES[part].toUpperCase()}
+              onClick={() => toggle(part)}
+            >
+              <span className="part-name" id={`${base}-${part}-name`}>
                 {PART_NAMES[part]}
-              </button>
+              </span>
               <span className="switch-hint" id={`${base}-${part}`}>
                 {PART_HINTS[part]}
               </span>
-            </span>
+            </button>
           ))}
         </div>
       </div>

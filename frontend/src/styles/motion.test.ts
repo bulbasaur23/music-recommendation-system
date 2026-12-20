@@ -102,3 +102,9 @@ test('review #6: the ring\'s note labels stay at 14 px or more at its smallest w
   expect(rule('.ring-note')).toMatch(/font-size:\s*var\(--fs-small\)/) // 15 px floor
   expect((15 * minWidth) / viewBox).toBeGreaterThanOrEqual(14)
 })
+
+
+test('user (stage 7): no frame around the presets; the search box and the switches line up on the left', () => {
+  expect(rule('.preset-bar')).not.toMatch(/border:\s*[^;]*solid/)
+  expect(rule('.seek-search-stage')).toMatch(/align-items:\s*flex-start/)
+})
