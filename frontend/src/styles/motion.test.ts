@@ -80,3 +80,25 @@ test('without the custom cursor (no mouse, or narrower than 1040 px) every contr
   const narrow = css.match(/@media \(max-width: 1040px\) \{\s*body \*, body \{ cursor: auto !important; \}\s*body :is\(a, button, \[role="button"\], \[role="tab"\], label, summary\) \{ cursor: pointer !important; \}/)
   expect(narrow).not.toBeNull()
 })
+
+
+// Final review (stage 7)
+const rule = (selector: string) => {
+  const i = css.lastIndexOf(selector + ' {')
+  return i < 0 ? '' : css.slice(i, css.indexOf('}', i))
+}
+
+test('review #7: stage 7 controls transition only transform and opacity, never colours', () => {
+  for (const sel of ['.preset', '.part-card', '.nav-page-links a']) {
+    const t = rule(sel).match(/transition:\s*([^;]+)/)?.[1] ?? ''
+    expect(t, sel).not.toMatch(/color|border|background/)
+  }
+})
+
+test('review #6: the ring\'s note labels stay at 14 px or more at its smallest width', () => {
+  const svg = readFileSync(resolve(__dirname, '../components/PitchRing.tsx'), 'utf8')
+  const viewBox = Number(svg.match(/const SIZE = (\d+)/)![1])
+  const minWidth = Number(rule('.pitch-ring-svg').match(/min-width:\s*(\d+)px/)?.[1] ?? 0)
+  expect(rule('.ring-note')).toMatch(/font-size:\s*var\(--fs-small\)/) // 15 px floor
+  expect((15 * minWidth) / viewBox).toBeGreaterThanOrEqual(14)
+})

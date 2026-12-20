@@ -43,3 +43,28 @@ test('without IntersectionObserver it counts as seen at once', () => {
     window.IntersectionObserver = saved
   }
 })
+
+
+test('review #4: content taller than the screen can still count as seen: no ratio threshold, a margin instead', () => {
+  const saved = window.IntersectionObserver
+  const options: (IntersectionObserverInit | undefined)[] = []
+  window.IntersectionObserver = class {
+    constructor(_cb: IntersectionObserverCallback, o?: IntersectionObserverInit) {
+      options.push(o)
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
+  } as unknown as typeof IntersectionObserver
+  try {
+    render(<Probe />)
+    expect(options).toHaveLength(1)
+    expect(options[0]?.threshold ?? 0).toBe(0)
+    expect(options[0]?.rootMargin).toMatch(/-\d+%/) // starts a little before the bottom edge
+  } finally {
+    window.IntersectionObserver = saved
+  }
+})

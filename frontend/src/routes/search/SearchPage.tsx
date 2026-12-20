@@ -60,6 +60,12 @@ export default function SearchPage() {
   const { reset: resetAnalysis } = analyze
   const { reset: resetUpload } = upload
   const chosen = analysis ? `a:${analysis.id}` : `s:${songId ?? ''}`
+  // Back, Forward or a link changed the song shown: a song waiting to be analysed goes too
+  const [pendingFor, setPendingFor] = useState(chosen)
+  if (pendingFor !== chosen) {
+    setPendingFor(chosen)
+    if (pending) setPending(null)
+  }
   useEffect(() => {
     resetAnalysis()
     resetUpload()
@@ -128,6 +134,7 @@ export default function SearchPage() {
   }
 
   function onUpload(file: File) {
+    dropPending()
     analyze.reset()
     upload.mutate(file, {
       onSuccess(answer) {
@@ -145,6 +152,14 @@ export default function SearchPage() {
       setPending(null)
       showSong(song.track_id)
     } else setPending(song) // analysing takes seconds and uses the server: the visitor says when
+  }
+
+  /** Another way of choosing (songs to try, an upload, Back/Forward): a song waiting for
+   *  "Analyse this song" is no longer the subject. */
+  function dropPending() {
+    if (!pending) return
+    pickRun.current++
+    setPending(null)
   }
 
   /** Typing again: a song chosen but not analysed (or still being analysed) is dropped. */
@@ -226,7 +241,7 @@ export default function SearchPage() {
     <main>
       <SearchHero status={status} onPick={onPick} onClearChoice={onClearChoice} listening={upload.isPending || analyze.isPending} focusOnArrival={focusOnArrival} initialQuery={initialQuery} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
         <Switches on={parts} onChange={onParts} />
-        {!target && !analyze.isPending && !upload.isPending && <TrySongs songs={map.data?.songs} onPick={showSong} />}
+        {!target && !analyze.isPending && !upload.isPending && <TrySongs songs={map.data?.songs} onPick={(id) => (dropPending(), showSong(id))} />}
       </SearchHero>
       <Matches state={matches} on={parts} onOpen={openSheet} />
       {sheet && sheet.at === location.key && <AnalysisSheet pair={sheet.pair} onClose={() => setSheet(null)} />}

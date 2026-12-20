@@ -891,3 +891,78 @@ test('arriving any other way leaves focus alone', async () => {
   await new Promise((r) => setTimeout(r, 30))
   expect(box()).not.toHaveFocus()
 })
+
+
+// --- Final review (stage 7) ---
+test('review #2: a song waiting for "Analyse this song" goes when a song to try is opened', async () => {
+  api()
+  server.use(
+    http.get('/api/map', () => HttpResponse.json(TOUR_MAP)),
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  fireEvent.click(await screen.findByRole('button', { name: /Tour 0/ }))
+  expect(await rows()).toHaveLength(10)
+  expect(screen.queryByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeNull()
+  expect(screen.queryByText(/isn't in the catalog yet/)).toBeNull()
+})
+
+test('review #2: a song waiting for "Analyse this song" goes when a file is uploaded', async () => {
+  await sendFormDataLikeNode()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') === 'up1' ? UPLOAD_TEN : TEN))
+  uploadApi()
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('song.mp3')] } })
+  expect(await rows()).toHaveLength(10)
+  expect(screen.queryByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeNull()
+})
+
+test('review #3: filling the box after a pick sends no second search, and Enter keeps the choice', async () => {
+  api()
+  const asked: string[] = []
+  server.use(
+    http.get('/api/search', ({ request }) => {
+      asked.push(new URL(request.url).searchParams.get('q') ?? '')
+      return HttpResponse.json({ catalog: [], itunes: [UNSTORED] })
+    }),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <WhereNow />
+    </>,
+    { route: '/search' },
+  )
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  await new Promise((r) => setTimeout(r, 400)) // past the debounce
+  expect(asked).toEqual(['unstored'])
+  fireEvent.submit(box().closest('form')!)
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getByTestId('where-now')).toHaveTextContent(/^\/search$/)
+  expect(screen.getByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeInTheDocument()
+  expect(asked).toEqual(['unstored'])
+})
+
+test('review #10: after pressing "Analyse this song" focus goes back to the search box', async () => {
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => new Promise<Response>(() => {})),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  const go = await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  go.focus()
+  fireEvent.click(go)
+  await waitFor(() => expect(box()).toHaveFocus())
+})

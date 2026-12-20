@@ -92,7 +92,8 @@ export function SixParts({ ex }: { ex: Example }) {
 
 /** Section 4: the explanation for the example and its closest match; the full sheet a click away. */
 export function WhySection({ ex, index = 0 }: { ex: Example; index?: number }) {
-  const [open, setOpen] = useState(false)
+  // The sheet keeps the pair it was opened with, whatever the playhead does meanwhile
+  const [opened, setOpened] = useState<SheetPair | null>(null)
   const ready: Ready | undefined = ex.state === 'ready' ? ex : undefined
   const rank = ready ? Math.min(Math.max(index, 0), ready.recs.results.length - 1) : 0
   const m = ready?.recs.results[rank]
@@ -111,10 +112,10 @@ export function WhySection({ ex, index = 0 }: { ex: Example; index?: number }) {
             <WhyTheyMatch pair={pair} />
             <PitchRing you={pair.youProfile} match={pair.matchProfile} youName={pair.you.title} matchName={pair.match.title} />
           </div>
-          <button type="button" className="home-button" onClick={() => setOpen(true)}>
+          <button type="button" className="home-button" onClick={() => setOpened(pair)}>
             Compare these two
           </button>
-          {open && <AnalysisSheet pair={pair} onClose={() => setOpen(false)} />}
+          {opened && <AnalysisSheet pair={opened} onClose={() => setOpened(null)} />}
         </>
       ) : (
         <p className="home-intro">{NOT_READY}</p>

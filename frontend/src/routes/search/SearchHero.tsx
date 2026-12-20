@@ -52,7 +52,11 @@ export function SearchHero({
     if (initialQuery || focusOnArrival) input.current?.focus()
   }, [initialQuery, focusOnArrival])
   const client = useQueryClient()
-  const q = useDebounced(text)
+  // The song written into the box on a pick: searching for that label would spend the shared
+  // iTunes budget and its first hit could be a different song
+  const [chosen, setChosen] = useState<{ label: string; song: SongOut } | null>(null)
+  const showsChoice = chosen !== null && text === chosen.label
+  const q = useDebounced(showsChoice ? '' : text)
   const search = useSearch(q)
   // The arrow-key highlight belongs to the list it was made on: new results start over
   const active = highlight.list === search.data ? highlight.i : -1
@@ -75,7 +79,9 @@ export function SearchHero({
     setWaiting(false)
     setOpen(false)
     setActive(-1)
-    setText(`${option.song.title}, ${option.song.artist}`) // the box shows what was chosen
+    const label = `${option.song.title}, ${option.song.artist}`
+    setText(label) // the box shows what was chosen
+    setChosen({ label, song: option.song })
     onPick(option.song)
   }
 
@@ -103,7 +109,8 @@ export function SearchHero({
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     const typed = text.trim()
-    if (typed.length < 2) setHint('Type at least 2 characters of a title or artist.')
+    if (showsChoice) onPick(chosen.song) // the box still shows the pick: the same song again
+    else if (typed.length < 2) setHint('Type at least 2 characters of a title or artist.')
     else if (q.trim() === typed && settled) pick(options[0])
     else {
       // The results for this exact text haven't arrived yet: ask for them now, then pick
@@ -142,7 +149,14 @@ export function SearchHero({
               <strong>{status.title}</strong> {status.text}
             </p>
             {status.action && (
-              <button type="button" className="seek-action" onClick={status.action.onClick}>
+              <button
+                type="button"
+                className="seek-action"
+                onClick={() => {
+                  status.action?.onClick()
+                  input.current?.focus() // the button goes away; focus stays in the search
+                }}
+              >
                 {status.action.label}
               </button>
             )}

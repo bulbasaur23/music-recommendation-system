@@ -45,7 +45,9 @@ export default function HomePage() {
       <div className="paper home-paper">
         <Steps ex={ex} />
         <SixParts ex={ex} />
-        <WhySection ex={ex} index={playhead.index} />
+        {/* while it plays, the explanation stays on the closest match: text that rewrites itself every
+            2.5 s can't be read (WCAG 2.2.2); a pick or Pause hands it the match in the frame */}
+        <WhySection ex={ex} index={playhead.playing ? 0 : playhead.index} />
         <MapSection ex={ex} />
         <CatalogSection ex={ex} />
         <UploadSection />

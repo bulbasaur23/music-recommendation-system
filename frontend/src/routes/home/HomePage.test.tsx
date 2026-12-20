@@ -259,3 +259,29 @@ test('why a match matches shows the pitch ring for the pair the playhead is on (
   await userEvent.click(within(staff).getAllByRole('button')[1])
   expect(await within(why).findByRole('img', { name: /circle of fifths: Mr\. Blue Sky in .*, Be Her in / })).toBeInTheDocument()
 })
+
+
+test('review #5: while the playhead plays, "Why a match matches" stays on the closest match', async () => {
+  playheadTiming.stepMs = 40
+  api()
+  page()
+  const why = screen.getByRole('region', { name: 'Why a match matches' })
+  expect(await within(why).findByText(/Closest match: 45% overall/)).toBeInTheDocument()
+  await new Promise((r) => setTimeout(r, 200))
+  expect(within(frame()).queryByText('Golden Slumbers')).toBeNull() // the frame moved on
+  expect(within(why).getByText(/Closest match: 45% overall/)).toBeInTheDocument()
+})
+
+test('review #1: the open comparison sheet keeps its pair while the playhead runs', async () => {
+  playheadTiming.stepMs = 40
+  api()
+  page()
+  const why = screen.getByRole('region', { name: 'Why a match matches' })
+  await within(why).findByText(/Closest match: 45% overall/)
+  await userEvent.click(within(why).getByRole('button', { name: 'Compare these two' }))
+  const dialog = screen.getByRole('dialog')
+  const before = dialog.textContent
+  await new Promise((r) => setTimeout(r, 200))
+  expect(screen.getByRole('dialog').textContent).toBe(before)
+  expect(dialog).toHaveTextContent('Golden Slumbers')
+})
