@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { ProfileOut } from '@/api/types'
+import { PitchRing } from '@/components/PitchRing'
 import { MAP_CAPTION } from '@/map/caption'
 import { MiniMap } from '@/map/MiniMap'
 import { PART_HINTS, PART_NAMES, PARTS, pct, RANKS } from '@/routes/search/parts'
@@ -108,6 +109,7 @@ export function WhySection({ ex, index = 0 }: { ex: Example; index?: number }) {
           </p>
           <div className="home-why">
             <WhyTheyMatch pair={pair} />
+            <PitchRing you={pair.youProfile} match={pair.matchProfile} youName={pair.you.title} matchName={pair.match.title} />
           </div>
           <button type="button" className="home-button" onClick={() => setOpen(true)}>
             Compare these two

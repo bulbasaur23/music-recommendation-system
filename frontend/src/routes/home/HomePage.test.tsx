@@ -248,3 +248,14 @@ test('one playhead: picking the 2nd note shows that pair in "Why a match matches
   expect(await within(why).findByText(/2nd closest: 44% overall/)).toBeInTheDocument()
   expect(within(why).getByText(/Mr\. Blue Sky and its 2nd closest match, Be Her/)).toBeInTheDocument()
 })
+
+test('why a match matches shows the pitch ring for the pair the playhead is on (stage 7)', async () => {
+  playheadTiming.stepMs = 60_000
+  api()
+  page()
+  const why = screen.getByRole('region', { name: 'Why a match matches' })
+  expect(await within(why).findByRole('img', { name: /circle of fifths: Mr\. Blue Sky in .*, Golden Slumbers in / })).toBeInTheDocument()
+  const staff = screen.getByRole('group', { name: /ten closest matches/ })
+  await userEvent.click(within(staff).getAllByRole('button')[1])
+  expect(await within(why).findByRole('img', { name: /circle of fifths: Mr\. Blue Sky in .*, Be Her in / })).toBeInTheDocument()
+})
