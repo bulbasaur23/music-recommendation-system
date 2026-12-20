@@ -34,3 +34,17 @@ def schema_state(conn: Connection) -> SchemaState:
     except Exception:  # alembic raises a few kinds for an unknown id
         return "ahead"
     return "behind"
+
+
+if __name__ == "__main__":  # deploy.sh asks the new image: python -m app.db.schema_check
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.core.config import get_settings
+
+    engine = create_engine(get_settings().database_url, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            print(schema_state(conn))
+    finally:
+        engine.dispose()

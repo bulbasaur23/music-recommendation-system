@@ -45,6 +45,10 @@ jobs:
       MUSICREC_ENVIRONMENT: production
       MUSICREC_LOG_JSON: "true"
       MUSICREC_DATABASE_URL: ${{ secrets.MUSICREC_DATABASE_URL }}
+      # Supabase's session pooler is shared with the live app (4 + 2): 5 + 1 here leaves
+      # room for a deploy's migration under the free plan's limit (see deploy/env.example)
+      MUSICREC_DB_POOL_SIZE: "5"
+      MUSICREC_DB_MAX_OVERFLOW: "1"
 
     steps:
       - uses: actions/checkout@v4
@@ -76,6 +80,9 @@ jobs:
           key: clap-${{ steps.clap.outputs.revision }}
 
       - name: Crawl
+        id: crawl
+        # Stops before the job's own limit, so the finish step below still gets time
+        timeout-minutes: ${{ inputs.backfill && 330 || 55 }}
         env:
           # Cache hit: never contact the Hub (faster, no rate limits, no surprises)
           HF_HUB_OFFLINE: ${{ steps.model-cache.outputs.cache-hit == 'true' && '1' || '0' }}
@@ -83,3 +90,11 @@ jobs:
           CRAWL_LIMIT: ${{ inputs.limit || (inputs.backfill && '5000' || '300') }}
           CRAWL_TRIGGER: ${{ github.event_name == 'schedule' && 'cron' || 'manual' }}
         run: uv run python -m app.worker crawl --trigger "$CRAWL_TRIGGER" --limit "$CRAWL_LIMIT"
+
+      # A crawl cut off by its time limit never reaches its own finish (stats, song map):
+      # do it here, so the site's map shows the new songs at once.
+      - name: Finish after a cut-off crawl (stats and song map)
+        if: ${{ !cancelled() && steps.crawl.outcome == 'failure' }}
+        run: |
+          uv run python -m app.worker stats
+          uv run python -m app.worker map

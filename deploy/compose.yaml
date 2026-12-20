@@ -11,9 +11,9 @@ services:
       MUSICREC_TRUSTED_PROXIES: '["172.30.0.10"]'
     restart: unless-stopped
     stop_grace_period: 30s
-    networks:
-      segue:
-        ipv4_address: 172.30.0.20
+    # No fixed address: `compose run` (the migration) copies it and would clash with the
+    # running app. Caddy finds the app by name; only Caddy's own address must be fixed.
+    networks: [segue]
     # No ports: only Caddy reaches the app
     logging: &logs
       driver: json-file

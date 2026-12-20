@@ -66,3 +66,21 @@ def test_deploy_has_least_privilege_and_no_overlap():
 def test_deploy_never_sees_the_database():
     text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
     assert "MUSICREC_DATABASE_URL" not in text
+
+
+def test_a_cut_off_crawl_still_refreshes_stats_and_map():
+    """Final review I4: a backfill stopped by its time limit skips the crawl's own finish."""
+    job = load("crawl.yml")["jobs"]["crawl"]
+    crawl = next(s for s in job["steps"] if s.get("name") == "Crawl")
+    assert crawl["id"] == "crawl"
+    assert crawl["timeout-minutes"] == "${{ inputs.backfill && 330 || 55 }}"  # < the job's
+    finish = next(s for s in job["steps"] if s.get("name", "").startswith("Finish"))
+    assert finish["if"] == "${{ !cancelled() && steps.crawl.outcome == 'failure' }}"
+    assert "app.worker stats" in finish["run"] and "app.worker map" in finish["run"]
+
+
+def test_crawl_pool_is_bounded():
+    """Final review I5: the crawl shares Supabase's session pooler with the live app."""
+    env = load("crawl.yml")["jobs"]["crawl"]["env"]
+    assert env["MUSICREC_DB_POOL_SIZE"] == "5"
+    assert env["MUSICREC_DB_MAX_OVERFLOW"] == "1"
