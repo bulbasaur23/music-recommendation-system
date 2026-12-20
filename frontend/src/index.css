@@ -3,15 +3,15 @@
 @import "shadcn/tailwind.css";
 @import "./styles/segue.css";
 /* Self-hosted type (no font requests to Google), stage 6: Playfair Display for headings,
-   Cormorant Garamond for reading text (18 px and up: it runs small), Instrument Sans for
+   Fraunces for reading text (18 px and up), Instrument Sans for
    controls, numbers and data. The label and handwriting faces went with the template labels. */
 @import "@fontsource/playfair-display/400.css";
 @import "@fontsource/playfair-display/500.css";
 @import "@fontsource/playfair-display/400-italic.css";
-@import "@fontsource/cormorant-garamond/400.css";
-@import "@fontsource/cormorant-garamond/500.css";
-@import "@fontsource/cormorant-garamond/600.css";
-@import "@fontsource/cormorant-garamond/400-italic.css";
+/* Fraunces (variable): upright with every axis (optical size, weight, SOFT, WONK for the wordmark);
+   italics with optical size only. Each file names the same family, so they combine. */
+@import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/fraunces/opsz-italic.css";
 @import "@fontsource/instrument-sans/400.css";
 @import "@fontsource/instrument-sans/500.css";
 @import "@fontsource/instrument-sans/600.css";
@@ -20,7 +20,7 @@
    No size resolves under 14 px; the root itself runs 14-20 px with the window. */
 :root {
   --font-display: 'Playfair Display', Georgia, serif;
-  --font-text: 'Cormorant Garamond', Georgia, serif;
+  --font-text: 'Fraunces Variable', Georgia, serif;
   --font-data: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
   --fs-data: max(14px, 0.875rem);
   --fs-small: max(15px, 0.95rem);
@@ -35,7 +35,7 @@ html { font-size: clamp(14px, 0.35vw + 11px, 20px); }
 
 @theme inline {
   --font-heading: 'Playfair Display', Georgia, serif;
-  --font-sans: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Fraunces Variable', Georgia, serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -116,6 +116,7 @@ html { font-size: clamp(14px, 0.35vw + 11px, 20px); }
   }
   body {
     @apply bg-background text-foreground antialiased;
+    font-optical-sizing: auto; /* Fraunces picks its optical size from the font size */
   }
   h1, h2, h3 {
     @apply font-heading;

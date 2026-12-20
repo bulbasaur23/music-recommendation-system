@@ -84,8 +84,8 @@ export default function Settings() {
             <span className="block text-muted-foreground">Headings. One weight, normal spacing, sentence case.</span>
           </li>
           <li>
-            <span className="text-xl">Cormorant Garamond</span>
-            <span className="block text-muted-foreground">Reading text, 18 px and up: its letters run small.</span>
+            <span className="text-xl">Fraunces</span>
+            <span className="block text-muted-foreground">Reading text, 18 px and up; its optical sizes keep small text sturdy.</span>
           </li>
           <li>
             <span className="text-[length:var(--fs-lead)] [font-family:var(--font-data)]">Instrument Sans</span>

@@ -37,8 +37,9 @@ test('the size tokens never resolve under 14px', () => {
   }
 })
 
-test('the three family tokens name Playfair Display, Cormorant Garamond and Instrument Sans', () => {
+test('the three family tokens name Playfair Display, Fraunces and Instrument Sans', () => {
   expect(index).toMatch(/--font-display:\s*'Playfair Display'/)
-  expect(index).toMatch(/--font-text:\s*'Cormorant Garamond'/)
+  expect(index).toMatch(/--font-text:\s*'Fraunces Variable'/)
+  expect(index + segue).not.toMatch(/Cormorant/)
   expect(index).toMatch(/--font-data:\s*'Instrument Sans'/)
 })
