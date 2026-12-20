@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 import { useReducedMotion } from '@/site/useMediaQuery'
-import { AnalysisSection } from './AnalysisSection'
-import { FeaturesSection } from './FeaturesSection'
-import { HeroSection } from './HeroSection'
+import { Opening } from './Opening'
+import { CatalogSection, Limits, MapSection, SixParts, Steps, UploadSection, WhySection } from './Sections'
+import { useExample } from './useExample'
 
-/** Scrolls to `#features` / `#analysis` when the navbar sends us here from another page. */
+/** Scrolls to `#how` / `#why` when the navbar sends us here from another page. */
 function useHashScroll() {
   const { hash, key } = useLocation()
   const reduce = useReducedMotion()
@@ -32,14 +32,22 @@ function useHashScroll() {
   }, [hash, key, reduce]) // key: clicking the same section link again is a new navigation
 }
 
-/** `/`: the hero, how it works, and the analysis example. */
-export default function HeroPage() {
+/** `/`: the product working on a real example, then seven sections built from the same data. */
+export default function HomePage() {
   useHashScroll()
+  const ex = useExample()
   return (
     <main>
-      <HeroSection />
-      <FeaturesSection />
-      <AnalysisSection />
+      <Opening ex={ex} />
+      <div className="paper home-paper">
+        <Steps ex={ex} />
+        <SixParts ex={ex} />
+        <WhySection ex={ex} />
+        <MapSection ex={ex} />
+        <CatalogSection ex={ex} />
+        <UploadSection />
+        <Limits />
+      </div>
     </main>
   )
 }

@@ -80,3 +80,15 @@ export const BLUE_SKY_MATCHES = recommendationsOut([
   { song: songOut(3, 'Be Her', 'Ibeyi', [0.6, 0.2]), score: 0.435, parts: [0.2, 0.5, 0.4, 0.6, 0.3, 0.6] },
   { song: songOut(4, 'Easy Lover', 'Philip Bailey', [0.7, 0.7]), score: 0.406, parts: [0.1, 0.4, 0.4, 0.9, 0.3, 0.3] },
 ])
+
+/** Ten matches for Mr. Blue Sky (the home page's staff). The first three are BLUE_SKY_MATCHES'. */
+export const TEN_MATCHES = recommendationsOut([
+  { song: songOut(2, 'Golden Slumbers', 'The Beatles', [0.3, 0.4]), score: 0.449, parts: [0.143, 0.584, 0.419, 0.854, 0.295, 0.396] },
+  { song: songOut(3, 'Be Her', 'Ibeyi', [0.6, 0.2]), score: 0.435, parts: [0.2, 0.5, 0.4, 0.6, 0.3, 0.6] },
+  { song: songOut(4, 'Easy Lover', 'Philip Bailey', [0.7, 0.7]), score: 0.406, parts: [0.1, 0.4, 0.4, 0.9, 0.3, 0.3] },
+  ...['Give Me the Night', 'Pass The Dutchie', 'Lovely Day', 'September', 'Rasputin', 'Kiss', 'Africa'].map((title, i) => ({
+    song: songOut(5 + i, title, `Artist ${i + 4}`, [0.1 * i, 0.5] as [number, number]),
+    score: 0.4 - i * 0.02,
+    parts: [0.3, 0.4, 0.2, 0.5, 0.3, 0.4],
+  })),
+])

@@ -55,3 +55,5 @@ CLAUDE.md
 
 # ---- Local scratch: plan ledgers, brainstorm mockups ----
 .superpowers/
+# the taste skill's page checker writes screenshots and reports here
+.taste-skill/

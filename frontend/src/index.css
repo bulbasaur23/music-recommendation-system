@@ -2,26 +2,40 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./styles/segue.css";
-/* Self-hosted type (no font requests to Google): Playfair Display (SEGUE), Belleza (labels,
-   nav, buttons), Cormorant Garamond (text), Caveat (the hero's handwritten notes) */
+/* Self-hosted type (no font requests to Google), stage 6: Playfair Display for headings,
+   Cormorant Garamond for reading text (18 px and up: it runs small), Instrument Sans for
+   controls, numbers and data. The label and handwriting faces went with the template labels. */
 @import "@fontsource/playfair-display/400.css";
 @import "@fontsource/playfair-display/500.css";
 @import "@fontsource/playfair-display/400-italic.css";
-@import "@fontsource/belleza/400.css";
-@import "@fontsource/cormorant-garamond/300.css";
 @import "@fontsource/cormorant-garamond/400.css";
+@import "@fontsource/cormorant-garamond/500.css";
 @import "@fontsource/cormorant-garamond/600.css";
-@import "@fontsource/cormorant-garamond/300-italic.css";
-@import "@fontsource/caveat/400.css";
-@import "@fontsource/caveat/600.css";
+@import "@fontsource/cormorant-garamond/400-italic.css";
+@import "@fontsource/instrument-sans/400.css";
+@import "@fontsource/instrument-sans/500.css";
+@import "@fontsource/instrument-sans/600.css";
+
+/* Type tokens: every family and size in segue.css comes from here (src/styles/type.test.ts).
+   No size resolves under 14 px; the root itself runs 14-20 px with the window. */
+:root {
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-text: 'Cormorant Garamond', Georgia, serif;
+  --font-data: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --fs-data: max(14px, 0.875rem);
+  --fs-small: max(15px, 0.95rem);
+  --fs-body: max(18px, 1.125rem);
+  --fs-lead: max(20px, 1.3rem);
+  --fs-h3: clamp(21px, 1.05rem + 0.6vw, 1.7rem);
+  --fs-h2: clamp(28px, 1.3rem + 1.6vw, 2.9rem);
+  --fs-h1: clamp(36px, 1.5rem + 3vw, 4.6rem);
+  --fs-display: clamp(44px, 1.8rem + 5vw, 7.5rem);
+}
+html { font-size: clamp(14px, 0.35vw + 11px, 20px); }
 
 @theme inline {
-  --font-display: 'Playfair Display', Georgia, serif;
-  --font-label: 'Belleza', ui-sans-serif, sans-serif;
-  --font-serif: 'Cormorant Garamond', Georgia, serif;
-  --font-hand: 'Caveat', cursive;
-  --font-heading: var(--font-display);
-  --font-sans: var(--font-serif);
+  --font-heading: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Cormorant Garamond', Georgia, serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);

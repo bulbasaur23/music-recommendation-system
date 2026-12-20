@@ -10,12 +10,8 @@ export function MatchRow({ match, rank, on, shown, onOpen }: { match: Recommenda
   const [open, setOpen] = useState(false)
   const { song, score, breakdown } = match
   const details = `match-${song.itunes_track_id}`
-  const needle = -28 + Math.max(0, Math.min(1, score)) * 60
   return (
     <li className={`rec-row${shown ? ' in-view' : ''}${open ? ' pinned' : ''}`} style={{ transitionDelay: shown ? `${rank * 70}ms` : undefined }}>
-      <span className="rec-index" aria-hidden="true">
-        {String(rank + 1).padStart(2, '0')}.
-      </span>
       <div
         className="rec-bar-group"
         onBlur={(e) => {
@@ -24,6 +20,7 @@ export function MatchRow({ match, rank, on, shown, onOpen }: { match: Recommenda
       >
         <button
           type="button"
+          id={`${details}-bar`}
           className="rec-primary-bar"
           aria-haspopup={onOpen ? 'dialog' : undefined}
           aria-describedby={`${details}-liner`}
@@ -50,18 +47,13 @@ export function MatchRow({ match, rank, on, shown, onOpen }: { match: Recommenda
               <span className="sr-only">Score </span>
               {pct(score)}
             </span>
-            <span className="vu-dial" aria-hidden="true">
-              <span className="vu-needle" style={{ transform: `rotate(${needle}deg)` }} />
-            </span>
-            <span className="vinyl-disc" aria-hidden="true" />
           </span>
         </button>
         <div className="rec-sleeve-slideout" id={details}>
-          <div className="sleeve-vinyl-record" aria-hidden="true" />
           <div className="score-folio-sheet">
             <div className="folio-header">
-              <span className="folio-eyebrow">Why it matched</span>
-              <span className="folio-catalog-stamp">{pct(score)} overall</span>
+              <span className="folio-heading">Why it matched</span>
+              <span className="folio-score">{pct(score)} overall</span>
             </div>
             <PartBars breakdown={breakdown} on={on} />
             <p className="folio-liner-notes" id={`${details}-liner`}>
@@ -69,11 +61,11 @@ export function MatchRow({ match, rank, on, shown, onOpen }: { match: Recommenda
             </p>
             <div className="folio-footer-tags">
               {song.track_view_url ? (
-                <a className="folio-tag" href={song.track_view_url} target="_blank" rel="noreferrer" data-cursor="APPLE">
+                <a className="sleeve-link" href={song.track_view_url} target="_blank" rel="noreferrer" data-cursor="APPLE">
                   Open in Apple Music
                 </a>
               ) : (
-                <span className="folio-tag no-link">No Apple Music link</span>
+                <span className="sleeve-no-link">No Apple Music link</span>
               )}
             </div>
           </div>

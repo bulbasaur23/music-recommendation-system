@@ -8,16 +8,13 @@ import { AnalysisSheet, type SheetPair } from '@/sheet/AnalysisSheet'
 import { useReducedMotion } from '@/site/useMediaQuery'
 import { Matches, type MatchesState } from './Matches'
 import { partsFromParam, partsToParam } from './parts'
+import { searchLine } from './scope'
 import { SearchHero, type Status } from './SearchHero'
 import { Switches } from './Switches'
 import { TrySongs } from './TrySongs'
 
-const SCOPE = "English-language songs from the charts of six English-speaking stores, famous artists' catalogues and songs visitors have added."
 /** Before a song is picked: what can be searched, with the catalog's size once the map says. */
-const idle = (total: number | undefined): Status => ({
-  title: 'Pick a song',
-  text: total === undefined ? `Search ${SCOPE}` : `Search ${total.toLocaleString('en-US')} song${total === 1 ? '' : 's'}: ${SCOPE}`,
-})
+const idle = (total: number | undefined): Status => ({ title: 'Pick a song', text: searchLine(total) })
 /** Stands in when a shared link's song can't be named (missing from the search index). */
 const UNNAMED: SongOut = { track_id: null, itunes_track_id: 0, title: 'The chosen song', artist: '', album: null, itunes_genre: null, artwork_url: null, preview_url: null, track_view_url: null, map: null }
 const UPLOAD_KEPT = "Your upload isn't kept, so this page's link can't be shared."
@@ -29,6 +26,10 @@ const songOfFile = (file: File): SongOut => ({ ...UNNAMED, title: file.name.repl
  *  a shared link shows the same. A song analysed but not stored can't go in the address. */
 export default function SearchPage() {
   const [params, setParams] = useSearchParams()
+  // Text handed over from the home page (?q=): kept for the search box, then taken out of the
+  // address (replaced, not a new history step) so a reload or a shared link doesn't search again.
+  const [initialQuery] = useState(() => params.get('q')?.trim() || undefined)
+  const handedOver = params.has('q')
   const reduce = useReducedMotion()
   const songId = Number(params.get('song')) || undefined
   const parts = partsFromParam(params.get('parts'))
@@ -66,6 +67,18 @@ export default function SearchPage() {
     scrollFor.current = key
   }
   const settled = (!!recs.data && !recs.isPlaceholderData) || recs.isError
+  const keptState = location.state
+  useEffect(() => {
+    if (!handedOver) return
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p)
+        next.delete('q')
+        return next
+      },
+      { replace: true, state: keptState },
+    )
+  }, [handedOver, setParams, keptState])
   useEffect(() => {
     if (scrollFor.current === null || scrollFor.current !== chosen || !settled) return
     scrollFor.current = null
@@ -178,7 +191,7 @@ export default function SearchPage() {
 
   return (
     <main>
-      <SearchHero status={status} onPick={onPick} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
+      <SearchHero status={status} onPick={onPick} initialQuery={initialQuery} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
         <Switches on={parts} onChange={onParts} />
         {!target && !analyze.isPending && !upload.isPending && <TrySongs songs={map.data?.songs} onPick={showSong} />}
       </SearchHero>

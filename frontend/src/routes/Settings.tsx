@@ -26,11 +26,11 @@ export default function Settings() {
   return (
     <main className="mx-auto max-w-5xl space-y-16 px-6 py-12">
       <header className="space-y-4">
-        <h1 className="text-4xl font-semibold">Settings</h1>
+        <h1 className="font-heading text-4xl font-normal">Settings</h1>
       </header>
 
       <section aria-labelledby="colours" className="space-y-4">
-        <h2 id="colours" className="text-2xl font-semibold">
+        <h2 id="colours" className="font-heading text-2xl font-normal">
           Colours
         </h2>
         <p className="max-w-prose text-muted-foreground">
@@ -39,10 +39,10 @@ export default function Settings() {
         <ColourSwitcher label="Colours" />
       </section>
 
-      <h2 className="border-t border-border pt-10 text-2xl font-semibold">Style guide</h2>
+      <h2 className="border-t border-border pt-10 font-heading text-2xl font-normal">Style guide</h2>
 
       <section aria-labelledby="palette" className="space-y-6">
-        <h3 id="palette" className="text-xl font-semibold">
+        <h3 id="palette" className="font-heading text-xl font-normal">
           {theme.label}
         </h3>
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
@@ -50,18 +50,18 @@ export default function Settings() {
             <li key={colour} className="space-y-2">
               <div className="aspect-square rounded-lg ring-1 ring-border" style={{ background: colour }} />
               <p>{theme.sourceNames[i]}</p>
-              <p className="text-sm text-muted-foreground">{colour}</p>
+              <p className="text-[length:var(--fs-data)] text-muted-foreground">{colour}</p>
             </li>
           ))}
         </ul>
-        <h4 className="text-lg font-semibold">How the site uses it</h4>
+        <h4 className="font-heading text-lg font-normal">How the site uses it</h4>
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {roles.map(([role, colour]) => (
             <li key={role} className="flex items-center gap-3">
               <span className="size-8 shrink-0 rounded-md ring-1 ring-border" style={{ background: colour }} />
               <span>
                 {role}
-                <span className="block text-sm text-muted-foreground">{colour}</span>
+                <span className="block text-[length:var(--fs-data)] text-muted-foreground">{colour}</span>
               </span>
             </li>
           ))}
@@ -69,7 +69,7 @@ export default function Settings() {
       </section>
 
       <section aria-labelledby="type" className="space-y-4">
-        <h3 id="type" className="text-xl font-semibold">
+        <h3 id="type" className="font-heading text-xl font-normal">
           Type
         </h3>
         <p className="font-heading text-5xl leading-tight font-semibold">Every song has a place on the map.</p>
@@ -78,13 +78,24 @@ export default function Settings() {
           Search for a song or upload one. We listen to its sound, not its tags, and show the songs closest to
           it: by timbre, rhythm, harmony, dynamics, genre and overall sound.
         </p>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Playfair Display for headings, Cormorant Garamond for text, Belleza for labels and buttons, Caveat for the handwritten step names.
-        </p>
+        <ul aria-label="Type" className="space-y-2">
+          <li>
+            <span className="font-heading text-xl">Playfair Display</span>
+            <span className="block text-muted-foreground">Headings. One weight, normal spacing, sentence case.</span>
+          </li>
+          <li>
+            <span className="text-xl">Cormorant Garamond</span>
+            <span className="block text-muted-foreground">Reading text, 18 px and up: its letters run small.</span>
+          </li>
+          <li>
+            <span className="text-[length:var(--fs-lead)] [font-family:var(--font-data)]">Instrument Sans</span>
+            <span className="block text-muted-foreground">Controls, numbers and data, 14 px and up.</span>
+          </li>
+        </ul>
       </section>
 
       <section aria-labelledby="controls" className="space-y-6">
-        <h3 id="controls" className="text-xl font-semibold">
+        <h3 id="controls" className="font-heading text-xl font-normal">
           Controls
         </h3>
         <div className="flex flex-wrap gap-3">
@@ -102,11 +113,11 @@ export default function Settings() {
           <Switch id="style-timbre" defaultChecked />
           <label htmlFor="style-timbre">Timbre</label>
         </div>
-        <p className="text-sm text-muted-foreground">Press Tab to see the focus outline.</p>
+        <p className="text-[length:var(--fs-data)] text-muted-foreground">Press Tab to see the focus outline.</p>
       </section>
 
       <section aria-labelledby="families" className="space-y-4">
-        <h3 id="families" className="text-xl font-semibold">
+        <h3 id="families" className="font-heading text-xl font-normal">
           Genre families
         </h3>
         <ul className="flex flex-wrap gap-x-6 gap-y-2">
@@ -124,7 +135,7 @@ export default function Settings() {
       </section>
 
       <section aria-labelledby="map" className="space-y-4">
-        <h3 id="map" className="text-xl font-semibold">
+        <h3 id="map" className="font-heading text-xl font-normal">
           The map
         </h3>
         <SongMap />
@@ -159,7 +170,7 @@ function SongMap() {
       <div className="rounded-xl p-2 ring-1 ring-border">
         <MapPreview songs={songs} theme={theme} />
       </div>
-      <figcaption className="text-sm text-muted-foreground">
+      <figcaption className="text-[length:var(--fs-data)] text-muted-foreground">
         {songs.id.length === total ? `All ${total} songs` : `${songs.id.length} of ${total} songs`}
         {computed_at ? `, laid out ${new Date(computed_at).toLocaleString()}` : ''}. Each dot is a song; the
         line goes to its closest match.

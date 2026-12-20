@@ -35,12 +35,12 @@ export function SiteNav() {
             </NavLink>
           </li>
           <li>
-            <Link to="/#features" data-cursor="HOW">
+            <Link to="/#how" data-cursor="HOW">
               How it works
             </Link>
           </li>
           <li>
-            <Link to="/#analysis" data-cursor="ANALYSE">
+            <Link to="/#why" data-cursor="ANALYSE">
               Analysis
             </Link>
           </li>

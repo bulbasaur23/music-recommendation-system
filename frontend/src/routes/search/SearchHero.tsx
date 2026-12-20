@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
 import { searchOptions, useSearch } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
@@ -14,13 +14,33 @@ export type Status = { title: string; text: string }
  *  found (an ARIA combobox), and whatever sits under the bar (the switches). */
 type Upload = { onFile(file: File): void; busy: boolean; message?: string; onRefused?(): void }
 
-export function SearchHero({ status, onPick, upload, children }: { status: Status; onPick(song: SongOut): void; upload?: Upload; children?: ReactNode }) {
-  const [text, setText] = useState('')
-  const [open, setOpen] = useState(false)
+/** `initialQuery`: text handed over from the home page's search box (`/search?q=`); the
+ *  songs found for it open straight away. Read once, on arrival. */
+export function SearchHero({
+  status,
+  onPick,
+  upload,
+  initialQuery,
+  children,
+}: {
+  status: Status
+  onPick(song: SongOut): void
+  upload?: Upload
+  initialQuery?: string
+  children?: ReactNode
+}) {
+  const [text, setText] = useState(initialQuery ?? '')
+  const [open, setOpen] = useState(!!initialQuery)
   const [highlight, setHighlight] = useState<{ list: unknown; i: number }>({ list: undefined, i: -1 })
   const [hint, setHint] = useState('')
   const [waiting, setWaiting] = useState(false) // Search pressed before that text's results came
   const submits = useRef(0)
+  // Text handed over from the home page: the visitor was typing, so the box takes focus
+  // (and the list it opened closes on a click elsewhere, like any focused combobox).
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (initialQuery) input.current?.focus()
+  }, [initialQuery])
   const client = useQueryClient()
   const q = useDebounced(text)
   const search = useSearch(q)
@@ -103,25 +123,19 @@ export function SearchHero({ status, onPick, upload, children }: { status: Statu
     <section className="seek-hero-section" aria-labelledby="searchTitle">
       <div className="seek-hero-inner">
         <div className="seek-header-block">
-          <div>
-            <div className="seek-eyebrow">Search the catalog</div>
-            <h1 className="seek-script-title" id="searchTitle">
-              Search
-            </h1>
-          </div>
-          <div className="seek-status-card" aria-live="polite">
-            <strong>{status.title}</strong>
-            <span>{status.text}</span>
-          </div>
+          <h1 className="seek-script-title" id="searchTitle">
+            Search
+          </h1>
+          <p className="seek-status" role="status">
+            <strong>{status.title}</strong> {status.text}
+          </p>
         </div>
 
         <div className="seek-search-stage">
           <form className="seek-pill-bar" role="search" onSubmit={onSubmit}>
             <div className="seek-input-cluster">
-              <span className="seek-clef-icon" aria-hidden="true">
-                𝄞
-              </span>
               <input
+                ref={input}
                 className="seek-input"
                 type="text"
                 role="combobox"
@@ -149,7 +163,6 @@ export function SearchHero({ status, onPick, upload, children }: { status: Statu
             <div className="seek-actions-group">
               <button type="submit" className="seek-wide-btn" data-cursor="SEARCH">
                 <span>Search</span>
-                <span aria-hidden="true">♫</span>
               </button>
               {upload && (
                 <UploadButton

@@ -134,5 +134,7 @@ test('the A/B swatch letters on the chart colours are large bold text and pass 3
   }
   const css = readFileSync(resolve(process.cwd(), 'src/styles/segue.css'), 'utf8')
   // WCAG "large": bold from 14 pt (18.66 px), at every root size
-  expect(css).toMatch(/\.picked \.swatch \{[^}]*font-size: max\(1\.2rem, 19px\);[^}]*font-weight: 700/)
+  expect(css).toMatch(/\.picked \.swatch \{[^}]*font-size: var\(--fs-lead\);[^}]*font-weight: 700/)
+  const index = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
+  expect(index).toMatch(/--fs-lead: max\((19|[2-9]\d)px,/) // the token never drops under 19 px
 })
