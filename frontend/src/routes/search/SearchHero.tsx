@@ -23,6 +23,8 @@ export function SearchHero({
   upload,
   initialQuery,
   onClearChoice,
+  listening = false,
+  focusOnArrival = false,
   children,
 }: {
   status: Status
@@ -31,6 +33,10 @@ export function SearchHero({
   initialQuery?: string
   /** Typing again: the page drops a song chosen but not yet analysed. */
   onClearChoice?(): void
+  /** A song or file is being analysed: a band sweeps across the bar until the answer. */
+  listening?: boolean
+  /** Arrived from the home page's "Find a song": the box takes focus. */
+  focusOnArrival?: boolean
   children?: ReactNode
 }) {
   const [text, setText] = useState(initialQuery ?? '')
@@ -43,8 +49,8 @@ export function SearchHero({
   // (and the list it opened closes on a click elsewhere, like any focused combobox).
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (initialQuery) input.current?.focus()
-  }, [initialQuery])
+    if (initialQuery || focusOnArrival) input.current?.focus()
+  }, [initialQuery, focusOnArrival])
   const client = useQueryClient()
   const q = useDebounced(text)
   const search = useSearch(q)
@@ -129,7 +135,7 @@ export function SearchHero({
       <div className="seek-hero-inner">
         <div className="seek-header-block">
           <h1 className="seek-script-title" id="searchTitle">
-            Search
+            Which song should we start from?
           </h1>
           <p className="seek-status" role="status">
             <strong>{status.title}</strong> {status.text}
@@ -142,7 +148,9 @@ export function SearchHero({
         </div>
 
         <div className="seek-search-stage">
-          <form className="seek-pill-bar" role="search" onSubmit={onSubmit}>
+          <form className="seek-pill-bar" role="search" onSubmit={onSubmit} data-listening={listening ? 'true' : undefined}>
+            {/* a playhead reading the file: moves only while an analysis runs */}
+            <span className="seek-listen" aria-hidden="true" />
             <div className="seek-input-cluster">
               <input
                 ref={input}

@@ -30,7 +30,7 @@ function setup() {
 test('the first screen: plain Search title, status card, search bar', () => {
   api(found)
   setup()
-  expect(screen.getByRole('heading', { level: 1, name: 'Search' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Which song should we start from?' })).toBeInTheDocument()
   expect(screen.getByText('Pick a song')).toBeInTheDocument()
   expect(screen.getByRole('search')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()

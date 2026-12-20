@@ -2724,3 +2724,18 @@
     .preset-thumb, .preset, .part-card { transition: none; }
   }
 }
+
+/* Stage 7: the search page asks a question; the bar listens while a song is analysed */
+@layer components {
+  .seek-script-title { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-h1); line-height: 1.08; letter-spacing: 0; max-width: 16ch; }
+  .seek-pill-bar { position: relative; }
+  .seek-input { font-size: var(--fs-lead); }
+  /* Its own clipped layer, so the Upload menu (which hangs below the bar) is never cut off */
+  .seek-listen { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+  .seek-listen::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 28%; background: linear-gradient(90deg, transparent, var(--primary-box-ink), transparent); opacity: 0; transform: translateX(-100%); }
+  .seek-pill-bar[data-listening="true"] .seek-listen::after { opacity: 0.18; animation: seek-listen 1.4s linear infinite; }
+  @keyframes seek-listen { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .seek-pill-bar[data-listening="true"] .seek-listen::after { animation: none; opacity: 0; } /* the status line says "Listening…" */
+  }
+}

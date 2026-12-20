@@ -439,7 +439,7 @@ test('uploading a file: analysing, then its matches, with a status that says the
     { route: '/search' },
   )
   fireEvent.change(fileInput(), { target: { files: [audioFile('My Demo.mp3')] } })
-  expect(await screen.findByText('Analysing your file…', { selector: '.seek-status strong' })).toBeInTheDocument()
+  expect(await screen.findByText('Listening… analysing your file.', { selector: '.seek-status strong' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Analysing…' })).toBeDisabled()
   await act(async () => release())
   expect(await screen.findByText('Matches for My Demo')).toBeInTheDocument()
@@ -834,4 +834,60 @@ test('typing after picking a song that needs analysing removes its button', asyn
   await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
   fireEvent.change(box(), { target: { value: 'unstored x' } })
   expect(screen.queryByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeNull()
+})
+
+
+// Stage 7: the box listens while a song or a file is being analysed
+const bar = () => document.querySelector('.seek-pill-bar')!
+
+test('while a song is analysed the bar listens and the status says so first; the answer stops it', async () => {
+  let finish: (r: Response) => void = () => {}
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => new Promise<Response>((resolve) => (finish = resolve))),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  expect(bar()).not.toHaveAttribute('data-listening', 'true')
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await analyseChosen()
+  await waitFor(() => expect(bar()).toHaveAttribute('data-listening', 'true'))
+  expect(document.querySelector('.seek-status')!.textContent).toMatch(/^Listening…/)
+  await act(async () => finish(HttpResponse.json({ track_id: 1, analysis_id: null, song: BLUE, stored: true })))
+  expect(await rows()).toHaveLength(10)
+  expect(bar()).not.toHaveAttribute('data-listening', 'true')
+})
+
+test('while a file is analysed the bar listens too', async () => {
+  await sendFormDataLikeNode()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') === 'up1' ? UPLOAD_TEN : TEN))
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  server.use(
+    http.post('/api/analyze/upload', async () => {
+      await gate
+      return HttpResponse.json({ track_id: null, analysis_id: 'up1', song: null, stored: false })
+    }),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('song.mp3')] } })
+  await waitFor(() => expect(bar()).toHaveAttribute('data-listening', 'true'))
+  expect(document.querySelector('.seek-status')!.textContent).toMatch(/^Listening…/)
+  await act(async () => release())
+  expect(await rows()).toHaveLength(10)
+  expect(bar()).not.toHaveAttribute('data-listening', 'true')
+})
+
+test('arriving from "Find a song" (link state focusSearch) puts focus in the box', async () => {
+  api()
+  renderWithProviders(<App />, { route: { pathname: '/search', state: { focusSearch: true } } })
+  await waitFor(() => expect(box()).toHaveFocus())
+})
+
+test('arriving any other way leaves focus alone', async () => {
+  api()
+  renderWithProviders(<App />, { route: '/search' })
+  await new Promise((r) => setTimeout(r, 30))
+  expect(box()).not.toHaveFocus()
 })

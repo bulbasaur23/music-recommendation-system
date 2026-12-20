@@ -42,6 +42,8 @@ export default function SearchPage() {
   const location = useLocation()
   // An analysed song that isn't stored has no id for the address, so it lives in this
   // history entry's state: Back returns to the previous song, Forward to the analysis.
+  // Stage 7: the home page's "Find a song" link says to put focus in the box
+  const [focusOnArrival] = useState(() => (location.state as { focusSearch?: boolean } | null)?.focusSearch === true)
   const analysis = (location.state as { analysis?: { id: string; song: SongOut; upload?: boolean } } | null)?.analysis
   const analyze = useAnalyzeItunes()
   const upload = useAnalyzeUpload()
@@ -175,14 +177,14 @@ export default function SearchPage() {
 
   const named = analysis?.song ?? (picked?.track_id === songId ? picked : recs.data?.query)
   let status: Status = idle(map.data?.total)
-  if (upload.isPending) status = { title: 'Analysing your file…', text: 'This takes a few seconds. The file is deleted on the server once it is analysed.' }
+  if (upload.isPending) status = { title: 'Listening… analysing your file.', text: 'This takes a few seconds. The file is deleted on the server once it is analysed.' }
   else if (pending) {
     status = {
       title: `${pending.title} isn't in the catalog yet.`,
       text: 'Segue measures it first, then finds its closest songs.',
       action: { label: 'Analyse this song (about 10 s)', onClick: analysePending },
     }
-  } else if (analyze.isPending && picked) status = { title: `Analysing ${picked.title}`, text: 'This takes a few seconds. The server analyses one song at a time.' }
+  } else if (analyze.isPending && picked) status = { title: `Listening… analysing ${picked.title}.`, text: 'This takes a few seconds. The server analyses one song at a time.' }
   else if (named && target && analysis?.upload) status = { title: `Matches for ${named.title}`, text: UPLOAD_KEPT }
   else if (named && target) {
     status = {
@@ -222,7 +224,7 @@ export default function SearchPage() {
 
   return (
     <main>
-      <SearchHero status={status} onPick={onPick} onClearChoice={onClearChoice} initialQuery={initialQuery} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
+      <SearchHero status={status} onPick={onPick} onClearChoice={onClearChoice} listening={upload.isPending || analyze.isPending} focusOnArrival={focusOnArrival} initialQuery={initialQuery} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
         <Switches on={parts} onChange={onParts} />
         {!target && !analyze.isPending && !upload.isPending && <TrySongs songs={map.data?.songs} onPick={showSong} />}
       </SearchHero>
