@@ -21,6 +21,12 @@ export function usePlayhead(count: number, { stepMs = playheadTiming.stepMs }: {
   const [pos, setPos] = useState({ count, index: 0 })
   const index = pos.count === count ? pos.index : 0
   const playing = !paused && count > 0
+  // Reduced motion switched on while the page is open: stop, and stay stopped until Play
+  const [wasReduced, setWasReduced] = useState(reduce)
+  if (reduce !== wasReduced) {
+    setWasReduced(reduce)
+    if (reduce) setPaused(true)
+  }
 
   useEffect(() => {
     if (!playing || hidden || count < 2) return

@@ -724,7 +724,7 @@ test('rows are plain: no dial, no spinning record, no 01-style numbers', async (
   api()
   const { container } = renderWithProviders(<App />, { route: '/search?song=1' })
   await rows()
-  expect(container.querySelector('.vu-dial, .vinyl-disc, .rec-index, .ambient-glow')).toBeNull()
+  expect(container.querySelector('.vu-dial, .vinyl-disc, .sleeve-vinyl-record, .rec-index, .ambient-glow')).toBeNull()
   expect(document.getElementById('results')!.textContent).not.toMatch(/\b0[1-9]\./)
 })
 
@@ -733,4 +733,20 @@ test('a row card has a plain Apple Music link, no pill (stage 6)', async () => {
   const { container } = renderWithProviders(<App />, { route: '/search?song=1' })
   await rows()
   expect(container.querySelector('#results .folio-tag, #results .folio-catalog-stamp')).toBeNull()
+})
+
+test('no decorative clef or note glyphs in the search bar (review #12)', () => {
+  renderWithProviders(<App />, { route: '/search' })
+  const bar = screen.getByRole('search')
+  expect(bar.textContent).not.toMatch(/[\u{1D11E}\u266B\u266A]/u)
+})
+
+test('after the ?q= handover the box has focus, so clicking away closes the list (review #4)', async () => {
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [BLUE], itunes: [] })))
+  renderWithProviders(<App />, { route: '/search?q=blue' })
+  const box = screen.getByRole('combobox', { name: 'Song title or artist' })
+  await screen.findByRole('listbox', { name: 'Songs found' })
+  expect(box).toHaveFocus()
+  fireEvent.blur(box)
+  expect(screen.queryByRole('listbox', { name: 'Songs found' })).toBeNull()
 })

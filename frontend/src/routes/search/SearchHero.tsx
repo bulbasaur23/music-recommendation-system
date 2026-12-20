@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
 import { searchOptions, useSearch } from '@/api/hooks'
 import type { SongOut } from '@/api/types'
@@ -35,6 +35,12 @@ export function SearchHero({
   const [hint, setHint] = useState('')
   const [waiting, setWaiting] = useState(false) // Search pressed before that text's results came
   const submits = useRef(0)
+  // Text handed over from the home page: the visitor was typing, so the box takes focus
+  // (and the list it opened closes on a click elsewhere, like any focused combobox).
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (initialQuery) input.current?.focus()
+  }, [initialQuery])
   const client = useQueryClient()
   const q = useDebounced(text)
   const search = useSearch(q)
@@ -128,10 +134,8 @@ export function SearchHero({
         <div className="seek-search-stage">
           <form className="seek-pill-bar" role="search" onSubmit={onSubmit}>
             <div className="seek-input-cluster">
-              <span className="seek-clef-icon" aria-hidden="true">
-                𝄞
-              </span>
               <input
+                ref={input}
                 className="seek-input"
                 type="text"
                 role="combobox"
@@ -159,7 +163,6 @@ export function SearchHero({
             <div className="seek-actions-group">
               <button type="submit" className="seek-wide-btn" data-cursor="SEARCH">
                 <span>Search</span>
-                <span aria-hidden="true">♫</span>
               </button>
               {upload && (
                 <UploadButton

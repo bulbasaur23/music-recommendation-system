@@ -216,3 +216,29 @@ test('no template labels: no "//" and no 01-style numbers', async () => {
   expect(container.textContent).not.toMatch(/\/\//)
   expect(container.textContent).not.toMatch(/\b0[1-9]\b/)
 })
+
+test('a failed refresh of data already shown keeps the example on screen (review #3)', async () => {
+  // the matches were placed on a newer layout, so the page fetches the map again; that fails
+  server.use(
+    http.get('/api/map', ({ request }) =>
+      new URL(request.url).searchParams.has('v') ? HttpResponse.json({ error: 'internal', message: 'boom' }, { status: 500 }) : HttpResponse.json(FOUR_SONGS),
+    ),
+    http.get('/api/recommendations', () => HttpResponse.json({ ...TEN_MATCHES, map_computed_at: '2026-12-18T09:00:00Z' })),
+  )
+  page()
+  expect(await within(await screen.findByRole('region', { name: 'Example match' })).findByText('Golden Slumbers')).toBeInTheDocument()
+  await new Promise((r) => setTimeout(r, 300)) // the catch-up request fails in this time
+  expect(screen.queryByText("The example isn't available right now.")).toBeNull()
+  expect(screen.getByRole('region', { name: 'Example match' })).toBeInTheDocument()
+})
+
+test('arrowing along the staff shows that match in the frame and stops the playhead (review #2)', async () => {
+  playheadTiming.stepMs = 60000
+  api()
+  page()
+  const staff = await screen.findByRole('group', { name: /ten closest matches/ })
+  within(staff).getAllByRole('button')[0].focus()
+  await userEvent.keyboard('{ArrowRight}{ArrowRight}')
+  expect(within(frame()).getByText('Easy Lover')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+})

@@ -57,6 +57,7 @@ function Frame({ ex }: { ex: Ready }) {
           label={`The ${howMany(matches.length)} closest matches for ${ex.you.title}`}
           active={index}
           onPick={select}
+          onFocusNote={select}
         />
         <button type="button" className="home-play" onClick={playing ? pause : play}>
           {playing ? 'Pause' : 'Play'}

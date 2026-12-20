@@ -975,49 +975,9 @@
         border-color 0.5s ease;
     }
 
-    .sleeve-vinyl-record {
-      position: absolute;
-      top: 50%;
-      right: -46px;
-      width: 112px;
-      height: 112px;
-      margin-top: -56px;
-      border-radius: 50%;
-      background:
-        radial-gradient(circle at center, var(--color-primary) 0%, var(--color-primary) 18%, #221859 19%, #221859 100%);
-      border: 2px solid var(--color-tertiary);
-      box-shadow: 4px 8px 20px rgba(0, 0, 0, 0.28);
-      z-index: -1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
 
-    .sleeve-vinyl-record::before {
-      content: "";
-      position: absolute;
-      inset: 8px;
-      border-radius: 50%;
-      border: 1px dashed rgba(245, 244, 239, 0.28);
-    }
 
-    .sleeve-vinyl-record::after {
-      content: "";
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: #FAF9F5;
-      border: 1.5px solid #3D2F8B;
-    }
 
-    .row-right .sleeve-vinyl-record {
-      right: auto;
-      left: -46px;
-    }
-
-    .feature-row:is(:hover, .open) .sleeve-vinyl-record {
-      animation: slowSpin 5s linear infinite;
-    }
 
     /* Strict 4-Row Grid inside Score Folio so text never overlaps */
     .score-folio-sheet {
@@ -1261,9 +1221,6 @@
       .row-right:is(:hover, .open) .musical-sleeve-slideout {
         transform: translate(-12px, 178px) scale(1);
       }
-      .sleeve-vinyl-record {
-        display: none;
-      }
     }
 
     /* =========================================================
@@ -1437,7 +1394,6 @@
         position: relative; top: auto; left: auto; right: auto; width: 100%; min-height: 0;
         opacity: 1; pointer-events: auto; transform: none; margin-top: 0.6rem;
       }
-      .sleeve-vinyl-record { display: none; }
     }
     @media (max-width: 56rem) { .analysis-grid { grid-template-columns: 1fr; } }
 
@@ -1640,15 +1596,6 @@
       gap: 0.9rem;
       flex: 1;
       min-width: 0;
-    }
-
-    .seek-clef-icon {
-      font-family: var(--font-display);
-      font-size: var(--fs-h3);
-      line-height: 1;
-      color: currentColor;
-      opacity: 0.75;
-      user-select: none;
     }
 
     .seek-input {
@@ -2095,37 +2042,8 @@
       transform: translateX(370px) scale(1);
     }
 
-    .sleeve-vinyl-record {
-      position: absolute;
-      top: 50%;
-      right: -38px;
-      width: 92px;
-      height: 92px;
-      margin-top: -46px;
-      border-radius: 50%;
-      background:
-        radial-gradient(circle at center, var(--color-primary) 0%, var(--color-primary) 18%, #221859 19%, #221859 100%);
-      border: 2px solid var(--color-tertiary);
-      box-shadow: 4px 8px 20px rgba(0, 0, 0, 0.28);
-      z-index: -1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
 
-    .sleeve-vinyl-record::after {
-      content: "";
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: #FAF9F5;
-      border: 1.5px solid #3D2F8B;
-    }
 
-    .rec-row:hover .sleeve-vinyl-record,
-    .rec-row.pinned .sleeve-vinyl-record {
-      animation: slowSpin 5s linear infinite;
-    }
 
     .score-folio-sheet {
       width: 100%;
@@ -2229,7 +2147,6 @@
     @media (max-width: 1180px) {
       .rec-sleeve-slideout { position: relative; top: 0; right: 0; width: 100%; margin-top: 0.65rem; transform: none; display: none; opacity: 1; pointer-events: auto; }
       .rec-row:hover .rec-sleeve-slideout, .rec-row.pinned .rec-sleeve-slideout { display: block; transform: none; }
-      .rec-row .sleeve-vinyl-record { display: none; }
     }
     @media (max-width: 820px) {
       .recommendations-header { padding-left: 0; }
@@ -2337,7 +2254,6 @@
       }
       .rec-row:hover .rec-sleeve-slideout { display: none; transform: none; }
       .rec-row.pinned .rec-sleeve-slideout { display: block; transform: none; }
-      .sleeve-vinyl-record { display: none; }
       .rec-bar-group { max-width: none; }
       /* The number stays level with the bar when details open below it */
       .rec-row { align-items: flex-start; }
@@ -2649,9 +2565,11 @@
 /* Stage 6: the match staff (src/components/MatchStaff.tsx), drawn on paper. */
 @layer components {
   .match-staff { display: block; width: 100%; height: auto; color: var(--sleeve-ink); overflow: visible; }
-  .staff-line { stroke: var(--sleeve-muted); stroke-width: 1.2; opacity: 0.5; }
+  .match-staff-wrap { min-width: 0; }
+  .staff-caption { margin: 0.2rem 0 0; min-height: 1.5em; font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-ink); overflow-wrap: anywhere; }
+  .staff-line { stroke: var(--sleeve-muted); stroke-width: 1.2; }
   .staff-stem { stroke: currentColor; stroke-width: 2; }
-  .staff-head { fill: var(--sleeve-paper-bg); stroke: currentColor; stroke-width: 2.2; transition: fill 0.2s ease, stroke-width 0.15s ease; }
+  .staff-head { fill: var(--sleeve-paper-bg); stroke: currentColor; stroke-width: 2.2; }
   .staff-hit { fill: transparent; }
   .staff-note { cursor: none; outline: none; }
   .staff-note[data-closest] .staff-head { fill: var(--chart-match); stroke: var(--chart-match); }

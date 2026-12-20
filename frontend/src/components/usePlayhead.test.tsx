@@ -74,3 +74,14 @@ test('a new set of matches starts again at the closest', () => {
   rerender({ n: 6 })
   expect(result.current.index).toBe(0)
 })
+
+test('turning reduced motion on while the page is open pauses it (review #15)', () => {
+  const { result, rerender } = renderHook(() => usePlayhead(10))
+  tick(2500)
+  expect(result.current.index).toBe(1)
+  setMatchMedia({ [REDUCED_MOTION]: true })
+  rerender()
+  expect(result.current.playing).toBe(false)
+  tick(10000)
+  expect(result.current.index).toBe(1)
+})

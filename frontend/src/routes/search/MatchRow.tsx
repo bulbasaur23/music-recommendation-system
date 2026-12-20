@@ -50,7 +50,6 @@ export function MatchRow({ match, rank, on, shown, onOpen }: { match: Recommenda
           </span>
         </button>
         <div className="rec-sleeve-slideout" id={details}>
-          <div className="sleeve-vinyl-record" aria-hidden="true" />
           <div className="score-folio-sheet">
             <div className="folio-header">
               <span className="folio-heading">Why it matched</span>

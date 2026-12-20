@@ -24,7 +24,8 @@ export function useExample(): Example {
   const placed = useMemo(() => recs.data?.results.flatMap((m) => (m.song.map ? [m.song.map] : [])) ?? [], [recs.data])
 
   const total = map.data?.total
-  if (map.isError || recs.isError) return { state: 'error', total }
+  // A failed refresh keeps the data it had (TanStack v5): only an error with nothing to show counts
+  if ((map.isError && !map.data) || (recs.isError && !recs.data)) return { state: 'error', total }
   if (map.isPending || (exampleId !== undefined && recs.isPending)) return { state: 'loading', total }
   if (!songs || exampleId === undefined) return { state: 'empty', total }
   if (!recs.data?.results.length) return { state: 'no-matches', total }
