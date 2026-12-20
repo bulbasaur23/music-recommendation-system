@@ -1,0 +1,47 @@
+# Segue on the server (Task 11): the app behind Caddy, which serves HTTPS.
+# Lives in /opt/segue with Caddyfile, deploy.sh and .env (secrets, mode 600, never in git).
+name: segue
+
+services:
+  app:
+    image: ghcr.io/bulbasaur23/segue:${SEGUE_TAG:-latest}
+    env_file: .env # MUSICREC_DATABASE_URL (Supabase session pooler), pool sizes
+    environment:
+      # Only Caddy's X-Forwarded-For is believed (the per-visitor limits use it)
+      MUSICREC_TRUSTED_PROXIES: '["172.30.0.10"]'
+    restart: unless-stopped
+    stop_grace_period: 30s
+    # No fixed address: `compose run` (the migration) copies it and would clash with the
+    # running app. Caddy finds the app by name; only Caddy's own address must be fixed.
+    networks: [segue]
+    # No ports: only Caddy reaches the app
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2
+    environment:
+      SEGUE_DOMAIN: ${SEGUE_DOMAIN:-segue.duckdns.org}
+    ports:
+      - "80:80" # Let's Encrypt's HTTP check, then a redirect to HTTPS
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates: kept across restarts (Let's Encrypt rate limits)
+      - caddy_config:/config
+    restart: unless-stopped
+    networks:
+      segue:
+        ipv4_address: 172.30.0.10
+    logging: *logs
+
+networks:
+  segue:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  caddy_data:
+  caddy_config:

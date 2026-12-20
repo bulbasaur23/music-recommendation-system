@@ -21,8 +21,9 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.audio.clap import ClapEmbedder
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.db.schema_check import SchemaState, schema_state
 from app.db.session import make_engine, make_session_factory
 from app.ingest.pipeline import Ingestor, make_analyzer
 from app.itunes.client import ItunesClient
@@ -65,7 +66,7 @@ def run_stats() -> int:
     """Recompute the normalisation stats now (a crawl does this after adding songs)."""
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
-    engine = make_engine(settings.database_url)
+    engine = worker_engine(settings)
     try:
         tracks = recompute_stats(make_session_factory(engine))
     finally:
@@ -78,7 +79,7 @@ def run_map() -> int:
     """Recompute the song map now (crawls and evictions do this when it is stale)."""
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
-    engine = make_engine(settings.database_url)
+    engine = worker_engine(settings)
     try:
         result = map_now(make_session_factory(engine), engine=engine)
     finally:
@@ -112,8 +113,37 @@ def select_genres(names: list[str] | None) -> dict[int, str]:
     return chosen
 
 
+def worker_engine(settings: Settings) -> Engine:
+    """The worker's pool, sized by the same settings as the app (both share Supabase's pooler)."""
+    return make_engine(
+        settings.database_url,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+    )
+
+
+def check_schema(settings: Settings) -> SchemaState:
+    """The database's schema versus this code's head (a short-lived connection)."""
+    engine = make_engine(settings.database_url, pool_size=1, max_overflow=0)
+    try:
+        with engine.connect() as conn:
+            return schema_state(conn)
+    finally:
+        engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+    # Only the deploy migrates (Task 11): never touch a schema this code doesn't match.
+    state = check_schema(settings)
+    if state != "current":
+        logger.warning("schema_not_current", extra={"state": state, "command": args.command})
+        result = {"skipped": f"schema {state}"}
+        print(json.dumps(result))
+        write_github_summary(result)
+        return 0
     if args.command == "stats":
         return run_stats()
     if args.command == "evict":
@@ -126,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(settings.log_level, settings.log_json)
     genres = select_genres(args.genres)
 
-    engine = make_engine(settings.database_url)
+    engine = worker_engine(settings)
     try:
         with ItunesClient.from_settings(settings) as itunes:
             ingestor = Ingestor(
@@ -164,7 +194,7 @@ def run_evict(*, dry_run: bool) -> int:
     """Evict now, under the crawl lock so it never races a crawl's ingest."""
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
-    engine = make_engine(settings.database_url)
+    engine = worker_engine(settings)
     try:
         with advisory_lock(engine) as acquired:
             if not acquired:

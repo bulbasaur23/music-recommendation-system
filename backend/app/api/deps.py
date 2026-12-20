@@ -36,6 +36,7 @@ def get_services(request: Request) -> Services:
 
 
 def visitor_ip(request: Request) -> str:
-    """Who is asking, for the per-visitor limit. Behind the Hugging Face proxy, uvicorn's
-    --proxy-headers (Task 11) makes this the visitor's address, not the proxy's."""
+    """Who is asking, for the per-visitor limit. Behind Caddy (Task 11), the proxy-headers
+    middleware turns X-Forwarded-For from a trusted proxy into this address; a forged header
+    from anyone else is ignored."""
     return request.client.host if request.client else "unknown"

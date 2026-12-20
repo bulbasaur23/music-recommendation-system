@@ -7,6 +7,7 @@ Invalid values fail fast at startup instead of breaking later at runtime.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
@@ -104,6 +105,15 @@ class Settings(BaseSettings):
 
     # CORS: allowed browser origins (Vite dev server by default)
     cors_origins: list[str] = ["http://localhost:5173"]
+
+    # Production (Task 11)
+    # The built React site (frontend/dist). Unset = API only (local dev uses Vite).
+    frontend_dist: Path | None = None
+    # Proxies whose X-Forwarded-For is believed (Caddy's address); empty = believe nobody.
+    trusted_proxies: list[str] = []
+    # DB connections kept per process: app + crawl together must fit the Supabase pooler.
+    db_pool_size: int = Field(default=5, ge=1, le=20)
+    db_max_overflow: int = Field(default=5, ge=0, le=20)
 
     @model_validator(mode="after")
     def _eviction_band_is_ordered(self) -> "Settings":

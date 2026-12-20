@@ -1,0 +1,95 @@
+name: Deploy
+
+# Task 11: after CI passes on main, build the ARM image, push it to GitHub's container
+# registry, and update the Oracle server. The SSH key in DEPLOY_SSH_KEY can only run
+# /opt/segue/deploy.sh on the server (forced command): it passes the tag, nothing else.
+# Run it by hand with a `tag` (an earlier commit id) to roll back without building.
+# The database URL never enters this workflow: it lives only on the server.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Deploy this existing image tag (a 40-character commit id) instead of building"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write # push to ghcr.io
+
+# One deploy at a time; a newer one waits instead of cancelling a half-done update
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only a green CI run for a push to main (never a pull request), or a manual run
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04-arm # the server is ARM: build natively, no emulation
+    timeout-minutes: 60
+    env:
+      IMAGE: ghcr.io/bulbasaur23/segue
+      # The commit CI tested (workflow_run), or main's head for a manual build
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      ROLLBACK_TAG: ${{ inputs.tag }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+
+    steps:
+      - uses: actions/checkout@v4
+        if: env.ROLLBACK_TAG == ''
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: docker/setup-buildx-action@v3
+        if: env.ROLLBACK_TAG == ''
+
+      - uses: docker/login-action@v3
+        if: env.ROLLBACK_TAG == ''
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the image
+        if: env.ROLLBACK_TAG == ''
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.SHA }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Skipped until the server exists and its secrets are set (Task 11 hand-off)
+      - name: Update the server
+        if: env.DEPLOY_HOST != ''
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          tag="${ROLLBACK_TAG:-$SHA}"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # StrictHostKeyChecking: only the server whose key is in DEPLOY_KNOWN_HOSTS
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 "deploy@${DEPLOY_HOST}" "$tag"
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

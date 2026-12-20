@@ -10,11 +10,11 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 
-def make_engine(database_url: str) -> Engine:
+def make_engine(database_url: str, *, pool_size: int = 5, max_overflow: int = 5) -> Engine:
     return create_engine(
         database_url,
-        pool_size=5,  # connections kept open and reused across requests
-        max_overflow=5,  # extra connections allowed under bursts
+        pool_size=pool_size,  # connections kept open and reused across requests
+        max_overflow=max_overflow,  # extra connections allowed under bursts
         pool_pre_ping=True,  # test a pooled connection before use (Supabase drops idle ones)
     )
 
