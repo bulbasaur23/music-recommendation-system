@@ -124,15 +124,6 @@ test('eight sections, in order', async () => {
   ])
 })
 
-test('how it works: three numbered steps', async () => {
-  api()
-  page()
-  const how = screen.getByRole('region', { name: 'How it works' })
-  expect(within(how).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-    'Search or upload', 'Measured in six parts', 'Ten closest, with why',
-  ])
-  expect(within(how).getAllByRole('list')[0].tagName).toBe('OL')
-})
 
 test('the six parts, each in plain words with a value measured from the example song', async () => {
   api()

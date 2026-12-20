@@ -1,15 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { ProfileOut } from '@/api/types'
-import { PartBars } from '@/components/PartBars'
 import { MAP_CAPTION } from '@/map/caption'
 import { MiniMap } from '@/map/MiniMap'
 import { PART_HINTS, PART_NAMES, PARTS, pct, RANKS } from '@/routes/search/parts'
 import { searchLine } from '@/routes/search/scope'
-import { SongArt } from '@/routes/search/SongArt'
 import { AnalysisSheet, type SheetPair } from '@/sheet/AnalysisSheet'
 import { WhyTheyMatch } from '@/sheet/WhyTheyMatch'
 import { FORMATS, UPLOAD_MAX_MB } from '@/upload/formats'
+import { Pipeline } from './Pipeline'
 import { howMany, type Example } from './useExample'
 
 type Ready = Extract<Example, { state: 'ready' }>
@@ -27,44 +26,11 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 const NOT_READY = 'The example song appears here once the catalog answers.'
 
-/** Section 2: the three real steps, each with a small piece of the real example. */
+/** Section 2: how it works, as the five steps a song goes through (stage 7). */
 export function Steps({ ex }: { ex: Example }) {
-  const ready = ex.state === 'ready' ? ex : undefined
-  const closest = ready?.recs.results[0]
   return (
     <Section id="how" title="How it works">
-      <ol className="home-steps">
-        <li>
-          <h3 className="home-h3">Search or upload</h3>
-          <p>Type a title or an artist and pick the song, or upload a file of your own.</p>
-          {ready && (
-            <p className="home-step-sample">
-              <SongArt song={ready.you} className="home-step-art" />
-              <span>
-                {ready.you.title}, {ready.you.artist}
-              </span>
-            </p>
-          )}
-        </li>
-        <li>
-          <h3 className="home-h3">Measured in six parts</h3>
-          <p>The audio is measured, not the tags: timbre, rhythm, harmony and dynamics, plus the CLAP model's reading of genre and overall sound.</p>
-          {closest && <PartBars breakdown={closest.breakdown} />}
-        </li>
-        <li>
-          <h3 className="home-h3">Ten closest, with why</h3>
-          <p>You get the ten catalog songs that score highest on the parts you switch on, and each match explains itself.</p>
-          {ready && (
-            <ul className="home-step-list">
-              {ready.recs.results.slice(0, 3).map((m, r) => (
-                <li key={m.song.itunes_track_id}>
-                  {RANKS[r]}: {m.song.title} ({pct(m.score)})
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      </ol>
+      <Pipeline ex={ex} />
     </Section>
   )
 }
