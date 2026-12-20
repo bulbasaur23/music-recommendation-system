@@ -35,6 +35,10 @@ export default function SearchPage() {
   const parts = partsFromParam(params.get('parts'))
   const partsParam = partsToParam(parts)
   const [picked, setPicked] = useState<SongOut>()
+  // Stage 7: a song picked that isn't in the catalog waits for "Analyse this song"
+  const [pending, setPending] = useState<SongOut | null>(null)
+  // Each pick or new typing starts over: an analysis answer from before must not move the page
+  const pickRun = useRef(0)
   const location = useLocation()
   // An analysed song that isn't stored has no id for the address, so it lives in this
   // history entry's state: Back returns to the previous song, Forward to the analysis.
@@ -111,8 +115,10 @@ export default function SearchPage() {
   }
 
   function runAnalysis(song: SongOut) {
+    const run = pickRun.current
     analyze.mutate(song.itunes_track_id, {
       onSuccess(answer) {
+        if (run !== pickRun.current) return // typed again or picked another song meanwhile
         if (answer.track_id !== null) showSong(answer.track_id)
         else if (answer.analysis_id !== null) showAnalysis({ id: answer.analysis_id, song: answer.song ?? song })
       },
@@ -129,11 +135,30 @@ export default function SearchPage() {
   }
 
   function onPick(song: SongOut) {
+    pickRun.current++
     setPicked(song)
     analyze.reset()
     upload.reset()
-    if (song.track_id !== null) showSong(song.track_id)
-    else runAnalysis(song)
+    if (song.track_id !== null) {
+      setPending(null)
+      showSong(song.track_id)
+    } else setPending(song) // analysing takes seconds and uses the server: the visitor says when
+  }
+
+  /** Typing again: a song chosen but not analysed (or still being analysed) is dropped. */
+  function onClearChoice() {
+    if (!pending && !analyze.isPending) return
+    pickRun.current++
+    setPending(null)
+    setPicked(undefined)
+    analyze.reset()
+  }
+
+  function analysePending() {
+    if (!pending) return
+    const song = pending
+    setPending(null)
+    runAnalysis(song)
   }
 
   function onParts(on: string[]) {
@@ -151,7 +176,13 @@ export default function SearchPage() {
   const named = analysis?.song ?? (picked?.track_id === songId ? picked : recs.data?.query)
   let status: Status = idle(map.data?.total)
   if (upload.isPending) status = { title: 'Analysing your file…', text: 'This takes a few seconds. The file is deleted on the server once it is analysed.' }
-  else if (analyze.isPending && picked) status = { title: `Analysing ${picked.title}`, text: 'This takes a few seconds. The server analyses one song at a time.' }
+  else if (pending) {
+    status = {
+      title: `${pending.title} isn't in the catalog yet.`,
+      text: 'Segue measures it first, then finds its closest songs.',
+      action: { label: 'Analyse this song (about 10 s)', onClick: analysePending },
+    }
+  } else if (analyze.isPending && picked) status = { title: `Analysing ${picked.title}`, text: 'This takes a few seconds. The server analyses one song at a time.' }
   else if (named && target && analysis?.upload) status = { title: `Matches for ${named.title}`, text: UPLOAD_KEPT }
   else if (named && target) {
     status = {
@@ -191,7 +222,7 @@ export default function SearchPage() {
 
   return (
     <main>
-      <SearchHero status={status} onPick={onPick} initialQuery={initialQuery} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
+      <SearchHero status={status} onPick={onPick} onClearChoice={onClearChoice} initialQuery={initialQuery} upload={{ onFile: onUpload, busy: upload.isPending, message: upload.isError ? messageFor(upload.error, 'upload') : undefined, onRefused: () => upload.reset() }}>
         <Switches on={parts} onChange={onParts} />
         {!target && !analyze.isPending && !upload.isPending && <TrySongs songs={map.data?.songs} onPick={showSong} />}
       </SearchHero>

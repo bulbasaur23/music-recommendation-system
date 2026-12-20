@@ -2677,6 +2677,9 @@
   .seek-status { margin: 0; max-width: 40ch; font-family: var(--font-text); font-size: var(--fs-body); line-height: 1.45; color: var(--ink); }
   .seek-status strong { display: block; font-family: var(--font-data); font-size: var(--fs-small); font-weight: 600; margin-bottom: 0.2rem; }
   .rec-staff { max-width: 38rem; margin: 0 0 2.2rem; }
+  /* Stage 7: the status line's one action ("Analyse this song") */
+  .seek-action { margin-top: 0.8rem; min-height: 44px; padding: 0 1.2rem; border-radius: 11px; border: 1.5px solid var(--ink); background: var(--action-btn-bg); color: var(--action-btn-ink); font-family: var(--font-data); font-size: var(--fs-data); cursor: pointer; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .seek-action:active { transform: scale(0.97); }
   /* On paper the header, notes and messages take the paper's ink, not the ground's */
   .recommendations-section.paper :is(.recommendations-title, .empty-results, .empty-results p) { color: var(--sleeve-ink); }
   .recommendations-section.paper .rec-sub { color: var(--sleeve-muted); font-family: var(--font-text); font-size: var(--fs-body); }

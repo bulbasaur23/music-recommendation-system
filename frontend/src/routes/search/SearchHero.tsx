@@ -8,7 +8,8 @@ import { SongArt } from './SongArt'
 import { useDebounced } from './useDebounced'
 
 type Option = { song: SongOut; fromItunes: boolean }
-export type Status = { title: string; text: string }
+/** `action`: one button beside the status line (stage 7: "Analyse this song"). */
+export type Status = { title: string; text: string; action?: { label: string; onClick(): void } }
 
 /** The first screen of /search: title, status card, the search bar with its list of songs
  *  found (an ARIA combobox), and whatever sits under the bar (the switches). */
@@ -21,12 +22,15 @@ export function SearchHero({
   onPick,
   upload,
   initialQuery,
+  onClearChoice,
   children,
 }: {
   status: Status
   onPick(song: SongOut): void
   upload?: Upload
   initialQuery?: string
+  /** Typing again: the page drops a song chosen but not yet analysed. */
+  onClearChoice?(): void
   children?: ReactNode
 }) {
   const [text, setText] = useState(initialQuery ?? '')
@@ -65,6 +69,7 @@ export function SearchHero({
     setWaiting(false)
     setOpen(false)
     setActive(-1)
+    setText(`${option.song.title}, ${option.song.artist}`) // the box shows what was chosen
     onPick(option.song)
   }
 
@@ -129,6 +134,11 @@ export function SearchHero({
           <p className="seek-status" role="status">
             <strong>{status.title}</strong> {status.text}
           </p>
+          {status.action && (
+            <button type="button" className="seek-action" onClick={status.action.onClick}>
+              {status.action.label}
+            </button>
+          )}
         </div>
 
         <div className="seek-search-stage">
@@ -151,6 +161,7 @@ export function SearchHero({
                   submits.current++ // typing again cancels a pending Search
                   setWaiting(false)
                   setText(e.target.value)
+                  onClearChoice?.()
                   setOpen(true)
                   setActive(-1)
                   setHint('')
