@@ -2,7 +2,7 @@
 
 Upload a song or search for one, and get songs that **sound** similar: timbre, rhythm, harmony, dynamics, genre and overall vibe, with on/off filters for each.
 
-**Stack:** FastAPI · React · PostgreSQL + pgvector · librosa · CLAP · kNN · Hugging Face Spaces · GitHub Actions
+**Stack:** FastAPI · React · PostgreSQL + pgvector (Supabase) · librosa · CLAP · kNN · Docker · Caddy · Oracle Cloud · GitHub Actions
 
 > 🚧 Work in progress.
 
@@ -50,5 +50,13 @@ npm run lint && npm run typecheck && npm run build
 npm run gen:api    # regenerate src/api/schema.d.ts after changing the API (CI fails if it's stale)
 ```
 Requires Node 24 (`.nvmrc`). React 19 + TypeScript + Vite, Tailwind CSS v4 and shadcn/ui. The site is called Segue. Its look comes from three Sanzo Wada colours (olive buff, pinkish cinnamon, blue violet): the navbar switches which one leads (Violet by default, remembered per browser, or `?theme=olive|cinnamon|violet`), and `/settings` offers the same choice followed by a style guide: every colour role, the fonts and the real song map.
+
+## Deployment
+One Docker image (root `Dockerfile`: the API, the built site, ffmpeg and the pinned CLAP model) runs on a free Oracle Cloud ARM server behind Caddy, which serves HTTPS; the data lives in Supabase. When CI passes on `main`, `.github/workflows/deploy.yml` builds the image for ARM, pushes it to GitHub's container registry and updates the server through an SSH key that can only run `deploy/deploy.sh`, which migrates, switches to the new image and rolls back if it doesn't come up. The catalog crawl runs every 6 hours on GitHub Actions, with a manual backfill mode. Server setup, secrets, rollback and logs: [`deploy/README.md`](deploy/README.md).
+
+```bash
+docker build -t segue:local .   # the production image, for this machine's platform
+docker run --rm -p 8001:8000 -e MUSICREC_DATABASE_URL=postgresql+psycopg://musicrec:musicrec@host.docker.internal:5435/musicrec segue:local
+```
 
 **Audio policy:** this project never stores, serves or commits audio. iTunes previews are analysed in temporary files and deleted immediately; only numerical features are kept.
