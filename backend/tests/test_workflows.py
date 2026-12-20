@@ -35,7 +35,34 @@ def test_crawl_backfill_input():
 
 def test_no_expressions_inside_run_scripts():
     """Inputs reach scripts through env: only (injection hardening)."""
-    for name in ("crawl.yml",):
+    for name in ("crawl.yml", "deploy.yml"):
         for job in load(name)["jobs"]:
             for s in steps(load(name), job):
                 assert "${{" not in s.get("run", ""), (name, s.get("name"))
+
+
+def triggers(wf: dict) -> dict:
+    return wf[True] if True in wf else wf["on"]
+
+
+def test_deploy_runs_only_after_green_ci_on_main():
+    wf = load("deploy.yml")
+    run = triggers(wf)["workflow_run"]
+    assert run["workflows"] == ["CI"]
+    assert run["types"] == ["completed"]
+    assert run["branches"] == ["main"]
+    assert "tag" in triggers(wf)["workflow_dispatch"]["inputs"]
+    job = wf["jobs"]["deploy"]
+    assert "github.event.workflow_run.conclusion == 'success'" in job["if"]
+    assert job["runs-on"] == "ubuntu-24.04-arm"
+
+
+def test_deploy_has_least_privilege_and_no_overlap():
+    wf = load("deploy.yml")
+    assert wf["permissions"] == {"contents": "read", "packages": "write"}
+    assert wf["concurrency"] == {"group": "deploy", "cancel-in-progress": False}
+
+
+def test_deploy_never_sees_the_database():
+    text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
+    assert "MUSICREC_DATABASE_URL" not in text
