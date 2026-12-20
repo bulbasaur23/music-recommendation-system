@@ -115,3 +115,17 @@ def test_map_sample_size_default_and_bounds(monkeypatch):
     monkeypatch.setenv("MUSICREC_MAP_SAMPLE_SIZE", "50")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_production_settings_defaults(monkeypatch):
+    """Task 11: no site, no trusted proxy, today's pool sizes unless the server sets them."""
+    s = Settings(_env_file=None)
+    assert s.frontend_dist is None
+    assert s.trusted_proxies == []
+    assert (s.db_pool_size, s.db_max_overflow) == (5, 5)
+
+    monkeypatch.setenv("MUSICREC_TRUSTED_PROXIES", '["172.30.0.10"]')
+    monkeypatch.setenv("MUSICREC_DB_POOL_SIZE", "4")
+    s = Settings(_env_file=None)
+    assert s.trusted_proxies == ["172.30.0.10"]
+    assert s.db_pool_size == 4

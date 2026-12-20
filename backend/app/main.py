@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app import __version__
 from app.api.body_limit import BodyLimitMiddleware
@@ -19,6 +20,7 @@ from app.api.map_cache import MapCache
 from app.api.routes import analyze, health, recommendations, search
 from app.api.routes import map as map_route
 from app.api.services import Services, build_services
+from app.api.site import install_site
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.session import make_engine, make_session_factory
@@ -36,7 +38,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     factory: ServicesFactory = app.state.services_factory
     # The connection pool connects lazily, on first use.
-    app.state.engine = make_engine(settings.database_url)
+    app.state.engine = make_engine(
+        settings.database_url,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+    )
     app.state.session_factory = make_session_factory(app.state.engine)
     app.state.services = None
     app.state.services_error = None
@@ -122,6 +128,11 @@ def create_app(
     app.include_router(analyze.router, prefix="/api")
     app.include_router(recommendations.router, prefix="/api")
     app.include_router(map_route.router, prefix="/api")
+    if settings.frontend_dist is not None:
+        install_site(app, settings.frontend_dist)  # last: the API routes win
+    if settings.trusted_proxies:
+        # Added last, so it runs first: every limit sees the visitor, not Caddy.
+        app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxies)
     return app
 
 
