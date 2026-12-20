@@ -1,0 +1,26 @@
+# Only what the image needs goes into the build context (smaller, faster, no secrets).
+.git
+.github
+.superpowers
+.claude
+obsidian-vault
+CLAUDE.md
+skills-lock.json
+**/.env
+**/.env.*
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/node_modules
+frontend/dist
+backend/tests
+deploy
+# Never audio (hard rule), even if one is lying around
+**/*.mp3
+**/*.m4a
+**/*.aac
+**/*.wav
+**/*.flac
+**/*.ogg
+**/*.opus
