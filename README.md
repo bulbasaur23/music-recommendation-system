@@ -7,7 +7,8 @@ Upload a song or search for one, and get songs that **sound** similar: timbre, r
 > 🚧 Work in progress.
 
 ## The site (Segue)
-- **The home page** shows the product working on a real catalog song: one of its ten closest matches at a time, all ten as notes on a staff (higher = more alike), then how it works, the six parts in plain words, why a match matches, the song map, what's in the catalog, uploads and the limits.
+- **The home page** shows the product working on a real catalog song: one of its ten closest matches at a time, all ten as notes on a staff (higher = more alike), then how it works as a five-step pipeline with that song's real values, the six parts in plain words, why a match matches (with both songs' pitch profiles round the circle of fifths), the song map, what's in the catalog, uploads and the limits.
+- **Search**: pick a song and the box shows it; a song that isn't in the catalog yet is analysed only when you press "Analyse this song". Presets (Same vibe, Same groove, Same harmony, Everything) choose what should sound alike.
 - **Search** the catalog by title or artist, or a song from iTunes, which is analysed when you pick it.
 - **Upload** a file: MP3, M4A / AAC, OGG / Opus, FLAC or WAV, up to 25 MB (a WAV longer than about 2 minutes is over the limit). It is analysed and then deleted; nothing is stored, so an upload's page can't be shared.
 - **Six switches** choose which parts of the sound count: timbre, rhythm, harmony, dynamics, genre and overall sound.

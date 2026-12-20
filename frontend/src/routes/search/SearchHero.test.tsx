@@ -30,7 +30,7 @@ function setup() {
 test('the first screen: plain Search title, status card, search bar', () => {
   api(found)
   setup()
-  expect(screen.getByRole('heading', { level: 1, name: 'Search' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Which song should we start from?' })).toBeInTheDocument()
   expect(screen.getByText('Pick a song')).toBeInTheDocument()
   expect(screen.getByRole('search')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()
@@ -181,4 +181,13 @@ test('a song clicked while a Search is still waiting wins over that late answer 
   expect(await screen.findByText(/Matches for Mr\. Blue Sky/)).toBeInTheDocument()
   expect(screen.queryByText(/Matches for Golden Slumbers/)).toBeNull()
   expect(screen.queryByText('Searching…')).toBeNull()
+})
+
+test('a song found on iTunes says it is not in the catalog yet (stage 7: analysing waits for a button)', async () => {
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [{ ...songOut(1, 'Hotel California', 'Eagles'), track_id: null, itunes_track_id: 9 }] })))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'hotel' } })
+  const option = await screen.findByRole('option', { name: /Hotel California/ })
+  expect(option).toHaveTextContent('From iTunes, not in the catalog yet')
+  expect(option).not.toHaveTextContent('analysed when picked')
 })

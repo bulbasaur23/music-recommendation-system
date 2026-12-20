@@ -8,7 +8,8 @@ import { SongArt } from './SongArt'
 import { useDebounced } from './useDebounced'
 
 type Option = { song: SongOut; fromItunes: boolean }
-export type Status = { title: string; text: string }
+/** `action`: one button beside the status line (stage 7: "Analyse this song"). */
+export type Status = { title: string; text: string; action?: { label: string; onClick(): void } }
 
 /** The first screen of /search: title, status card, the search bar with its list of songs
  *  found (an ARIA combobox), and whatever sits under the bar (the switches). */
@@ -21,12 +22,21 @@ export function SearchHero({
   onPick,
   upload,
   initialQuery,
+  onClearChoice,
+  listening = false,
+  focusOnArrival = false,
   children,
 }: {
   status: Status
   onPick(song: SongOut): void
   upload?: Upload
   initialQuery?: string
+  /** Typing again: the page drops a song chosen but not yet analysed. */
+  onClearChoice?(): void
+  /** A song or file is being analysed: a band sweeps across the bar until the answer. */
+  listening?: boolean
+  /** Arrived from the home page's "Find a song": the box takes focus. */
+  focusOnArrival?: boolean
   children?: ReactNode
 }) {
   const [text, setText] = useState(initialQuery ?? '')
@@ -39,10 +49,14 @@ export function SearchHero({
   // (and the list it opened closes on a click elsewhere, like any focused combobox).
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (initialQuery) input.current?.focus()
-  }, [initialQuery])
+    if (initialQuery || focusOnArrival) input.current?.focus()
+  }, [initialQuery, focusOnArrival])
   const client = useQueryClient()
-  const q = useDebounced(text)
+  // The song written into the box on a pick: searching for that label would spend the shared
+  // iTunes budget and its first hit could be a different song
+  const [chosen, setChosen] = useState<{ label: string; song: SongOut } | null>(null)
+  const showsChoice = chosen !== null && text === chosen.label
+  const q = useDebounced(showsChoice ? '' : text)
   const search = useSearch(q)
   // The arrow-key highlight belongs to the list it was made on: new results start over
   const active = highlight.list === search.data ? highlight.i : -1
@@ -65,6 +79,9 @@ export function SearchHero({
     setWaiting(false)
     setOpen(false)
     setActive(-1)
+    const label = `${option.song.title}, ${option.song.artist}`
+    setText(label) // the box shows what was chosen
+    setChosen({ label, song: option.song })
     onPick(option.song)
   }
 
@@ -92,7 +109,8 @@ export function SearchHero({
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     const typed = text.trim()
-    if (typed.length < 2) setHint('Type at least 2 characters of a title or artist.')
+    if (showsChoice) onPick(chosen.song) // the box still shows the pick: the same song again
+    else if (typed.length < 2) setHint('Type at least 2 characters of a title or artist.')
     else if (q.trim() === typed && settled) pick(options[0])
     else {
       // The results for this exact text haven't arrived yet: ask for them now, then pick
@@ -124,15 +142,31 @@ export function SearchHero({
       <div className="seek-hero-inner">
         <div className="seek-header-block">
           <h1 className="seek-script-title" id="searchTitle">
-            Search
+            Which song should we start from?
           </h1>
-          <p className="seek-status" role="status">
-            <strong>{status.title}</strong> {status.text}
-          </p>
+          <div className="seek-status-wrap">
+            <p className="seek-status" role="status">
+              <strong>{status.title}</strong> {status.text}
+            </p>
+            {status.action && (
+              <button
+                type="button"
+                className="seek-action"
+                onClick={() => {
+                  status.action?.onClick()
+                  input.current?.focus() // the button goes away; focus stays in the search
+                }}
+              >
+                {status.action.label}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="seek-search-stage">
-          <form className="seek-pill-bar" role="search" onSubmit={onSubmit}>
+          <form className="seek-pill-bar" role="search" onSubmit={onSubmit} data-listening={listening ? 'true' : undefined}>
+            {/* a playhead reading the file: moves only while an analysis runs */}
+            <span className="seek-listen" aria-hidden="true" />
             <div className="seek-input-cluster">
               <input
                 ref={input}
@@ -151,6 +185,7 @@ export function SearchHero({
                   submits.current++ // typing again cancels a pending Search
                   setWaiting(false)
                   setText(e.target.value)
+                  onClearChoice?.()
                   setOpen(true)
                   setActive(-1)
                   setHint('')
@@ -197,7 +232,7 @@ export function SearchHero({
                   <span className="t">{o.song.title}</span>
                   <span className="a">{o.song.artist}</span>
                 </span>
-                <span className="g">{o.fromItunes ? 'From iTunes, analysed when picked' : (o.song.itunes_genre ?? '')}</span>
+                <span className="g">{o.fromItunes ? 'From iTunes, not in the catalog yet' : (o.song.itunes_genre ?? '')}</span>
               </li>
             ))}
           </ul>

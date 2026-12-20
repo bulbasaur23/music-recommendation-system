@@ -9,7 +9,7 @@ test('the home route renders its headline', () => {
 
 test('the search route exists', () => {
   renderWithProviders(<App />, { route: '/search' })
-  expect(screen.getByRole('heading', { level: 1, name: 'Search' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Which song should we start from?' })).toBeInTheDocument()
 })
 
 test('an unknown address says so and links home', () => {

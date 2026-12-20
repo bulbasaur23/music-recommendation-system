@@ -25,6 +25,10 @@ function api(recs: (url: URL) => Response | Promise<Response> = () => HttpRespon
     }),
   )
 }
+/** Stage 7: a picked song that isn't in the catalog waits for this button. */
+async function analyseChosen() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' }))
+}
 async function rows() {
   const list = await screen.findByRole('list', { name: 'Matches, closest first' })
   return (await within(list).findAllByRole('listitem')).filter((li) => li.parentElement === list) // not the bars inside
@@ -81,6 +85,7 @@ test('picking an iTunes song analyses it, then shows its matches', async () => {
   renderWithProviders(<App />, { route: '/search' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
   fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  await analyseChosen() // stage 7: a song that needs analysing asks first
   expect(await rows()).toHaveLength(10)
   expect(posts).toEqual(['555'])
   expect(recUrls[0].searchParams.get('track_id')).toBe('1')
@@ -95,6 +100,7 @@ test("an iTunes song that wasn't stored is recommended from its analysis, and th
   renderWithProviders(<App />, { route: '/search' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
   fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  await analyseChosen() // stage 7: a song that needs analysing asks first
   expect(await rows()).toHaveLength(10)
   expect(recUrls[0].searchParams.get('analysis_id')).toBe('abc')
   expect(screen.getByText(/can't be shared/)).toBeInTheDocument()
@@ -120,6 +126,7 @@ test('a busy server: its message and a Try again button that asks again', async 
   renderWithProviders(<App />, { route: '/search' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
   fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  await analyseChosen() // stage 7: a song that needs analysing asks first
   expect(await screen.findByText('The server is busy analysing other songs. Try again in a minute.')).toBeInTheDocument()
   expect(calls).toBe(4) // asked, then retried 3 times
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -151,6 +158,7 @@ test('Back after an analysed (not stored) song shows the previous song again', a
   expect(await rows()).toHaveLength(10)
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
   fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await analyseChosen() // stage 7: a song that needs analysing asks first
   await waitFor(async () => expect(await rows()).toHaveLength(3))
   fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
   await waitFor(async () => expect(await rows()).toHaveLength(10))
@@ -191,6 +199,7 @@ test('an expired analysis offers to analyse the song again', async () => {
   renderWithProviders(<App />, { route: '/search' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'blue sky' } })
   fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  await analyseChosen() // stage 7: a song that needs analysing asks first
   expect(await screen.findByText('That analysis has expired. Analyse the song again.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Analyse again' }))
   await waitFor(() => expect(posts).toBe(2))
@@ -287,6 +296,7 @@ test('an analysed song (not stored) opens the sheet with its in-memory profile',
   renderWithProviders(<App />, { route: '/search' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
   fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await analyseChosen() // stage 7: a song that needs analysing asks first
   const [first] = await rows()
   fireEvent.click(within(first).getAllByRole('button')[0])
   const dialog = screen.getByRole('dialog', { name: 'Unstored and Golden Slumbers' })
@@ -358,6 +368,7 @@ test('Back while a song is being analysed: the finished analysis does not move t
   await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=2'))
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
   fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await analyseChosen() // stage 7: a song that needs analysing asks first
   expect(await screen.findByText('Analysing the song…')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Go back', hidden: true }))
   await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=1'))
@@ -386,6 +397,7 @@ test("Back after a failed analysis: the error goes and the song's matches show",
   await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('?song=2'))
   fireEvent.change(screen.getByRole('combobox', { name: 'Song title or artist' }), { target: { value: 'unstored' } })
   fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await analyseChosen() // stage 7: a song that needs analysing asks first
   expect(await screen.findByText('The server is busy analysing other songs. Try again in a minute.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Go back', hidden: true }))
   await waitFor(() => expect(screen.queryByText('The server is busy analysing other songs. Try again in a minute.')).toBeNull())
@@ -427,7 +439,7 @@ test('uploading a file: analysing, then its matches, with a status that says the
     { route: '/search' },
   )
   fireEvent.change(fileInput(), { target: { files: [audioFile('My Demo.mp3')] } })
-  expect(await screen.findByText('Analysing your file…', { selector: '.seek-status strong' })).toBeInTheDocument()
+  expect(await screen.findByText('Listening… analysing your file.', { selector: '.seek-status strong' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Analysing…' })).toBeDisabled()
   await act(async () => release())
   expect(await screen.findByText('Matches for My Demo')).toBeInTheDocument()
@@ -749,4 +761,208 @@ test('after the ?q= handover the box has focus, so clicking away closes the list
   expect(box).toHaveFocus()
   fireEvent.blur(box)
   expect(screen.queryByRole('listbox', { name: 'Songs found' })).toBeNull()
+})
+
+
+// Stage 7: picking a suggestion fills the box; a song that needs analysing asks first
+const box = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Song title or artist' })
+
+test('picking a catalog song fills the box with its title and artist, and shows its matches', async () => {
+  api()
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [BLUE], itunes: [] })))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'blue sky' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  expect(box().value).toBe('Mr. Blue Sky, Electric Light Orchestra')
+  expect(await rows()).toHaveLength(10)
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('picking a song not in the catalog fills the box and sends nothing until "Analyse this song"', async () => {
+  api()
+  const posts: string[] = []
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [{ ...BLUE, track_id: null, itunes_track_id: 555 }] })),
+    http.post('/api/analyze/itunes/:id', ({ params }) => (posts.push(String(params.id)), HttpResponse.json({ track_id: 1, analysis_id: null, song: BLUE, stored: true }))),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'blue sky' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Mr\. Blue Sky/ }))
+  expect(box().value).toBe('Mr. Blue Sky, Electric Light Orchestra')
+  const go = await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  expect(screen.getByRole('status')).toHaveTextContent("Mr. Blue Sky isn't in the catalog yet")
+  await new Promise((r) => setTimeout(r, 50))
+  expect(posts).toEqual([])
+  fireEvent.click(go)
+  expect(await rows()).toHaveLength(10)
+  expect(posts).toEqual(['555'])
+})
+
+test('typing again drops the choice, and a late analysis for it does not change the page', async () => {
+  let finish: (r: Response) => void = () => {}
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => new Promise<Response>((resolve) => (finish = resolve))),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <WhereNow />
+    </>,
+    { route: '/search' },
+  )
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await analyseChosen()
+  expect(await screen.findByText('Analysing the song…')).toBeInTheDocument()
+  fireEvent.change(box(), { target: { value: 'something else' } })
+  expect(screen.queryByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeNull()
+  expect(screen.queryByText('Analysing the song…')).toBeNull()
+  await act(async () => finish(HttpResponse.json({ track_id: 9, analysis_id: null, song: { ...UNSTORED, track_id: 9 }, stored: true })))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getByTestId('where-now')).toHaveTextContent(/^\/search$/)
+  expect(screen.getByText('Pick a song')).toBeInTheDocument() // the status line, back to before the pick
+})
+
+test('typing after picking a song that needs analysing removes its button', async () => {
+  api()
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  fireEvent.change(box(), { target: { value: 'unstored x' } })
+  expect(screen.queryByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeNull()
+})
+
+
+// Stage 7: the box listens while a song or a file is being analysed
+const bar = () => document.querySelector('.seek-pill-bar')!
+
+test('while a song is analysed the bar listens and the status says so first; the answer stops it', async () => {
+  let finish: (r: Response) => void = () => {}
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => new Promise<Response>((resolve) => (finish = resolve))),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  expect(bar()).not.toHaveAttribute('data-listening', 'true')
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await analyseChosen()
+  await waitFor(() => expect(bar()).toHaveAttribute('data-listening', 'true'))
+  expect(document.querySelector('.seek-status')!.textContent).toMatch(/^Listening…/)
+  await act(async () => finish(HttpResponse.json({ track_id: 1, analysis_id: null, song: BLUE, stored: true })))
+  expect(await rows()).toHaveLength(10)
+  expect(bar()).not.toHaveAttribute('data-listening', 'true')
+})
+
+test('while a file is analysed the bar listens too', async () => {
+  await sendFormDataLikeNode()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') === 'up1' ? UPLOAD_TEN : TEN))
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  server.use(
+    http.post('/api/analyze/upload', async () => {
+      await gate
+      return HttpResponse.json({ track_id: null, analysis_id: 'up1', song: null, stored: false })
+    }),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('song.mp3')] } })
+  await waitFor(() => expect(bar()).toHaveAttribute('data-listening', 'true'))
+  expect(document.querySelector('.seek-status')!.textContent).toMatch(/^Listening…/)
+  await act(async () => release())
+  expect(await rows()).toHaveLength(10)
+  expect(bar()).not.toHaveAttribute('data-listening', 'true')
+})
+
+test('arriving from "Find a song" (link state focusSearch) puts focus in the box', async () => {
+  api()
+  renderWithProviders(<App />, { route: { pathname: '/search', state: { focusSearch: true } } })
+  await waitFor(() => expect(box()).toHaveFocus())
+})
+
+test('arriving any other way leaves focus alone', async () => {
+  api()
+  renderWithProviders(<App />, { route: '/search' })
+  await new Promise((r) => setTimeout(r, 30))
+  expect(box()).not.toHaveFocus()
+})
+
+
+// --- Final review (stage 7) ---
+test('review #2: a song waiting for "Analyse this song" goes when a song to try is opened', async () => {
+  api()
+  server.use(
+    http.get('/api/map', () => HttpResponse.json(TOUR_MAP)),
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  fireEvent.click(await screen.findByRole('button', { name: /Tour 0/ }))
+  expect(await rows()).toHaveLength(10)
+  expect(screen.queryByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeNull()
+  expect(screen.queryByText(/isn't in the catalog yet/)).toBeNull()
+})
+
+test('review #2: a song waiting for "Analyse this song" goes when a file is uploaded', async () => {
+  await sendFormDataLikeNode()
+  api((url) => HttpResponse.json(url.searchParams.get('analysis_id') === 'up1' ? UPLOAD_TEN : TEN))
+  uploadApi()
+  server.use(http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })))
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  fireEvent.change(fileInput(), { target: { files: [audioFile('song.mp3')] } })
+  expect(await rows()).toHaveLength(10)
+  expect(screen.queryByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeNull()
+})
+
+test('review #3: filling the box after a pick sends no second search, and Enter keeps the choice', async () => {
+  api()
+  const asked: string[] = []
+  server.use(
+    http.get('/api/search', ({ request }) => {
+      asked.push(new URL(request.url).searchParams.get('q') ?? '')
+      return HttpResponse.json({ catalog: [], itunes: [UNSTORED] })
+    }),
+  )
+  renderWithProviders(
+    <>
+      <App />
+      <WhereNow />
+    </>,
+    { route: '/search' },
+  )
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  await new Promise((r) => setTimeout(r, 400)) // past the debounce
+  expect(asked).toEqual(['unstored'])
+  fireEvent.submit(box().closest('form')!)
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getByTestId('where-now')).toHaveTextContent(/^\/search$/)
+  expect(screen.getByRole('button', { name: 'Analyse this song (about 10 s)' })).toBeInTheDocument()
+  expect(asked).toEqual(['unstored'])
+})
+
+test('review #10: after pressing "Analyse this song" focus goes back to the search box', async () => {
+  api()
+  server.use(
+    http.get('/api/search', () => HttpResponse.json({ catalog: [], itunes: [UNSTORED] })),
+    http.post('/api/analyze/itunes/:id', () => new Promise<Response>(() => {})),
+  )
+  renderWithProviders(<App />, { route: '/search' })
+  fireEvent.change(box(), { target: { value: 'unstored' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Unstored/ }))
+  const go = await screen.findByRole('button', { name: 'Analyse this song (about 10 s)' })
+  go.focus()
+  fireEvent.click(go)
+  await waitFor(() => expect(box()).toHaveFocus())
 })

@@ -1,15 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { ProfileOut } from '@/api/types'
-import { PartBars } from '@/components/PartBars'
+import { PitchRing } from '@/components/PitchRing'
 import { MAP_CAPTION } from '@/map/caption'
 import { MiniMap } from '@/map/MiniMap'
 import { PART_HINTS, PART_NAMES, PARTS, pct, RANKS } from '@/routes/search/parts'
 import { searchLine } from '@/routes/search/scope'
-import { SongArt } from '@/routes/search/SongArt'
 import { AnalysisSheet, type SheetPair } from '@/sheet/AnalysisSheet'
 import { WhyTheyMatch } from '@/sheet/WhyTheyMatch'
 import { FORMATS, UPLOAD_MAX_MB } from '@/upload/formats'
+import { Pipeline } from './Pipeline'
 import { howMany, type Example } from './useExample'
 
 type Ready = Extract<Example, { state: 'ready' }>
@@ -27,44 +27,11 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 const NOT_READY = 'The example song appears here once the catalog answers.'
 
-/** Section 2: the three real steps, each with a small piece of the real example. */
+/** Section 2: how it works, as the five steps a song goes through (stage 7). */
 export function Steps({ ex }: { ex: Example }) {
-  const ready = ex.state === 'ready' ? ex : undefined
-  const closest = ready?.recs.results[0]
   return (
     <Section id="how" title="How it works">
-      <ol className="home-steps">
-        <li>
-          <h3 className="home-h3">Search or upload</h3>
-          <p>Type a title or an artist and pick the song, or upload a file of your own.</p>
-          {ready && (
-            <p className="home-step-sample">
-              <SongArt song={ready.you} className="home-step-art" />
-              <span>
-                {ready.you.title}, {ready.you.artist}
-              </span>
-            </p>
-          )}
-        </li>
-        <li>
-          <h3 className="home-h3">Measured in six parts</h3>
-          <p>The audio is measured, not the tags: timbre, rhythm, harmony and dynamics, plus the CLAP model's reading of genre and overall sound.</p>
-          {closest && <PartBars breakdown={closest.breakdown} />}
-        </li>
-        <li>
-          <h3 className="home-h3">Ten closest, with why</h3>
-          <p>You get the ten catalog songs that score highest on the parts you switch on, and each match explains itself.</p>
-          {ready && (
-            <ul className="home-step-list">
-              {ready.recs.results.slice(0, 3).map((m, r) => (
-                <li key={m.song.itunes_track_id}>
-                  {RANKS[r]}: {m.song.title} ({pct(m.score)})
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      </ol>
+      <Pipeline ex={ex} />
     </Section>
   )
 }
@@ -124,28 +91,31 @@ export function SixParts({ ex }: { ex: Example }) {
 }
 
 /** Section 4: the explanation for the example and its closest match; the full sheet a click away. */
-export function WhySection({ ex }: { ex: Example }) {
-  const [open, setOpen] = useState(false)
+export function WhySection({ ex, index = 0 }: { ex: Example; index?: number }) {
+  // The sheet keeps the pair it was opened with, whatever the playhead does meanwhile
+  const [opened, setOpened] = useState<SheetPair | null>(null)
   const ready: Ready | undefined = ex.state === 'ready' ? ex : undefined
-  const m = ready?.recs.results[0]
+  const rank = ready ? Math.min(Math.max(index, 0), ready.recs.results.length - 1) : 0
+  const m = ready?.recs.results[rank]
   const pair: SheetPair | undefined =
     ready && m && ready.recs.query_profile && m.profile
-      ? { you: ready.you, youProfile: ready.recs.query_profile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank: 0, layout: ready.recs.map_computed_at }
+      ? { you: ready.you, youProfile: ready.recs.query_profile, match: m.song, matchProfile: m.profile, score: m.score, breakdown: m.breakdown, rank, layout: ready.recs.map_computed_at }
       : undefined
   return (
     <Section id="why" title="Why a match matches">
       {pair ? (
         <>
           <p className="home-intro">
-            {pair.you.title} and its closest match, {pair.match.title}: the parts most and least alike, in simple words and then in musical terms.
+            {pair.you.title} and its {rank === 0 ? 'closest match' : `${RANKS[rank] ?? `match ${rank + 1}`} match`}, {pair.match.title}: the parts most and least alike, in simple words and then in musical terms. It follows the example above.
           </p>
           <div className="home-why">
             <WhyTheyMatch pair={pair} />
+            <PitchRing you={pair.youProfile} match={pair.matchProfile} youName={pair.you.title} matchName={pair.match.title} />
           </div>
-          <button type="button" className="home-button" onClick={() => setOpen(true)}>
+          <button type="button" className="home-button" onClick={() => setOpened(pair)}>
             Compare these two
           </button>
-          {open && <AnalysisSheet pair={pair} onClose={() => setOpen(false)} />}
+          {opened && <AnalysisSheet pair={opened} onClose={() => setOpened(null)} />}
         </>
       ) : (
         <p className="home-intro">{NOT_READY}</p>

@@ -80,7 +80,7 @@ test('the style guide lists the three type tokens, none of the old faces (stage 
   const items = within(list).getAllByRole('listitem').map((li) => li.textContent)
   expect(items).toHaveLength(3)
   expect(items[0]).toMatch(/^Playfair Display/)
-  expect(items[1]).toMatch(/^Cormorant Garamond/)
+  expect(items[1]).toMatch(/^Fraunces/)
   expect(items[2]).toMatch(/^Instrument Sans/)
   expect(document.body.textContent).not.toMatch(/Belleza|Caveat/)
 })

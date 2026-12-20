@@ -47,3 +47,6 @@ export function usePlayhead(count: number, { stepMs = playheadTiming.stepMs }: {
   )
   return { index, playing, play, pause, select }
 }
+
+/** What `usePlayhead` hands to the parts of a page that share one playhead. */
+export type Playhead = ReturnType<typeof usePlayhead>

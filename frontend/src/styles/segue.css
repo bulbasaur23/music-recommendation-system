@@ -2594,13 +2594,13 @@
     flex: 1; min-width: 0; height: 52px; padding: 0 1.2rem; border-radius: 999px; border: 1.5px solid var(--sleeve-ink);
     background: var(--sleeve-paper-bg); color: var(--sleeve-ink); font-family: var(--font-data); font-size: var(--fs-small);
   }
-  .home-search-go, .home-button {
+  .home-search-go, .home-button, .home-find {
     display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 1.5rem; border: 0; border-radius: 999px;
     background: var(--sleeve-ink); color: var(--sleeve-paper-bg); font-family: var(--font-data); font-size: var(--fs-small);
     text-decoration: none; cursor: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
   }
-  .home-search-go:active, .home-button:active, .home-play:active { transform: scale(0.97); }
-  .home-search-input:focus-visible, .home-search-go:focus-visible, .home-button:focus-visible, .home-play:focus-visible {
+  .home-search-go:active, .home-button:active, .home-find:active, .home-play:active { transform: scale(0.97); }
+  .home-search-input:focus-visible, .home-search-go:focus-visible, .home-button:focus-visible, .home-find:focus-visible, .home-play:focus-visible {
     outline: 2px solid var(--chart-you); outline-offset: 3px;
   }
 
@@ -2677,6 +2677,10 @@
   .seek-status { margin: 0; max-width: 40ch; font-family: var(--font-text); font-size: var(--fs-body); line-height: 1.45; color: var(--ink); }
   .seek-status strong { display: block; font-family: var(--font-data); font-size: var(--fs-small); font-weight: 600; margin-bottom: 0.2rem; }
   .rec-staff { max-width: 38rem; margin: 0 0 2.2rem; }
+  /* Stage 7: the status line's one action ("Analyse this song") */
+  .seek-status-wrap { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .seek-action { margin-top: 0.8rem; min-height: 44px; padding: 0 1.2rem; border-radius: 11px; border: 1.5px solid var(--ink); background: var(--action-btn-bg); color: var(--action-btn-ink); font-family: var(--font-data); font-size: var(--fs-data); cursor: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .seek-action:active { transform: scale(0.97); }
   /* On paper the header, notes and messages take the paper's ink, not the ground's */
   .recommendations-section.paper :is(.recommendations-title, .empty-results, .empty-results p) { color: var(--sleeve-ink); }
   .recommendations-section.paper .rec-sub { color: var(--sleeve-muted); font-family: var(--font-text); font-size: var(--fs-body); }
@@ -2692,4 +2696,132 @@
   .sheet-rank { display: block; font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-muted); }
   .folio-heading { font-family: var(--font-data); font-size: var(--fs-small); font-weight: 600; }
   .folio-score { font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-muted); }
+}
+
+/* Stage 7: "What should sound alike?": presets as a segmented control, parts as cards */
+@layer components {
+  .alike { width: 100%; max-width: 760px; display: grid; gap: 0.9rem; }
+  .alike-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-h3); color: var(--ink); }
+  .preset-bar { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px; isolation: isolate; } /* no frame: the thumb under the chosen one is enough */
+  /* One thumb slides under the chosen preset (transform only); none chosen: it fades out */
+  .preset-thumb { position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 10px; background: var(--primary-box-bg); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 240ms cubic-bezier(0.77, 0, 0.175, 1), opacity 160ms ease; }
+  .preset-bar[data-picked="false"] .preset-thumb { opacity: 0; }
+  .preset { min-height: 44px; padding: 0 0.5rem; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-family: var(--font-data); font-size: var(--fs-data); cursor: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .preset[aria-checked="true"] { color: var(--primary-box-ink); }
+  .preset:active { transform: scale(0.97); }
+  .part-cards { gap: 0.6rem; }
+  /* The card is the switch (one box, not a box inside a box): on = solid ink border, off = dashed and muted */
+  .part-card { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; min-width: 0; min-height: 44px; padding: 0.7rem 0.75rem 0.8rem; border: 1.5px dashed var(--ink-muted); border-radius: 12px; background: transparent; color: var(--ink-muted); text-align: left; font: inherit; cursor: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .part-card[aria-pressed="true"] { border-style: solid; border-color: var(--ink); color: var(--ink); }
+  .part-card:active { transform: scale(0.97); }
+  .part-name { font-family: var(--font-data); font-size: var(--fs-small); font-weight: 600; }
+  .part-card .switch-hint { color: inherit; }
+  @media (max-width: 48rem) {
+    .part-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 30rem) {
+    .preset-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .preset-thumb { width: calc((100% - 8px) / 2); height: calc((100% - 8px) / 2); bottom: auto; transform: translate(calc(mod(var(--i, 0), 2) * 100%), calc(round(down, var(--i, 0) / 2) * 100%)); }
+    .part-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .preset-thumb, .preset, .part-card { transition: none; }
+  }
+}
+
+/* Stage 7: the search page asks a question; the bar listens while a song is analysed */
+@layer components {
+  .seek-script-title { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-h1); line-height: 1.08; letter-spacing: 0; max-width: 16ch; }
+  .seek-pill-bar { position: relative; }
+  .seek-input { font-size: var(--fs-lead); }
+  /* Its own clipped layer, so the Upload menu (which hangs below the bar) is never cut off */
+  .seek-listen { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+  .seek-listen::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 28%; background: linear-gradient(90deg, transparent, var(--primary-box-ink), transparent); opacity: 0; transform: translateX(-100%); }
+  .seek-pill-bar[data-listening="true"] .seek-listen::after { opacity: 0.18; animation: seek-listen 1.4s linear infinite; }
+  @keyframes seek-listen { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .seek-pill-bar[data-listening="true"] .seek-listen::after { animation: none; opacity: 0; } /* the status line says "Listening…" */
+  }
+}
+
+/* Stage 7: the navbar: wordmark + six-bar mark, paper once scrolled, one sliding underline */
+@layer components {
+  /* Sticky from tablet width up; on a phone the bar wraps to three rows and would cover the screen */
+  @media (min-width: 48rem) { .hero-navbar-wrapper { position: sticky; top: 0; } }
+  main [id] { scroll-margin-top: calc(var(--nav-h, 0px) + 0.5rem); } /* hash links land below the bar */
+  .hero-navbar { position: relative; isolation: isolate; }
+  /* Paper fades in under the bar once the page has scrolled (opacity only) */
+  .hero-navbar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--sleeve-paper-bg); box-shadow: 0 1px 0 var(--hairline); opacity: 0; transition: opacity 200ms ease; }
+  .hero-navbar-wrapper[data-scrolled="true"] .hero-navbar::before { opacity: 0.96; }
+  /* The bar floats in a margin; once scrolled, the margin takes the page colour so text never shows above it */
+  .hero-navbar-wrapper::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--bg-page); opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
+  .hero-navbar-wrapper[data-scrolled="true"]::before { opacity: 1; }
+  .hero-navbar-wrapper { isolation: isolate; }
+
+  .nav-brand { gap: 0.6rem; }
+  .nav-wordmark { font-family: var(--font-text); font-size: var(--fs-h3); font-weight: 600; line-height: 1; font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: 0; }
+  .parts-mark { display: inline-flex; align-items: flex-end; gap: 3px; height: 22px; }
+  .parts-mark-bar { width: 4px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; transform: scaleY(var(--h, 0.6)); }
+  .parts-mark[data-ready="true"] .parts-mark-bar { transition: transform 600ms cubic-bezier(0.23, 1, 0.32, 1); transition-delay: calc(var(--n, 0) * 55ms); }
+
+  .nav-page-links { position: relative; }
+  .nav-page-links a.active, .nav-page-links a[aria-current="page"] { background-color: transparent; border-color: transparent; color: inherit; }
+  .nav-underline { position: absolute; left: 0; top: 0; width: 1px; height: 2px; margin-top: -2px; background: currentColor; transform-origin: left; transform: translate(var(--ux, 0px), var(--uy, 0px)) scaleX(var(--uw, 0)); transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms ease; pointer-events: none; }
+  .nav-page-links[data-underline="off"] .nav-underline { opacity: 0; }
+  .nav-page-links a { position: relative; transition: none; } /* colours change at once; only the underline moves */
+  @media (hover: hover) and (pointer: fine) {
+    .nav-page-links a:not([aria-current="page"])::after { content: ""; position: absolute; left: 0.75rem; right: 0.75rem; bottom: 0; height: 2px; background: currentColor; opacity: 0.5; transform: scaleX(0); transform-origin: left; transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .nav-page-links a:not([aria-current="page"]):hover::after { transform: scaleX(1); }
+    .nav-page-links a:hover { background-color: transparent; border-color: transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-navbar::before, .hero-navbar-wrapper::before, .parts-mark-bar, .parts-mark[data-ready="true"] .parts-mark-bar, .nav-underline, .nav-page-links a::after { transition: none !important; }
+  }
+}
+
+/* Stage 7: how it works as a pipeline: five stages that draw in once, left to right */
+@layer components {
+  .pipeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.2rem; counter-reset: stage; }
+  .pipeline-stage { position: relative; padding-top: 1.1rem; border-top: 2px solid var(--sleeve-ink); min-width: 0; }
+  .pipeline-stage p { margin: 0.5rem 0 0; font-family: var(--font-text); font-size: var(--fs-body); line-height: 1.45; overflow-wrap: anywhere; }
+  .pipeline-value { font-family: var(--font-data); font-size: var(--fs-data); color: var(--sleeve-ink); }
+  .pipeline-groups { list-style: none; margin: 0.7rem 0 0; padding: 0; display: grid; gap: 0.3rem; font-family: var(--font-data); font-size: var(--fs-data); }
+  .pipeline-groups li { position: relative; display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0.4rem; isolation: isolate; }
+  /* a bar behind each group, sized by its share of the largest (512): transform only */
+  .pipeline-groups li::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--hairline); transform-origin: left; transform: scaleX(max(0.04, var(--share, 0))); }
+  .pipeline-count { font-variant-numeric: tabular-nums; }
+
+  /* Before it is seen: each stage clipped from the right; then revealed one after another */
+  .pipeline[data-seen="false"] .pipeline-stage { clip-path: inset(0 100% 0 0); }
+  .pipeline[data-seen="true"] .pipeline-stage { clip-path: inset(0 0 0 0); transition: clip-path 700ms cubic-bezier(0.77, 0, 0.175, 1); }
+  .pipeline[data-seen="true"] .pipeline-stage:nth-child(2) { transition-delay: 380ms; }
+  .pipeline[data-seen="true"] .pipeline-stage:nth-child(3) { transition-delay: 790ms; }
+  .pipeline[data-seen="true"] .pipeline-stage:nth-child(4) { transition-delay: 1170ms; }
+  .pipeline[data-seen="true"] .pipeline-stage:nth-child(5) { transition-delay: 1600ms; }
+
+  @media (max-width: 64rem) { .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 36rem) { .pipeline { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) {
+    .pipeline .pipeline-stage { clip-path: none !important; transition: none !important; }
+  }
+}
+
+/* Stage 7: the 12-note pitch ring (both songs round the circle of fifths) */
+@layer components {
+  .home-why { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: 2rem; align-items: start; }
+  .pitch-ring { margin: 0; color: var(--sleeve-ink); }
+  .pitch-ring-svg { display: block; width: 100%; height: auto; min-width: 244px; max-width: 18rem; overflow: visible; }
+  .ring-guide { fill: none; stroke: var(--sleeve-muted); stroke-width: 1; }
+  .ring-bar { transform-box: fill-box; transform-origin: bottom; transform: scaleY(var(--len, 0)); transition: transform 300ms cubic-bezier(0.77, 0, 0.175, 1); }
+  .ring-bar-you { fill: var(--chart-you); }
+  .ring-bar-match { fill: var(--chart-match); }
+  .ring-note { fill: currentColor; font-family: var(--font-data); font-size: var(--fs-small); } /* 15 user units: ≥ 14 px at the ring's 244 px minimum */
+  .pitch-ring-caption, .ring-none { margin: 0.6rem 0 0; font-family: var(--font-text); font-size: var(--fs-body); color: var(--sleeve-ink); }
+  @media (max-width: 52rem) { .home-why { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .ring-bar { transition: none; } }
+}
+
+/* User (stage 7): the search box and the switches line up with the title, on the left */
+@layer components {
+  .seek-search-stage { align-items: flex-start; }
 }
