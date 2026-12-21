@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import Engine
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
@@ -130,8 +131,14 @@ def create_app(
     app.include_router(map_route.router, prefix="/api")
     if settings.frontend_dist is not None:
         install_site(app, settings.frontend_dist)  # last: the API routes win
+    else:
+        # API on its own (Task 11, Azure): it sleeps when idle, so crawlers must not wake it.
+        @app.get("/robots.txt", include_in_schema=False)
+        def robots() -> PlainTextResponse:
+            return PlainTextResponse("User-agent: *\nDisallow: /\n")
+
     if settings.trusted_proxies:
-        # Added last, so it runs first: every limit sees the visitor, not Caddy.
+        # Added last, so it runs first: every limit sees the visitor, not the proxy.
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxies)
     return app
 
