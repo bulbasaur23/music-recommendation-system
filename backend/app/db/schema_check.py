@@ -36,7 +36,7 @@ def schema_state(conn: Connection) -> SchemaState:
     return "behind"
 
 
-if __name__ == "__main__":  # deploy.sh asks the new image: python -m app.db.schema_check
+if __name__ == "__main__":  # deploy/migrate.sh asks the new image: python -m app.db.schema_check
     from sqlalchemy import create_engine
     from sqlalchemy.pool import NullPool
 

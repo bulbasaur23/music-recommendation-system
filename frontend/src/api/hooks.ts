@@ -1,7 +1,8 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { ApiError, apiGet, apiPost } from './client'
-import type { AnalyzeOut, MapOut, ReadyOut, RecommendationsOut, SearchOut } from './types'
+import { callWhenAwake, useServerAwake } from './serverAwake'
+import type { AnalyzeOut, MapOut, RecommendationsOut, SearchOut } from './types'
 
 const FIVE_MINUTES = 5 * 60_000
 
@@ -27,9 +28,12 @@ const mapQuery = (layout?: string) => ({
   retryDelay: STARTING_DELAY,
 })
 
+/** Nothing is asked of the API until it is awake (Task 11: it sleeps when idle). */
+const useAwake = () => useServerAwake().state === 'awake'
+
 /** The song map. It only changes when the worker lays the catalog out again. */
 export function useMap() {
-  return useQuery(mapQuery())
+  return useQuery({ ...mapQuery(), enabled: useAwake() })
 }
 
 /** Recommendations name the layout their map points come from. When that layout is newer
@@ -44,16 +48,6 @@ export function useMapCatchUp(layout: string | null | undefined) {
   }, [behind, layout, client])
 }
 
-/** Is the server ready (database up, CLAP and the index loaded)? Asks every 3 s until it is. */
-export function useReady() {
-  return useQuery({
-    queryKey: ['ready'],
-    queryFn: () => apiGet<ReadyOut>('/api/ready'),
-    retry: false,
-    refetchInterval: (query) => (query.state.data?.status === 'ready' ? false : 3000),
-  })
-}
-
 /** What to recommend from: a catalog song, or an analysis kept in the server's memory (an
  *  iTunes song that wasn't stored, or an upload). */
 export type Target = { trackId: number } | { analysisId: string }
@@ -63,6 +57,7 @@ export type Target = { trackId: number } | { analysisId: string }
  *  the new one arrives, so the list re-orders instead of blinking. */
 export function useRecommendations(target: Target | undefined, { k = 10, touch = true, groups }: { k?: number; touch?: boolean; groups?: string[] } = {}) {
   const id = target === undefined ? undefined : 'trackId' in target ? { track_id: target.trackId } : { analysis_id: target.analysisId }
+  const awake = useAwake()
   return useQuery({
     queryKey: ['recommendations', id, k, touch, groups?.join(',') ?? 'all'],
     queryFn: () =>
@@ -72,7 +67,7 @@ export function useRecommendations(target: Target | undefined, { k = 10, touch =
         touch,
         ...(groups ? { groups: groups.join(',') } : {}),
       }),
-    enabled: id !== undefined,
+    enabled: id !== undefined && awake,
     staleTime: FIVE_MINUTES,
     // the old list stays while the same song is re-ranked; a different song starts empty
     placeholderData: (previous, previousQuery) => (JSON.stringify(previousQuery?.queryKey[1]) === JSON.stringify(id) ? previous : undefined),
@@ -94,25 +89,29 @@ export function searchOptions(text: string) {
 }
 
 export function useSearch(text: string) {
-  return useQuery({ ...searchOptions(text), enabled: text.trim().length >= 2 })
+  const awake = useAwake()
+  return useQuery({ ...searchOptions(text), enabled: text.trim().length >= 2 && awake })
 }
 
 /** Analyse an iTunes song that isn't in the catalog (a few seconds of server work). */
 export function useAnalyzeItunes() {
+  const server = useServerAwake()
   return useMutation<AnalyzeOut, ApiError, number>({
-    mutationFn: (itunesTrackId) => apiPost<AnalyzeOut>(`/api/analyze/itunes/${itunesTrackId}`),
+    mutationFn: (itunesTrackId) => callWhenAwake(server, () => apiPost<AnalyzeOut>(`/api/analyze/itunes/${itunesTrackId}`)),
     ...busyRetry,
   })
 }
 
 /** Analyse an uploaded file for this visitor only: the server never stores it. */
 export function useAnalyzeUpload() {
+  const server = useServerAwake()
   return useMutation<AnalyzeOut, ApiError, File>({
-    mutationFn: (file) => {
-      const body = new FormData()
-      body.append('file', file)
-      return apiPost<AnalyzeOut>('/api/analyze/upload', body)
-    },
+    mutationFn: (file) =>
+      callWhenAwake(server, () => {
+        const body = new FormData()
+        body.append('file', file)
+        return apiPost<AnalyzeOut>('/api/analyze/upload', body)
+      }),
     ...busyRetry,
   })
 }

@@ -86,3 +86,17 @@ def test_api_still_works_with_site(dist):
 def test_no_site_without_setting():
     with client_for(None) as client:
         assert client.get("/search").status_code == 404
+
+
+def test_api_only_tells_crawlers_to_stay_away():
+    """Task 11 (Azure): the API sleeps when idle; a crawler must not wake it."""
+    response = client_for(None).get("/robots.txt")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text == "User-agent: *\nDisallow: /\n"
+
+
+def test_site_mode_has_no_blanket_disallow(dist):
+    """When the same app also serves the site, the site must stay crawlable."""
+    response = client_for(dist).get("/robots.txt")
+    assert "Disallow: /\n" not in response.text

@@ -2,7 +2,7 @@
 
 Upload a song or search for one, and get songs that **sound** similar: timbre, rhythm, harmony, dynamics, genre and overall vibe, with on/off filters for each.
 
-**Stack:** FastAPI · React · PostgreSQL + pgvector (Supabase) · librosa · CLAP · kNN · Docker · Caddy · Oracle Cloud · GitHub Actions
+**Stack:** FastAPI · React · PostgreSQL + pgvector (Supabase) · librosa · CLAP · kNN · Docker · Azure Container Apps · Azure Static Web Apps · GitHub Actions
 
 > 🚧 Work in progress.
 
@@ -52,10 +52,10 @@ npm run gen:api    # regenerate src/api/schema.d.ts after changing the API (CI f
 Requires Node 24 (`.nvmrc`). React 19 + TypeScript + Vite, Tailwind CSS v4 and shadcn/ui. The site is called Segue. Its look comes from three Sanzo Wada colours (olive buff, pinkish cinnamon, blue violet): the navbar switches which one leads (Violet by default, remembered per browser, or `?theme=olive|cinnamon|violet`), and `/settings` offers the same choice followed by a style guide: every colour role, the fonts and the real song map.
 
 ## Deployment
-One Docker image (root `Dockerfile`: the API, the built site, ffmpeg and the pinned CLAP model) runs on a free Oracle Cloud ARM server behind Caddy, which serves HTTPS; the data lives in Supabase. When CI passes on `main`, `.github/workflows/deploy.yml` builds the image for ARM, pushes it to GitHub's container registry and updates the server through an SSH key that can only run `deploy/deploy.sh`, which migrates, switches to the new image and rolls back if it doesn't come up. The catalog crawl runs every 6 hours on GitHub Actions, with a manual backfill mode. Server setup, secrets, rollback and logs: [`deploy/README.md`](deploy/README.md).
+The API runs from one Docker image (root `Dockerfile`: the API, ffmpeg and the pinned CLAP model) as an Azure Container App that sleeps when nobody visits (0–1 copies) and wakes on the next request. The React site is a separate Azure Static Web App (Free plan) that opens at once and shows "Waking up the server" until the API answers `/api/ready`; it reaches the API at `VITE_API_BASE`, set at build time. The data lives in Supabase. Both run on an Azure for Students subscription (no card; it is switched off, never billed, when the credit runs out). When CI passes on `main`, `.github/workflows/deploy.yml` builds the image, pushes it to GitHub's container registry, migrates the database with the new image (`deploy/migrate.sh`; a rollback never downgrades), updates the Container App, waits until it is ready (or puts the previous image back), then builds and publishes the site. GitHub logs into Azure with OIDC: no Azure password is stored. The catalog crawl runs every 6 hours on GitHub Actions, with a manual backfill mode. Setup, secrets, rollback, logs and costs: [`deploy/README.md`](deploy/README.md).
 
 ```bash
-docker build -t segue:local .   # the production image, for this machine's platform
+docker build -t segue:local .   # the production API image, for this machine's platform (no site inside)
 docker run --rm -p 8001:8000 -e MUSICREC_DATABASE_URL=postgresql+psycopg://musicrec:musicrec@host.docker.internal:5435/musicrec segue:local
 ```
 

@@ -54,18 +54,86 @@ def test_deploy_runs_only_after_green_ci_on_main():
     assert "tag" in triggers(wf)["workflow_dispatch"]["inputs"]
     job = wf["jobs"]["deploy"]
     assert "github.event.workflow_run.conclusion == 'success'" in job["if"]
-    assert job["runs-on"] == "ubuntu-24.04-arm"
+    assert "github.event.workflow_run.event == 'push'" in job["if"]
+
+
+def test_deploy_builds_for_azure_on_x86():
+    """Task 11 (Azure): Container Apps runs linux/amd64."""
+    wf = load("deploy.yml")
+    job = wf["jobs"]["deploy"]
+    assert job["runs-on"] == "ubuntu-latest"
+    build = step_named(wf, "Build and push the image")
+    assert build["with"]["platforms"] == "linux/amd64"
 
 
 def test_deploy_has_least_privilege_and_no_overlap():
     wf = load("deploy.yml")
-    assert wf["permissions"] == {"contents": "read", "packages": "write"}
+    # id-token: OIDC login to Azure, no stored Azure password
+    assert wf["permissions"] == {"contents": "read", "packages": "write", "id-token": "write"}
     assert wf["concurrency"] == {"group": "deploy", "cancel-in-progress": False}
+    assert wf["jobs"]["deploy"]["environment"] == "production"
 
 
-def test_deploy_never_sees_the_database():
+DEPLOY_ORDER = [
+    "Check the image name",
+    "Build and push the image",
+    "Log in to Azure",
+    "Migrate the database",
+    "Update the API",
+    "Wait for the API to be ready",
+    "Build the site",
+    "Publish the site",
+]
+
+
+def step_named(wf: dict, name: str) -> dict:
+    return next(s for s in steps(wf, "deploy") if s.get("name") == name)
+
+
+def test_deploy_steps_run_in_order():
+    """Migrate with the new image before the API switches; the site goes last, so a failed
+    publish leaves the new API (compatible with the old site) in place."""
+    names = [s.get("name") for s in steps(load("deploy.yml"), "deploy")]
+    assert [n for n in names if n in DEPLOY_ORDER] == DEPLOY_ORDER
+
+
+def test_only_the_migrate_step_sees_the_database():
+    wf = load("deploy.yml")
+    job = wf["jobs"]["deploy"]
+    assert "MUSICREC_DATABASE_URL" not in job.get("env", {})
+    holders = [
+        s["name"] for s in steps(wf, "deploy") if "MUSICREC_DATABASE_URL" in s.get("env", {})
+    ]
+    assert holders == ["Migrate the database"]
     text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
-    assert "MUSICREC_DATABASE_URL" not in text
+    assert text.count("secrets.MUSICREC_DATABASE_URL") == 1
+    assert "deploy/migrate.sh" in step_named(wf, "Migrate the database")["run"]
+
+
+def test_azure_steps_wait_until_azure_is_set_up():
+    """Merging before the Azure hand-off still builds and pushes the image, green."""
+    wf = load("deploy.yml")
+    for name in DEPLOY_ORDER[2:]:
+        assert "AZURE_CONTAINERAPP" in step_named(wf, name).get("if", ""), name
+
+
+def test_a_never_ready_api_gets_the_previous_image_back():
+    wf = load("deploy.yml")
+    update = step_named(wf, "Update the API")["run"]
+    assert "PREVIOUS_IMAGE" in update and "az containerapp update" in update
+    wait = step_named(wf, "Wait for the API to be ready")["run"]
+    assert "/api/ready" in wait
+    assert '--image "$PREVIOUS_IMAGE"' in wait
+
+
+def test_the_site_is_built_against_the_api_address():
+    wf = load("deploy.yml")
+    build = step_named(wf, "Build the site")
+    assert build["env"]["VITE_API_BASE"] == "${{ vars.API_URL }}"
+    publish = step_named(wf, "Publish the site")
+    assert publish["uses"].startswith("Azure/static-web-apps-deploy@")
+    assert publish["with"]["app_location"] == "frontend/dist"
+    assert publish["with"]["skip_app_build"] is True
 
 
 def test_a_cut_off_crawl_still_refreshes_stats_and_map():
@@ -84,3 +152,41 @@ def test_crawl_pool_is_bounded():
     env = load("crawl.yml")["jobs"]["crawl"]["env"]
     assert env["MUSICREC_DB_POOL_SIZE"] == "5"
     assert env["MUSICREC_DB_MAX_OVERFLOW"] == "1"
+
+
+def test_files_the_deploy_names_exist():
+    root = WORKFLOWS.parents[1]
+    for s in steps(load("deploy.yml"), "deploy"):
+        with_ = s.get("with", {})
+        for key in ("node-version-file", "cache-dependency-path"):
+            if key in with_:
+                assert (root / with_[key]).is_file(), with_[key]
+    assert (root / "deploy" / "migrate.sh").is_file()
+
+
+def test_a_manual_run_deploys_only_from_main():
+    """Final review: "Use workflow from <branch>" must not deploy (and migrate) unmerged code."""
+    job = load("deploy.yml")["jobs"]["deploy"]
+    assert (
+        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" in job["if"]
+    )
+
+
+def test_the_tag_is_checked_before_anything_is_checked_out():
+    """A raw input must not pick which code (and whose migrate.sh) runs with the DB secret."""
+    deploy_steps = steps(load("deploy.yml"), "deploy")
+    first = deploy_steps[0]
+    assert first.get("name") == "Check the tag"
+    assert "[0-9a-f]{40}" in first["run"]
+    checkout = next(
+        i for i, s in enumerate(deploy_steps) if s.get("uses", "").startswith("actions/checkout@")
+    )
+    assert checkout > 0
+    assert deploy_steps[checkout]["with"]["fetch-depth"] == 0
+
+
+def test_only_commits_on_main_are_deployed():
+    names = [s.get("name") for s in steps(load("deploy.yml"), "deploy")]
+    on_main = step_named(load("deploy.yml"), "Check the commit is on main")
+    assert "git merge-base --is-ancestor" in on_main["run"] and "origin/main" in on_main["run"]
+    assert names.index("Check the commit is on main") < names.index("Migrate the database")

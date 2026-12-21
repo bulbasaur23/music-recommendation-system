@@ -58,3 +58,31 @@ test('apiPost sends the form as a POST and returns the JSON', async () => {
   expect(fetchSpy).toHaveBeenCalledWith('/api/analyze/upload', { method: 'POST', body: form })
   fetchSpy.mockRestore()
 })
+
+describe('VITE_API_BASE (Task 11: the site and the API live at different addresses)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  test('prefixes every GET, a trailing slash ignored', async () => {
+    vi.stubEnv('VITE_API_BASE', 'https://api.example.test/')
+    const seen: string[] = []
+    server.use(http.get('https://api.example.test/api/search', ({ request }) => (seen.push(request.url), HttpResponse.json({ ok: true }))))
+    await apiGet('/api/search', { q: 'x' })
+    expect(seen).toEqual(['https://api.example.test/api/search?q=x'])
+  })
+
+  test('prefixes POSTs too', async () => {
+    vi.stubEnv('VITE_API_BASE', 'https://api.example.test')
+    const seen: string[] = []
+    server.use(http.post('https://api.example.test/api/analyze/itunes/7', ({ request }) => (seen.push(request.url), HttpResponse.json({ ok: true }))))
+    await apiPost('/api/analyze/itunes/7')
+    expect(seen).toEqual(['https://api.example.test/api/analyze/itunes/7'])
+  })
+
+  test('empty means the same origin as the page', async () => {
+    vi.stubEnv('VITE_API_BASE', '')
+    const seen: string[] = []
+    server.use(http.get('/api/search', ({ request }) => (seen.push(new URL(request.url).pathname), HttpResponse.json({ ok: true }))))
+    await apiGet('/api/search', { q: 'x' })
+    expect(seen).toEqual(['/api/search'])
+  })
+})

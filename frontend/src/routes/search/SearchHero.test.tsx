@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
 import App from '@/App'
+import { wakeTiming } from '@/api/serverAwake'
 import { songOut } from '@/test/fixtures'
 import { renderWithProviders } from '@/test/render'
 import { server } from '@/test/server'
@@ -190,4 +191,30 @@ test('a song found on iTunes says it is not in the catalog yet (stage 7: analysi
   const option = await screen.findByRole('option', { name: /Hotel California/ })
   expect(option).toHaveTextContent('From iTunes, not in the catalog yet')
   expect(option).not.toHaveTextContent('analysed when picked')
+})
+
+test('pressing Search while the server is waking asks nothing until it is ready (Task 11 review)', async () => {
+  const saved = { ...wakeTiming }
+  Object.assign(wakeTiming, { readyTimeoutMs: 40, wakePollMs: 20, wakeGiveUpMs: 5000 })
+  try {
+    let ready = false
+    server.use(
+      http.get('/api/ready', () =>
+        ready
+          ? HttpResponse.json({ status: 'ready', database: 'ok', services: 'loaded' })
+          : HttpResponse.json({ status: 'not_ready', database: 'ok', services: 'loading' }, { status: 503 }),
+      ),
+    )
+    api(found)
+    const box = setup()
+    fireEvent.change(box, { target: { value: 'blue' } })
+    await act(async () => fireEvent.submit(screen.getByRole('search')))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(queries).toEqual([])
+    ready = true
+    expect(await screen.findByText(/Matches for Mr\. Blue Sky/)).toBeInTheDocument()
+    expect(queries).toContain('blue')
+  } finally {
+    Object.assign(wakeTiming, saved)
+  }
 })

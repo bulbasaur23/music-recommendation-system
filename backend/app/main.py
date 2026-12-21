@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import Engine
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
@@ -112,15 +113,17 @@ def create_app(
     app.state.map_cache = MapCache()
     app.dependency_overrides[get_settings] = lambda: settings
 
+    # Only the upload takes a body: cap every body before multipart parsing reads it.
+    app.add_middleware(
+        BodyLimitMiddleware, max_bytes=settings.upload_max_mb * MIB + FORM_OVERHEAD_BYTES
+    )
+    # Added after the body limit, so it wraps it: the site (another origin) can read
+    # every answer, the body limit's 413 included.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
-    )
-    # Only the upload takes a body: cap every body before multipart parsing reads it.
-    app.add_middleware(
-        BodyLimitMiddleware, max_bytes=settings.upload_max_mb * MIB + FORM_OVERHEAD_BYTES
     )
     install_error_handlers(app)
     app.include_router(health.router, prefix="/api")
@@ -130,8 +133,14 @@ def create_app(
     app.include_router(map_route.router, prefix="/api")
     if settings.frontend_dist is not None:
         install_site(app, settings.frontend_dist)  # last: the API routes win
+    else:
+        # API on its own (Task 11, Azure): it sleeps when idle, so crawlers must not wake it.
+        @app.get("/robots.txt", include_in_schema=False)
+        def robots() -> PlainTextResponse:
+            return PlainTextResponse("User-agent: *\nDisallow: /\n")
+
     if settings.trusted_proxies:
-        # Added last, so it runs first: every limit sees the visitor, not Caddy.
+        # Added last, so it runs first: every limit sees the visitor, not the proxy.
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxies)
     return app
 
