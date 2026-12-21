@@ -9,8 +9,9 @@ test('page addresses fall back to index.html, files do not', () => {
   expect(config.navigationFallback.exclude).toContain('/assets/*')
 })
 
-test('index.html is always checked again; hashed assets are cached for a year', () => {
+test('every page (/, /search, the fallback) is checked again; hashed assets are cached for a year', () => {
+  // Final review: a route rule for /index.html never matches a visit to / or /search
+  expect(config.globalHeaders['Cache-Control']).toBe('no-cache')
   const headersFor = (route: string) => config.routes.find((r: { route: string }) => r.route === route)?.headers
-  expect(headersFor('/index.html')?.['Cache-Control']).toBe('no-cache')
   expect(headersFor('/assets/*')?.['Cache-Control']).toBe('public, max-age=31536000, immutable')
 })

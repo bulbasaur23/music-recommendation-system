@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { ApiError, apiGet, apiPost } from './client'
-import { useServerAwake } from './serverAwake'
+import { callWhenAwake, useServerAwake } from './serverAwake'
 import type { AnalyzeOut, MapOut, RecommendationsOut, SearchOut } from './types'
 
 const FIVE_MINUTES = 5 * 60_000
@@ -95,26 +95,23 @@ export function useSearch(text: string) {
 
 /** Analyse an iTunes song that isn't in the catalog (a few seconds of server work). */
 export function useAnalyzeItunes() {
-  const { whenAwake } = useServerAwake()
+  const server = useServerAwake()
   return useMutation<AnalyzeOut, ApiError, number>({
-    mutationFn: async (itunesTrackId) => {
-      await whenAwake()
-      return apiPost<AnalyzeOut>(`/api/analyze/itunes/${itunesTrackId}`)
-    },
+    mutationFn: (itunesTrackId) => callWhenAwake(server, () => apiPost<AnalyzeOut>(`/api/analyze/itunes/${itunesTrackId}`)),
     ...busyRetry,
   })
 }
 
 /** Analyse an uploaded file for this visitor only: the server never stores it. */
 export function useAnalyzeUpload() {
-  const { whenAwake } = useServerAwake()
+  const server = useServerAwake()
   return useMutation<AnalyzeOut, ApiError, File>({
-    mutationFn: async (file) => {
-      await whenAwake()
-      const body = new FormData()
-      body.append('file', file)
-      return apiPost<AnalyzeOut>('/api/analyze/upload', body)
-    },
+    mutationFn: (file) =>
+      callWhenAwake(server, () => {
+        const body = new FormData()
+        body.append('file', file)
+        return apiPost<AnalyzeOut>('/api/analyze/upload', body)
+      }),
     ...busyRetry,
   })
 }

@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
 import { searchOptions, useSearch } from '@/api/hooks'
+import { useServerAwake } from '@/api/serverAwake'
 import type { SongOut } from '@/api/types'
 import { UploadButton } from '@/upload/UploadButton'
 import { SongArt } from './SongArt'
@@ -52,6 +53,7 @@ export function SearchHero({
     if (initialQuery || focusOnArrival) input.current?.focus()
   }, [initialQuery, focusOnArrival])
   const client = useQueryClient()
+  const { whenAwake } = useServerAwake()
   // The song written into the box on a pick: searching for that label would spend the shared
   // iTunes budget and its first hit could be a different song
   const [chosen, setChosen] = useState<{ label: string; song: SongOut } | null>(null)
@@ -117,6 +119,7 @@ export function SearchHero({
       const mine = ++submits.current
       setWaiting(true)
       try {
+        await whenAwake() // Task 11: nothing goes out while the API wakes (the note says so)
         const found = await client.fetchQuery(searchOptions(typed))
         if (mine === submits.current) pick({ song: found.catalog[0] ?? found.itunes[0], fromItunes: !found.catalog.length } as Option)
       } catch {
