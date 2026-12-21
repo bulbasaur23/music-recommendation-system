@@ -1,10 +1,16 @@
 name: Deploy
 
-# Task 11: after CI passes on main, build the ARM image, push it to GitHub's container
-# registry, and update the Oracle server. The SSH key in DEPLOY_SSH_KEY can only run
-# /opt/segue/deploy.sh on the server (forced command): it passes the tag, nothing else.
-# Run it by hand with a `tag` (an earlier commit id) to roll back without building.
-# The database URL never enters this workflow: it lives only on the server.
+# Task 11 (Azure): after CI passes on main, build the image (linux/amd64), push it to
+# GitHub's container registry (public), migrate Supabase with the NEW image, point the
+# Azure Container App at it, wait until it is ready (or put the previous image back), then
+# build the site against the API's address and publish it to Azure Static Web Apps.
+#
+# Run it by hand with a `tag` (an earlier commit id whose image exists) to roll back without
+# building. A rollback never downgrades the schema: migrate.sh sees "ahead" and leaves it.
+# Azure login is OIDC (a federated credential for this repo's `production` environment):
+# no Azure password is stored here. The database URL is a `production` secret that only
+# the migrate step sees. Until the Azure hand-off sets the repo variables, the Azure steps
+# are skipped and the run only builds and pushes the image.
 
 on:
   workflow_run:
@@ -21,6 +27,7 @@ on:
 permissions:
   contents: read
   packages: write # push to ghcr.io
+  id-token: write # OIDC login to Azure
 
 # One deploy at a time; a newer one waits instead of cancelling a half-done update
 concurrency:
@@ -33,20 +40,31 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-24.04-arm # the server is ARM: build natively, no emulation
+    runs-on: ubuntu-latest # Container Apps runs linux/amd64
+    environment: production
     timeout-minutes: 60
     env:
-      IMAGE: ghcr.io/bulbasaur23/segue
-      # The commit CI tested (workflow_run), or main's head for a manual build
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      # The rollback tag, or the commit CI tested (workflow_run), or main's head (manual build)
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_sha || github.sha }}
       ROLLBACK_TAG: ${{ inputs.tag }}
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_CONTAINERAPP: ${{ vars.AZURE_CONTAINERAPP }}
+      API_URL: ${{ vars.API_URL }}
 
     steps:
+      # The image's own commit: its migrate.sh and its site go out with it
       - uses: actions/checkout@v4
-        if: env.ROLLBACK_TAG == ''
         with:
-          ref: ${{ env.SHA }}
+          ref: ${{ env.TAG }}
+
+      - name: Check the image name
+        run: |
+          image="ghcr.io/bulbasaur23/segue:${TAG}"
+          if ! bash deploy/migrate.sh --check-image "$image"; then
+            echo "::error::'${TAG}' is not a 40-character commit id"
+            exit 1
+          fi
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
         if: env.ROLLBACK_TAG == ''
@@ -63,33 +81,90 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/arm64
+          platforms: linux/amd64
           push: true
           tags: |
-            ${{ env.IMAGE }}:${{ env.SHA }}
-            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}
+            ghcr.io/bulbasaur23/segue:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ env.SHA }}
+            org.opencontainers.image.revision=${{ env.TAG }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Skipped until the server exists and its secrets are set (Task 11 hand-off)
-      - name: Update the server
-        if: env.DEPLOY_HOST != ''
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          tag="${ROLLBACK_TAG:-$SHA}"
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          # StrictHostKeyChecking: only the server whose key is in DEPLOY_KNOWN_HOSTS
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o ServerAliveInterval=30 "deploy@${DEPLOY_HOST}" "$tag"
+      - name: Log in to Azure
+        if: env.AZURE_CONTAINERAPP != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Forget the key
-        if: always()
-        run: rm -f ~/.ssh/deploy_key
+      # The only production migration (behind/missing → upgrade; ahead = rollback → skip)
+      - name: Migrate the database
+        if: env.AZURE_CONTAINERAPP != ''
+        env:
+          MUSICREC_DATABASE_URL: ${{ secrets.MUSICREC_DATABASE_URL }}
+        run: bash deploy/migrate.sh "$IMAGE"
+
+      - name: Update the API
+        if: env.AZURE_CONTAINERAPP != ''
+        run: |
+          previous="$(az containerapp show -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
+            --query 'properties.template.containers[0].image' -o tsv)"
+          echo "PREVIOUS_IMAGE=$previous" >> "$GITHUB_ENV"
+          echo "API: $previous -> $IMAGE"
+          az containerapp update -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
+            --image "$IMAGE" --output none
+
+      # Ready = the newest revision passed its readiness probe (/api/ready) AND the API
+      # answers /api/ready. A sleeping app wakes on the request (the ingress holds it).
+      - name: Wait for the API to be ready
+        if: env.AZURE_CONTAINERAPP != ''
+        run: |
+          deadline=$((SECONDS + 600))
+          while :; do
+            revisions="$(az containerapp show -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
+              --query '[properties.latestRevisionName, properties.latestReadyRevisionName]' -o tsv | tr '\n\t' '  ')"
+            read -r latest ready_rev <<< "$revisions"
+            if [[ -n "$latest" && "$latest" == "$ready_rev" ]] \
+              && curl -fsS --max-time 30 "$API_URL/api/ready" > /dev/null; then
+              echo "API ready on revision $latest"
+              break
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "::error::API not ready after 10 minutes; putting $PREVIOUS_IMAGE back"
+              az containerapp update -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
+                --image "$PREVIOUS_IMAGE" --output none
+              exit 1
+            fi
+            sleep 10
+          done
+
+      - uses: actions/setup-node@v4
+        if: env.AZURE_CONTAINERAPP != ''
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the site
+        if: env.AZURE_CONTAINERAPP != ''
+        working-directory: frontend
+        env:
+          VITE_API_BASE: ${{ vars.API_URL }}
+        run: |
+          npm ci
+          npm run build
+
+      # Last: if this fails, the new API (compatible with the previous site) stays
+      - name: Publish the site
+        if: env.AZURE_CONTAINERAPP != ''
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.SWA_DEPLOYMENT_TOKEN }}
+          action: upload
+          app_location: frontend/dist
+          api_location: ""
+          skip_app_build: true
+          skip_api_build: true
