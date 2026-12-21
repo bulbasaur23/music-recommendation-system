@@ -33,6 +33,7 @@ def test_ready_returns_503_when_database_unreachable():
         "status": "not_ready",
         "database": "unreachable",
         "services": "loaded",
+        "release": "",
     }
 
 
@@ -43,4 +44,38 @@ def test_ready_returns_200_when_database_reachable(db_engine):
         response = client.get("/api/ready")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "database": "ok", "services": "loaded"}
+    assert response.json() == {
+        "status": "ready",
+        "database": "ok",
+        "services": "loaded",
+        "release": "",
+    }
+
+
+SHA = "fe80064400de00666f84e484b342783957f3d665"
+
+
+def test_ready_names_the_release_the_deploy_set(db_engine):
+    """Task 11 (Azure): the deploy waits until /api/ready says ready AND names the new commit,
+    proof that the new version (not the previous one) is answering."""
+    settings = Settings(
+        _env_file=None, environment="test", database_url=TEST_DATABASE_URL, release=SHA
+    )
+    with TestClient(create_app(settings, services_factory=stub_services)) as client:
+        wait_for_services(client)
+        response = client.get("/api/ready")
+    assert response.json()["release"] == SHA
+
+
+def test_not_ready_names_the_release_too():
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url="postgresql+psycopg://x:x@127.0.0.1:1/none",
+        release=SHA,
+    )
+    with TestClient(create_app(settings, services_factory=stub_services)) as client:
+        wait_for_services(client)
+        response = client.get("/api/ready")
+    assert response.status_code == 503
+    assert response.json()["release"] == SHA

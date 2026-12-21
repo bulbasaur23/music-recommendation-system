@@ -243,6 +243,8 @@ export interface components {
              * @enum {string}
              */
             database: "ok" | "unreachable";
+            /** Release */
+            release: string;
             /**
              * Services
              * @enum {string}
