@@ -46,7 +46,7 @@ jobs:
       MUSICREC_LOG_JSON: "true"
       MUSICREC_DATABASE_URL: ${{ secrets.MUSICREC_DATABASE_URL }}
       # Supabase's session pooler is shared with the live app (4 + 2): 5 + 1 here leaves
-      # room for a deploy's migration under the free plan's limit (see deploy/env.example)
+      # room for a deploy's migration under the free plan's limit (see deploy/README.md)
       MUSICREC_DB_POOL_SIZE: "5"
       MUSICREC_DB_MAX_OVERFLOW: "1"
 
