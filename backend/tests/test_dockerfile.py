@@ -41,3 +41,13 @@ def test_runtime_copies_venv_apart_from_the_code():
     venv = next(n for n, i in enumerate(copies) if "/app/backend/.venv" in i)
     code = next(n for n, i in enumerate(copies) if re.search(r"COPY\s+(--\S+\s+)*backend/\s", i))
     assert venv < code  # code last: a code change re-ships only the code layer
+
+
+def test_the_image_is_the_api_only():
+    """Task 11 (Azure): the site is published to Static Web Apps on its own. If the API also
+    served a copy, /robots.txt would fall through to it (not `Disallow: /`) and crawlers
+    would keep waking the sleeping API."""
+    assert "site" not in stages()
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert "MUSICREC_FRONTEND_DIST" not in text
+    assert "frontend/dist" not in text

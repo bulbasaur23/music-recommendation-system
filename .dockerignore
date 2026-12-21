@@ -13,7 +13,7 @@ skills-lock.json
 **/.pytest_cache
 **/.ruff_cache
 **/node_modules
-frontend/dist
+frontend
 backend/tests
 deploy
 # Never audio (hard rule), even if one is lying around
