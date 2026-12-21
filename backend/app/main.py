@@ -113,15 +113,17 @@ def create_app(
     app.state.map_cache = MapCache()
     app.dependency_overrides[get_settings] = lambda: settings
 
+    # Only the upload takes a body: cap every body before multipart parsing reads it.
+    app.add_middleware(
+        BodyLimitMiddleware, max_bytes=settings.upload_max_mb * MIB + FORM_OVERHEAD_BYTES
+    )
+    # Added after the body limit, so it wraps it: the site (another origin) can read
+    # every answer, the body limit's 413 included.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
-    )
-    # Only the upload takes a body: cap every body before multipart parsing reads it.
-    app.add_middleware(
-        BodyLimitMiddleware, max_bytes=settings.upload_max_mb * MIB + FORM_OVERHEAD_BYTES
     )
     install_error_handlers(app)
     app.include_router(health.router, prefix="/api")

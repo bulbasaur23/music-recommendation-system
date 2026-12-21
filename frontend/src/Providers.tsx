@@ -1,5 +1,6 @@
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { ServerAwakeProvider } from '@/api/ServerAwakeProvider'
 import { queryClient } from '@/queryClient'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 
@@ -7,7 +8,9 @@ import { ThemeProvider } from '@/theme/ThemeProvider'
 export function Providers({ client = queryClient, children }: { client?: QueryClient; children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
-      <ThemeProvider>{children}</ThemeProvider>
+      <ServerAwakeProvider>
+        <ThemeProvider>{children}</ThemeProvider>
+      </ServerAwakeProvider>
     </QueryClientProvider>
   )
 }
