@@ -36,9 +36,10 @@ concurrency:
 
 jobs:
   deploy:
-    # Only a green CI run for a push to main (never a pull request), or a manual run
+    # Only a green CI run for a push to main (never a pull request), or a manual run started
+    # from main (never "Use workflow from <another branch>": that would migrate unmerged code)
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest # Container Apps runs linux/amd64
     environment: production
@@ -52,10 +53,28 @@ jobs:
       API_URL: ${{ vars.API_URL }}
 
     steps:
+      # A raw input never picks what gets checked out: a full commit id or nothing
+      - name: Check the tag
+        run: |
+          if [[ ! "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the tag must be a 40-character commit id"
+            exit 1
+          fi
+
       # The image's own commit: its migrate.sh and its site go out with it
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+          fetch-depth: 0 # all of main's history, for the next check
+
+      # Never deploy (or migrate production from) a commit that isn't on main, e.g. one
+      # reachable only from a pull request
+      - name: Check the commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$TAG" origin/main; then
+            echo "::error::$TAG is not on main"
+            exit 1
+          fi
 
       - name: Check the image name
         run: |

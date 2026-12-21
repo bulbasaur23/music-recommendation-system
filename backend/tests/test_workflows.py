@@ -162,3 +162,31 @@ def test_files_the_deploy_names_exist():
             if key in with_:
                 assert (root / with_[key]).is_file(), with_[key]
     assert (root / "deploy" / "migrate.sh").is_file()
+
+
+def test_a_manual_run_deploys_only_from_main():
+    """Final review: "Use workflow from <branch>" must not deploy (and migrate) unmerged code."""
+    job = load("deploy.yml")["jobs"]["deploy"]
+    assert (
+        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" in job["if"]
+    )
+
+
+def test_the_tag_is_checked_before_anything_is_checked_out():
+    """A raw input must not pick which code (and whose migrate.sh) runs with the DB secret."""
+    deploy_steps = steps(load("deploy.yml"), "deploy")
+    first = deploy_steps[0]
+    assert first.get("name") == "Check the tag"
+    assert "[0-9a-f]{40}" in first["run"]
+    checkout = next(
+        i for i, s in enumerate(deploy_steps) if s.get("uses", "").startswith("actions/checkout@")
+    )
+    assert checkout > 0
+    assert deploy_steps[checkout]["with"]["fetch-depth"] == 0
+
+
+def test_only_commits_on_main_are_deployed():
+    names = [s.get("name") for s in steps(load("deploy.yml"), "deploy")]
+    on_main = step_named(load("deploy.yml"), "Check the commit is on main")
+    assert "git merge-base --is-ancestor" in on_main["run"] and "origin/main" in on_main["run"]
+    assert names.index("Check the commit is on main") < names.index("Migrate the database")

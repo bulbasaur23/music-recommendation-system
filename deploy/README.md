@@ -35,11 +35,12 @@ Order matters: the image has to exist before the Container App can use it, and t
 
 1. **Azure for Students.** Sign up at azure.microsoft.com/free/students with your college email (you must be 18+ and a full-time student). No card is asked for. Don't press "Upgrade", ever.
 2. **Supabase.** New project in **ap-south-1 (Mumbai)**. Copy the **Session pooler** connection string (port **5432**: the direct connection is IPv6-only, and the transaction pooler on 6543 breaks the crawl's advisory lock). Turn it into SQLAlchemy form: `postgresql+psycopg://…?sslmode=require`. Keep it in your password manager; it goes into Azure and GitHub below, and nowhere else.
-3. **Merge to `main`.** The Deploy workflow builds the amd64 image and pushes `ghcr.io/bulbasaur23/segue:<sha>` and `:latest`; the Azure steps are skipped because the repo variables don't exist yet. The `segue` package must be **public** (GitHub → your profile → Packages → `segue` → Package settings → Change visibility), so Azure pulls it without a login.
+3. **Merge to `main`.** The Deploy workflow builds the amd64 image and pushes `ghcr.io/bulbasaur23/segue:<sha>` and `:latest`; the Azure steps are skipped because the repo variables don't exist yet. Note the merge commit's full id (the Deploy run's page shows it): step 4 uses exactly that image. Don't use `:latest` there: until this run finishes it can still be the old ARM image from the Oracle setup, which Azure can't start. The `segue` package must be **public** (GitHub → your profile → Packages → `segue` → Package settings → Change visibility), so Azure pulls it without a login.
 4. **Azure Cloud Shell** (portal.azure.com → the `>_` icon → Bash). Paste these in order. Where a command reads a value with `read -rsp`, paste the value at the prompt: it isn't echoed or kept in the shell history.
 
    ```bash
    RG=segue-rg; LOC=centralindia; ENV=segue-env; APP=segue-api; SITE=segue-site
+   IMAGE=ghcr.io/bulbasaur23/segue:<the 40-character commit id from step 3>
    az provider register --namespace Microsoft.App --wait
    az provider register --namespace Microsoft.OperationalInsights --wait
    az provider register --namespace Microsoft.Web --wait
@@ -59,7 +60,7 @@ Order matters: the image has to exist before the Container App can use it, and t
    az containerapp env create --name "$ENV" --resource-group "$RG" --location "$LOC" --logs-destination none
    read -rsp "Supabase session pooler URL: " DB_URL; echo
    az containerapp create --name "$APP" --resource-group "$RG" --environment "$ENV" \
-     --image ghcr.io/bulbasaur23/segue:latest \
+     --image "$IMAGE" \
      --ingress external --target-port 8000 \
      --min-replicas 0 --max-replicas 1 --cpu 2 --memory 4Gi \
      --secrets database-url="$DB_URL" \
@@ -94,7 +95,7 @@ Order matters: the image has to exist before the Container App can use it, and t
    ```
 
 5. **GitHub** (repository → Settings):
-   - **Environments → New environment** → `production` (the OIDC login above is tied to this name).
+   - **Environments → New environment** → `production` (the OIDC login above is tied to this name). Under **Deployment branches and tags** choose **Selected branches and tags** and add `main`, so nothing but `main` can use it (the workflow checks this too).
    - **Secrets and variables → Actions → Secrets:** `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (from the echo lines), `SWA_DEPLOYMENT_TOKEN` (the upload token), `MUSICREC_DATABASE_URL` (the pooler URL; the crawl uses it too).
    - **Variables:** `AZURE_RESOURCE_GROUP` = `segue-rg`, `AZURE_CONTAINERAPP` = `segue-api`, `API_URL` = the `api:` line (no trailing slash).
 6. **First deploy:** Actions → Deploy → Run workflow (leave `tag` empty). It builds, migrates the empty database (`missing` → upgrade), points the API at the new image, waits for `/api/ready` and publishes the site. Then open the site's address.
@@ -110,4 +111,5 @@ Order matters: the image has to exist before the Container App can use it, and t
 - **Logs:** `az containerapp logs show --name segue-api --resource-group segue-rg --follow` (in Cloud Shell).
 - **Is it asleep?** `az containerapp replica list --name segue-api --resource-group segue-rg -o table` (empty = asleep).
 - **Cost:** portal → Cost Management → Cost analysis, or the sponsorship balance page.
-- **Connections:** Supabase's session pooler has about 15 connections on the free plan. API 3 + 1 per copy (two copies run for a moment during a deploy) + crawl 5 + 1 + migration 1 = 15 at the worst moment.
+- **Connections:** Supabase's session pooler has about 15 connections on the free plan (check Database → Connection pooling). The migration (1) runs before the new copy starts, so the worst moments are API 4 + crawl 6 + migration 1 = 11, then two API copies overlapping for a moment (8) + crawl 6 = 14.
+- **If publishing the site fails,** the new API is already live (it works with the previous site); fix the cause and re-run the workflow before the next release, or the site falls two releases behind the API.
