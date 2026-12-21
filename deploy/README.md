@@ -1,54 +1,113 @@
-# Running Segue on a server
+# Running Segue on Azure
 
-Segue runs on a free **Oracle Cloud Always Free** ARM server (2 cores, 12 GB), behind **Caddy** (HTTPS), with its data in **Supabase** (free plan). A merge to `main` that passes CI redeploys it by itself (`.github/workflows/deploy.yml`).
+Segue's API runs as an **Azure Container App** that sleeps when nobody visits. The site is an **Azure Static Web App** (Free plan) that opens at once and says "Waking up the server" while the API starts. The data lives in **Supabase** (free plan, Mumbai). Both Azure parts run on an **Azure for Students** subscription: no card, $100 of credit, renewable each year while you're a student. When the credit or the year runs out, Azure switches the subscription off; it never bills you. **Never press "Upgrade"**: that is the only way to start paying.
+
+A merge to `main` that passes CI redeploys everything by itself (`.github/workflows/deploy.yml`).
 
 ```
-browser ──HTTPS──> Caddy (:443, Let's Encrypt) ──> app (:8000, one uvicorn worker)
-                                                    │  API + the built React site
-                                                    └──> Supabase Postgres (session pooler, :5432)
-GitHub Actions: CI ✓ → build arm64 image → ghcr.io/bulbasaur23/segue:<sha> → ssh deploy@server <sha>
+browser ──> Static Web App (the React site, Free plan, always on)
+   │
+   └──HTTPS──> Container App segue-api (0–1 copies, 2 vCPU / 4 GiB, port 8000)
+                  └──> Supabase Postgres (session pooler, :5432)
+
+GitHub Actions: CI ✓ → amd64 image → ghcr.io/bulbasaur23/segue:<sha>
+                     → migrate Supabase with that image (deploy/migrate.sh)
+                     → az containerapp update → wait for /api/ready (else previous image back)
+                     → build the site with VITE_API_BASE → publish to the Static Web App
 GitHub Actions: every 6 h → crawl → Supabase (never migrates; skips a schema it doesn't match)
 ```
 
+**What it costs.** The Static Web App's Free plan costs nothing. The Container App only costs while a copy is running: Azure's free monthly allowance (180,000 vCPU-seconds and 360,000 GiB-seconds) covers about 25 running hours a month at 2 vCPU / 4 GiB, and the $100 credit (about 40 more hours a month if spread over the year) covers what goes over. A copy stops about 5 minutes after the last request, so one isolated visit runs it for about 11 minutes (start + visit + cool-down): roughly 130 isolated visits a month for free, about 350 with the credit. The image lives on GitHub's registry (free for a public image), so there's no Azure registry to pay for.
+
+**Waking up.** The first visit after a quiet spell starts a copy: Azure holds the request (up to about 4 minutes) while the image starts and CLAP and the catalog load. The site polls `/api/ready` with short time-outs until then and sends no searches, analyses or uploads meanwhile. Bots are told to stay away (`/robots.txt` says `Disallow: /`), so they don't wake it.
+
 ## Files
 
-| File | On the server | What it does |
-|---|---|---|
-| `compose.yaml` | `/opt/segue/compose.yaml` | the `app` and `caddy` containers on a private network; only Caddy has ports (80, 443) |
-| `Caddyfile` | `/opt/segue/Caddyfile` | HTTPS for `$SEGUE_DOMAIN`, compression, proxy to the app |
-| `deploy.sh` | `/opt/segue/deploy.sh` | pull a tag → migrate with the new image → start → wait for `/api/ready` → roll back if it never gets there |
-| `env.example` | `/opt/segue/.env` (mode 600) | the database URL and pool sizes: **secrets, never in git** |
-| `bootstrap.sh` | run once | firewall, automatic updates, Docker, the `deploy` user, `/opt/segue` |
+| File | What it does |
+|---|---|
+| `migrate.sh` | migrates Supabase with the **new** image: asks `python -m app.db.schema_check`; `behind`/`missing` → `alembic upgrade head`; `ahead` (a rollback) → leaves it; the image must be `ghcr.io/bulbasaur23/segue:<40-hex commit>`; the URL reaches the container by name only |
+| `../.github/workflows/deploy.yml` | the deploy itself (steps above) |
+| `../frontend/public/staticwebapp.config.json` | the site's routing on Static Web Apps: page addresses → `index.html`; `index.html` never cached; hashed assets cached a year |
 
 ## First-time setup
 
-1. **Oracle Cloud.** Sign up with home region **India West (Mumbai)** or **India South (Hyderabad)**; the region can't be changed later. Create an instance: shape `VM.Standard.A1.Flex` with 2 OCPUs and 12 GB, image Ubuntu 24.04, a 100 GB boot volume, and your own SSH public key. In the subnet's security list add ingress rules for TCP 80 and 443 from `0.0.0.0/0`. If it says "out of host capacity", try another availability domain or try again later. Note the public IP.
-2. **DuckDNS.** Sign in at duckdns.org, claim `segue` (or the nearest free name) and set it to the server's IP. Wait until `nslookup segue.duckdns.org` returns that IP **before** step 4: Caddy asks Let's Encrypt for a certificate as soon as it starts, and repeated failures are rate-limited.
-3. **Supabase.** New project in **ap-south-1 (Mumbai)**. Copy the **Session pooler** connection string (port 5432; the direct connection is IPv6-only, the transaction pooler on 6543 breaks the crawl's lock). Turn it into SQLAlchemy form: `postgresql+psycopg://…?sslmode=require`.
-4. **The server.**
+Order matters: the image has to exist before the Container App can use it, and the empty database gets its tables from the first real deploy.
+
+1. **Azure for Students.** Sign up at azure.microsoft.com/free/students with your college email (you must be 18+ and a full-time student). No card is asked for. Don't press "Upgrade", ever.
+2. **Supabase.** New project in **ap-south-1 (Mumbai)**. Copy the **Session pooler** connection string (port **5432**: the direct connection is IPv6-only, and the transaction pooler on 6543 breaks the crawl's advisory lock). Turn it into SQLAlchemy form: `postgresql+psycopg://…?sslmode=require`. Keep it in your password manager; it goes into Azure and GitHub below, and nowhere else.
+3. **Merge to `main`.** The Deploy workflow builds the amd64 image and pushes `ghcr.io/bulbasaur23/segue:<sha>` and `:latest`; the Azure steps are skipped because the repo variables don't exist yet. The `segue` package must be **public** (GitHub → your profile → Packages → `segue` → Package settings → Change visibility), so Azure pulls it without a login.
+4. **Azure Cloud Shell** (portal.azure.com → the `>_` icon → Bash). Paste these in order. Where a command reads a value with `read -rsp`, paste the value at the prompt: it isn't echoed or kept in the shell history.
+
    ```bash
-   ssh ubuntu@<ip>
-   git clone https://github.com/bulbasaur23/music-recommendation-system.git
-   sudo bash music-recommendation-system/deploy/bootstrap.sh
-   sudo -u deploy nano /opt/segue/.env          # paste the database URL; check SEGUE_DOMAIN
+   RG=segue-rg; LOC=centralindia; ENV=segue-env; APP=segue-api; SITE=segue-site
+   az provider register --namespace Microsoft.App --wait
+   az provider register --namespace Microsoft.OperationalInsights --wait
+   az provider register --namespace Microsoft.Web --wait
+   az group create --name "$RG" --location "$LOC"
    ```
-5. **The deploy key** (on your own PC, not the server):
+   If `centralindia` is refused ("not allowed for this subscription"), use `southindia`, then `southeastasia`.
+
+   The site (Static Web Apps has a few regions only; the site is served from Microsoft's edge anyway):
    ```bash
-   ssh-keygen -t ed25519 -f segue-deploy -N "" -C segue-deploy
+   az staticwebapp create --name "$SITE" --resource-group "$RG" --location eastasia --sku Free
+   SITE_HOST=$(az staticwebapp show --name "$SITE" --resource-group "$RG" --query defaultHostname -o tsv)
+   echo "site: https://$SITE_HOST"
    ```
-   On the server, put the **public** half (`segue-deploy.pub`) in `/home/deploy/.ssh/authorized_keys` as one line that starts with
-   `command="/opt/segue/deploy.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty `.
-   That key can then run `deploy.sh` and nothing else. Check it: `ssh -i segue-deploy deploy@<ip> nope` must print `refused: the tag must be…`.
-6. **GitHub** (Settings → Secrets and variables → Actions):
-   - secrets `DEPLOY_HOST` (the IP), `DEPLOY_SSH_KEY` (the **private** half, `segue-deploy`), `DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan -t ed25519 <ip>`), `MUSICREC_DATABASE_URL` (the same pooler URL, for the crawl);
-   - variable `CRAWL_ENABLED` = `true` once the first deploy is up.
-   After the first image push, make the package public: GitHub → your profile → Packages → `segue` → Package settings → Change visibility → Public (the server pulls without logging in).
+
+   The API (logs stream from the console; no Log Analytics workspace, so nothing to pay for):
+   ```bash
+   az containerapp env create --name "$ENV" --resource-group "$RG" --location "$LOC" --logs-destination none
+   read -rsp "Supabase session pooler URL: " DB_URL; echo
+   az containerapp create --name "$APP" --resource-group "$RG" --environment "$ENV" \
+     --image ghcr.io/bulbasaur23/segue:latest \
+     --ingress external --target-port 8000 \
+     --min-replicas 0 --max-replicas 1 --cpu 2 --memory 4Gi \
+     --secrets database-url="$DB_URL" \
+     --env-vars MUSICREC_DATABASE_URL=secretref:database-url \
+       MUSICREC_DB_POOL_SIZE=3 MUSICREC_DB_MAX_OVERFLOW=1 \
+       "MUSICREC_CORS_ORIGINS=[\"https://$SITE_HOST\"]"
+   unset DB_URL
+   API_URL="https://$(az containerapp show --name "$APP" --resource-group "$RG" --query properties.configuration.ingress.fqdn -o tsv)"
+   echo "api: $API_URL"
+   ```
+
+   GitHub's login to Azure (OIDC: GitHub proves who it is with a short-lived token for this repo's `production` environment; no password is stored anywhere):
+   ```bash
+   APP_ID=$(az ad app create --display-name segue-deploy --query appId -o tsv)
+   az ad sp create --id "$APP_ID" --output none
+   az ad app federated-credential create --id "$APP_ID" --parameters '{
+     "name": "segue-production",
+     "issuer": "https://token.actions.githubusercontent.com",
+     "subject": "repo:bulbasaur23/music-recommendation-system:environment:production",
+     "audiences": ["api://AzureADTokenExchange"]}'
+   az role assignment create --assignee "$APP_ID" --role Contributor \
+     --scope "$(az group show --name "$RG" --query id -o tsv)"
+   echo "AZURE_CLIENT_ID=$APP_ID"
+   echo "AZURE_TENANT_ID=$(az account show --query tenantId -o tsv)"
+   echo "AZURE_SUBSCRIPTION_ID=$(az account show --query id -o tsv)"
+   ```
+   If `az ad app create` is refused (some college directories don't let students register apps), stop here and ask; deploys can then be run from Cloud Shell by hand.
+
+   The site's upload token (a secret: copy it straight into GitHub):
+   ```bash
+   az staticwebapp secrets list --name "$SITE" --resource-group "$RG" --query properties.apiKey -o tsv
+   ```
+
+5. **GitHub** (repository → Settings):
+   - **Environments → New environment** → `production` (the OIDC login above is tied to this name).
+   - **Secrets and variables → Actions → Secrets:** `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (from the echo lines), `SWA_DEPLOYMENT_TOKEN` (the upload token), `MUSICREC_DATABASE_URL` (the pooler URL; the crawl uses it too).
+   - **Variables:** `AZURE_RESOURCE_GROUP` = `segue-rg`, `AZURE_CONTAINERAPP` = `segue-api`, `API_URL` = the `api:` line (no trailing slash).
+6. **First deploy:** Actions → Deploy → Run workflow (leave `tag` empty). It builds, migrates the empty database (`missing` → upgrade), points the API at the new image, waits for `/api/ready` and publishes the site. Then open the site's address.
+7. **Budget alerts:** portal → Cost Management → Budgets → add one for the subscription at $100 with alerts at 50%, 75% and 90%. If the student offer doesn't allow budgets, check the remaining credit at microsoftazuresponsorships.com/Balance once a week instead.
+8. **Trusted proxy** (so each visitor gets their own rate limit, not one shared one): after the first deploy, read one request's peer address in the logs (`az containerapp logs show --name segue-api --resource-group segue-rg --follow`) and set `MUSICREC_TRUSTED_PROXIES` to that range with `az containerapp update --set-env-vars`. Until then every visitor counts as the same address.
+9. **Catalog:** variable `CRAWL_ENABLED` = `true`, then Actions → Catalog crawl → Run workflow → tick **backfill** (up to 350 min, 5,000 songs). Share the link after the first backfill.
 
 ## Everyday
 
-- **Deploy:** merge to `main`; when CI passes, the Deploy workflow builds and updates the server (5–10 min).
-- **Roll back:** Actions → Deploy → Run workflow → `tag` = an earlier commit id. The schema is never downgraded: every migration works with the previous release.
-- **Logs:** `ssh ubuntu@<ip>`, then `cd /opt/segue && sudo docker compose logs -f app` (or `caddy`).
-- **Memory** (Oracle reclaims a free server idle for 7 days with CPU, network **and** memory under 20%): `sudo docker stats --no-stream`.
-- **Backfill:** Actions → Catalog crawl → Run workflow → tick **backfill** (up to 350 min, 5,000 songs by default). Watch the catalog with the crawl's summary and Supabase's database size (500 MB on the free plan).
-- **Reboot:** both containers come back by themselves (`restart: unless-stopped`); the firewall rules are saved by `netfilter-persistent`.
+- **Deploy:** merge to `main`; when CI passes, Deploy builds, migrates, updates the API and publishes the site (about 10 minutes).
+- **Roll back:** Actions → Deploy → Run workflow → `tag` = an earlier commit id whose image exists. Nothing is rebuilt; the schema is never downgraded (every migration works with the previous release, and `migrate.sh` sees `ahead`). Only commits from Task 11's Azure deploy onward can be rolled back to.
+- **API changes stay compatible with the previous site.** The API is updated first and the site last; for a few minutes the old site talks to the new API, and a cached page can talk to it for longer.
+- **Logs:** `az containerapp logs show --name segue-api --resource-group segue-rg --follow` (in Cloud Shell).
+- **Is it asleep?** `az containerapp replica list --name segue-api --resource-group segue-rg -o table` (empty = asleep).
+- **Cost:** portal → Cost Management → Cost analysis, or the sponsorship balance page.
+- **Connections:** Supabase's session pooler has about 15 connections on the free plan. API 3 + 1 per copy (two copies run for a moment during a deploy) + crawl 5 + 1 + migration 1 = 15 at the worst moment.
