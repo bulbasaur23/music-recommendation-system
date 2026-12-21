@@ -133,28 +133,30 @@ jobs:
             --query 'properties.template.containers[0].image' -o tsv)"
           echo "PREVIOUS_IMAGE=$previous" >> "$GITHUB_ENV"
           echo "API: $previous -> $IMAGE"
+          # MUSICREC_RELEASE: the API reports it on /api/ready (and a changed value always makes
+          # a new revision, even when the image is the same)
           az containerapp update -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
-            --image "$IMAGE" --output none
+            --image "$IMAGE" --set-env-vars "MUSICREC_RELEASE=$TAG" --output none
 
-      # Ready = the newest revision passed its readiness probe (/api/ready) AND the API
-      # answers /api/ready. A sleeping app wakes on the request (the ingress holds it).
+      # Ready = /api/ready answers 200 AND names this commit: proof that the NEW version is the
+      # one answering. (Azure leaves latestReadyRevisionName empty for an app at zero copies,
+      # so it can't be used.) A sleeping app wakes on the request (the ingress holds it).
       - name: Wait for the API to be ready
         if: env.AZURE_CONTAINERAPP != ''
         run: |
           deadline=$((SECONDS + 600))
           while :; do
-            revisions="$(az containerapp show -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
-              --query '[properties.latestRevisionName, properties.latestReadyRevisionName]' -o tsv | tr '\n\t' '  ')"
-            read -r latest ready_rev <<< "$revisions"
-            if [[ -n "$latest" && "$latest" == "$ready_rev" ]] \
-              && curl -fsS --max-time 30 "$API_URL/api/ready" > /dev/null; then
-              echo "API ready on revision $latest"
+            answer="$(curl -fsS --max-time 30 "$API_URL/api/ready" || true)"
+            release="$(jq -r '.release // empty' <<< "$answer" 2>/dev/null || true)"
+            if [[ "$release" == "$TAG" ]]; then
+              echo "API ready, release $release ($(( 600 - (deadline - SECONDS) )) s)"
               break
             fi
+            echo "not yet (release: '${release:-none}')"
             if (( SECONDS >= deadline )); then
               echo "::error::API not ready after 10 minutes; putting $PREVIOUS_IMAGE back"
               az containerapp update -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
-                --image "$PREVIOUS_IMAGE" --output none
+                --image "$PREVIOUS_IMAGE" --set-env-vars "MUSICREC_RELEASE=${PREVIOUS_IMAGE##*:}" --output none
               exit 1
             fi
             sleep 10

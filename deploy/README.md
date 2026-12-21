@@ -12,7 +12,7 @@ browser ──> Static Web App (the React site, Free plan, always on)
 
 GitHub Actions: CI ✓ → amd64 image → ghcr.io/bulbasaur23/segue:<sha>
                      → migrate Supabase with that image (deploy/migrate.sh)
-                     → az containerapp update → wait for /api/ready (else previous image back)
+                     → az containerapp update (MUSICREC_RELEASE=<sha>) → wait until /api/ready names <sha> (else previous image back)
                      → build the site with VITE_API_BASE → publish to the Static Web App
 GitHub Actions: every 6 h → crawl → Supabase (never migrates; skips a schema it doesn't match)
 ```
@@ -46,7 +46,12 @@ Order matters: the image has to exist before the Container App can use it, and t
    az provider register --namespace Microsoft.Web --wait
    az group create --name "$RG" --location "$LOC"
    ```
-   If `centralindia` is refused ("not allowed for this subscription"), use `southindia`, then `southeastasia`.
+   A student subscription may only use a few regions (a policy, "Allowed resource deployment regions"). List yours, and check which of them offer Container Apps:
+   ```bash
+   az policy assignment list --query "[].{policy:displayName, regions:parameters.listOfAllowedLocations.value}" -o json
+   az provider show --namespace Microsoft.App --query "resourceTypes[?resourceType=='managedEnvironments'].locations | [0]" -o tsv | tr '\t' '\n'
+   ```
+   On this subscription (2026-12-22) the allowed regions were `indonesiacentral`, `koreacentral`, `indiasouthcentral`, `austriaeast`, `eastasia`, and Container Apps wasn't offered in `indiasouthcentral`, so the API runs in **`eastasia`** (`LOC_API` below). The resource group itself was accepted in `centralindia`.
 
    The site (Static Web Apps has a few regions only; the site is served from Microsoft's edge anyway):
    ```bash
@@ -57,8 +62,16 @@ Order matters: the image has to exist before the Container App can use it, and t
 
    The API (logs stream from the console; no Log Analytics workspace, so nothing to pay for):
    ```bash
-   az containerapp env create --name "$ENV" --resource-group "$RG" --location "$LOC" --logs-destination none
+   LOC_API=eastasia
+   az containerapp env create --name "$ENV" --resource-group "$RG" --location "$LOC_API" --logs-destination none
+   ```
+   Then the hidden prompt **on its own** (paste the connection string only after the prompt appears; pasting it together with the commands can put it on a command line, where an error message prints it):
+   ```bash
    read -rsp "Supabase session pooler URL: " DB_URL; echo
+   [[ "$DB_URL" == postgresql+psycopg://*:5432/postgres?sslmode=require ]] && echo "format ok" || echo "format wrong"
+   ```
+   The password must be letters and numbers only (`openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 32; echo` makes one): `@ : / ? # % &` break the address. Then the app:
+   ```bash
    az containerapp create --name "$APP" --resource-group "$RG" --environment "$ENV" \
      --image "$IMAGE" \
      --ingress external --target-port 8000 \
@@ -81,6 +94,14 @@ Order matters: the image has to exist before the Container App can use it, and t
      "issuer": "https://token.actions.githubusercontent.com",
      "subject": "repo:bulbasaur23/music-recommendation-system:environment:production",
      "audiences": ["api://AzureADTokenExchange"]}'
+   # GitHub now sends the owner and repository IDs in the subject; register that form too
+   # (Azure must match it exactly; the login error AADSTS700213 prints the subject it got)
+   az ad app federated-credential create --id "$APP_ID" --parameters '{
+     "name": "segue-production-ids",
+     "issuer": "https://token.actions.githubusercontent.com",
+     "subject": "repo:bulbasaur23@209919025/music-recommendation-system@1491519801:environment:production",
+     "audiences": ["api://AzureADTokenExchange"]}'
+   sleep 60   # let the new app registration reach every directory server before the role
    az role assignment create --assignee "$APP_ID" --role Contributor \
      --scope "$(az group show --name "$RG" --query id -o tsv)"
    echo "AZURE_CLIENT_ID=$APP_ID"
@@ -95,10 +116,10 @@ Order matters: the image has to exist before the Container App can use it, and t
    ```
 
 5. **GitHub** (repository → Settings):
-   - **Environments → New environment** → `production` (the OIDC login above is tied to this name). Under **Deployment branches and tags** choose **Selected branches and tags** and add `main`, so nothing but `main` can use it (the workflow checks this too).
+   - **Environments** → `production` (GitHub creates it on the first Deploy run that names it; otherwise **New environment**; the OIDC login above is tied to this name). Under **Deployment branches and tags** choose **Selected branches and tags** and add `main`, so nothing but `main` can use it (the workflow checks this too).
    - **Secrets and variables → Actions → Secrets:** `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (from the echo lines), `SWA_DEPLOYMENT_TOKEN` (the upload token), `MUSICREC_DATABASE_URL` (the pooler URL; the crawl uses it too).
    - **Variables:** `AZURE_RESOURCE_GROUP` = `segue-rg`, `AZURE_CONTAINERAPP` = `segue-api`, `API_URL` = the `api:` line (no trailing slash).
-6. **First deploy:** Actions → Deploy → Run workflow (leave `tag` empty). It builds, migrates the empty database (`missing` → upgrade), points the API at the new image, waits for `/api/ready` and publishes the site. Then open the site's address.
+6. **First deploy:** Actions → Deploy → Run workflow (leave `tag` empty). It builds, migrates the empty database (`missing` → upgrade), points the API at the new image with `MUSICREC_RELEASE=<sha>`, waits until `/api/ready` answers ready **and** names that commit, and publishes the site. Then open the site's address.
 7. **Budget alerts:** portal → Cost Management → Budgets → add one for the subscription at $100 with alerts at 50%, 75% and 90%. If the student offer doesn't allow budgets, check the remaining credit at microsoftazuresponsorships.com/Balance once a week instead.
 8. **Trusted proxy** (so each visitor gets their own rate limit, not one shared one): after the first deploy, read one request's peer address in the logs (`az containerapp logs show --name segue-api --resource-group segue-rg --follow`) and set `MUSICREC_TRUSTED_PROXIES` to that range with `az containerapp update --set-env-vars`. Until then every visitor counts as the same address.
 9. **Catalog:** variable `CRAWL_ENABLED` = `true`, then Actions → Catalog crawl → Run workflow → tick **backfill** (up to 350 min, 5,000 songs). Share the link after the first backfill.

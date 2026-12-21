@@ -24,6 +24,8 @@ class Settings(BaseSettings):
 
     app_name: str = "Music Recommendation System"
     environment: Literal["local", "test", "production"] = "local"
+    # The commit this process runs (Task 11: the deploy sets it and waits until /api/ready names it)
+    release: str = ""
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_json: bool = True
 

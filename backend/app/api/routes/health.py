@@ -33,6 +33,7 @@ class ReadyResponse(BaseModel):
     status: Literal["ready", "not_ready"]
     database: Literal["ok", "unreachable"]
     services: Literal["loaded", "loading", "failed"]  # CLAP + similarity index (Task 9)
+    release: str  # the commit this process runs (MUSICREC_RELEASE), "" when unset
 
 
 def _services_state(request: Request) -> str:
@@ -51,7 +52,11 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> HealthRespon
     response_model=ReadyResponse,
     responses={503: {"model": ReadyResponse, "description": "Not ready (yet)"}},
 )
-def ready(request: Request, engine: Annotated[Engine, Depends(get_engine)]):
+def ready(
+    request: Request,
+    engine: Annotated[Engine, Depends(get_engine)],
+    settings: Annotated[Settings, Depends(get_settings)],
+):
     services = _services_state(request)
     try:
         ping(engine)
@@ -59,7 +64,7 @@ def ready(request: Request, engine: Annotated[Engine, Depends(get_engine)]):
     except SQLAlchemyError as exc:
         logger.warning("readiness_failed", extra={"error": type(exc).__name__})
         database = "unreachable"
-    body = {"database": database, "services": services}
+    body = {"database": database, "services": services, "release": settings.release}
     if database != "ok" or services != "loaded":
         return JSONResponse(status_code=503, content={"status": "not_ready", **body})
     return ReadyResponse(status="ready", **body)

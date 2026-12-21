@@ -190,3 +190,16 @@ def test_only_commits_on_main_are_deployed():
     on_main = step_named(load("deploy.yml"), "Check the commit is on main")
     assert "git merge-base --is-ancestor" in on_main["run"] and "origin/main" in on_main["run"]
     assert names.index("Check the commit is on main") < names.index("Migrate the database")
+
+
+def test_the_deploy_tells_the_api_its_release_and_waits_for_it():
+    """Live (first deploy): Azure leaves latestReadyRevisionName empty for an app at zero
+    replicas, so the wait asks the API itself: ready AND release == the commit deployed."""
+    wf = load("deploy.yml")
+    update = step_named(wf, "Update the API")["run"]
+    assert '--set-env-vars "MUSICREC_RELEASE=$TAG"' in update
+    wait = step_named(wf, "Wait for the API to be ready")["run"]
+    assert "latestReadyRevisionName" not in wait
+    assert "/api/ready" in wait and ".release" in wait and '"$TAG"' in wait
+    # the rollback names the previous release (the tag after the colon) as well
+    assert "MUSICREC_RELEASE=${PREVIOUS_IMAGE##*:}" in wait
