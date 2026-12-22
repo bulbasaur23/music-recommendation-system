@@ -133,4 +133,5 @@ Order matters: the image has to exist before the Container App can use it, and t
 - **Is it asleep?** `az containerapp replica list --name segue-api --resource-group segue-rg -o table` (empty = asleep).
 - **Cost:** portal → Cost Management → Cost analysis, or the sponsorship balance page.
 - **Connections:** Supabase's session pooler has about 15 connections on the free plan (check Database → Connection pooling). The migration (1) runs before the new copy starts, so the worst moments are API 4 + crawl 6 + migration 1 = 11, then two API copies overlapping for a moment (8) + crawl 6 = 14.
+- **A crawl stuck on "Install ffmpeg"** (normally about 12 s) is a stalled Ubuntu mirror, not our code: the step gives up after 10 minutes (apt retries each download 3 times first). Cancel or let it fail, then run the workflow again; nothing was written to the database.
 - **If publishing the site fails,** the new API is already live (it works with the previous site); fix the cause and re-run the workflow before the next release, or the site falls two releases behind the API.

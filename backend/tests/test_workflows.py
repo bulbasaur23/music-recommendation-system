@@ -203,3 +203,10 @@ def test_the_deploy_tells_the_api_its_release_and_waits_for_it():
     assert "/api/ready" in wait and ".release" in wait and '"$TAG"' in wait
     # the rollback names the previous release (the tag after the colon) as well
     assert "MUSICREC_RELEASE=${PREVIOUS_IMAGE##*:}" in wait
+
+
+def test_crawl_ffmpeg_install_fails_fast_and_retries():
+    # A stalled Ubuntu mirror held this step for 15+ min (normally ~12 s) on 2026-12-22
+    step = next(s for s in steps(load("crawl.yml"), "crawl") if "ffmpeg" in s.get("name", ""))
+    assert 0 < step["timeout-minutes"] <= 10
+    assert "Acquire::Retries=" in step["run"]
