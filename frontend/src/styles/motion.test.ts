@@ -113,3 +113,8 @@ test('the navbar underline stretches a wide strip: a 1px one is 20% short at 125
   expect(css).toMatch(/\.nav-underline \{[^}]*width: 100px;/)
   expect(css).toMatch(/\.nav-underline \{[^}]*scaleX\(calc\(var\(--uw, 0\) \/ 100\)\)/)
 })
+
+test('with the custom cursor on, no control also shows the browser\'s hand (two cursors at once)', () => {
+  const wide = css.match(/@media \(min-width: 1040\.02px\) \{\s*body\.has-custom-cursor :is\(a, button, \[role="button"\], \[role="tab"\], label, summary\) \{ cursor: none !important; \}/)
+  expect(wide).not.toBeNull()
+})

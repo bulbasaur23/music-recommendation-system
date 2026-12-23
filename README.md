@@ -37,6 +37,7 @@ uv run python -m app.worker crawl --limit 50  # grow the catalog: new releases â
 uv run python -m app.worker evict --dry-run   # preview which least recently used songs would go above the cap
 uv run python -m app.worker stats             # recompute the normalisation stats (a crawl also does it)
 uv run python -m app.worker map               # lay the catalog out as a 2D song map (a crawl or eviction also does it)
+uv run python -m app.worker evaluate          # measure match quality on the catalog (reads only)
 uv run pytest                                  # tests
 ```
 Requires Docker Desktop, Python 3.11, [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/) on PATH (decodes iTunes AAC previews and uploads). Slow tests (real iTunes calls + the CLAP model): `uv run pytest -m slow`. The first run downloads the CLAP model (`laion/clap-htsat-fused`, ~0.6 GB) into the Hugging Face cache; PyTorch is installed CPU-only. Python is pinned to 3.11 (`backend/.python-version`).

@@ -137,6 +137,11 @@ class SimilarityIndex:
         """Track id of each row (read-only, ascending)."""
         return self._ids
 
+    @property
+    def song_keys(self) -> list[str]:
+        """Song key of each row: other releases of one song share it."""
+        return list(self._keys)
+
     def combined_matrix(self) -> np.ndarray:
         """(n, 652) float32: the six normalised groups side by side, divided by √6.
 
