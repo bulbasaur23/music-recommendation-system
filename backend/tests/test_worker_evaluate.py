@@ -61,6 +61,18 @@ def test_the_session_cannot_write(catalog):
         s.execute(text("DELETE FROM tracks"))
 
 
+def test_stored_songs_that_break_a_newer_rule_are_listed_and_kept(catalog):
+    assert run(catalog)["rule_breakers"] == []
+    with catalog.begin() as session:
+        track = session.query(Track).order_by(Track.id).first()
+        track.title, track.artist = "One (January 1988 Demo)", "Metallica"
+        before = session.query(Track).count()
+
+    assert run(catalog)["rule_breakers"] == ["marker: One (January 1988 Demo) | Metallica"]
+    with catalog() as session:
+        assert session.query(Track).count() == before
+
+
 def test_the_weights_are_tested_only_when_asked(catalog):
     assert "weights" not in run(catalog)
     assert set(run(catalog, weights=True)["weights"]) >= {"weights", "gains", "passes"}

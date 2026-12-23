@@ -73,6 +73,17 @@ def test_original_albums_are_kept(name):
         "One Wish (For Christmas) [The Voice of Whitney Symphonic]",
         "Hey Jude (Orchestral Version)",
         "Giant Steps (226 bpm \u2013 Live from The Tiberi Tapes)",  # seen live 2026-12-16
+        # all found in the live catalog, 2026-12-23
+        "Eye of the Beholder (January 1988 Demo)",
+        "Not Ready to Make Nice (Demo Version)",
+        "Kiss You All Over (Rerecorded)",
+        "Kiss You All Over (Re-Recorded Version)",
+        "Forever (Glastonbury 1994)",  # a festival set, without the word "live"
+        "Oklahoma (Piano/Vocal Demo, 1975)",
+        "Idiot Wind ((Edit) Live at Tully Gymnasium, Florida, 1976)",  # brackets in brackets
+        "Song [Bonus Track (Live)]",
+        "Song (Alternate Take)",
+        "Song - Outtake",
         "Crazy Train \u2013 Live",  # en dash instead of " - "
         "Paranoid \u2014 Live at Wembley",  # em dash
     ],
@@ -246,3 +257,37 @@ def test_titles_or_artists_in_a_non_latin_script_are_rejected(title, artist):
 )
 def test_latin_script_titles_are_kept(title, artist):
     assert track_rejection(itrack(1, title=title, artist=artist), None, 60) is None
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Conversation with Ed Sciaky, Philadelphia, June 18, 1976",  # Billy Joel, seen live
+        "Interview with John Lennon (1980)",
+    ],
+)
+def test_recorded_talk_is_rejected(title):
+    assert track_rejection(itrack(1, title=title), None, 60) == "spoken"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "A Conversation with Death",  # a folk song
+        "Interview",
+        "Conversations with Myself",
+        "Demolition Man",
+        "Song (Democracy)",
+        "Woodstock",
+        "Goodbye Glastonbury",
+        "Tainted Love (1976 Recording)",
+        "Mary's Boy Child / Oh My Lord (Bonus Track (2007 Remastered Version))",
+        "Ghost Town (Single Version [2021 Remaster])",
+        'Air (From "Suite (Live and Let Die)")',
+        "But Not for Me (1950 Version)",
+        "Silent Night (Piano Version)",
+        "Still, Still, Still (Arr. for Choir & Orchestra by Mack Wilberg)",
+    ],
+)
+def test_songs_that_only_look_like_talk_demos_or_festivals_are_kept(title):
+    assert track_rejection(itrack(1, title=title), None, 60) is None
