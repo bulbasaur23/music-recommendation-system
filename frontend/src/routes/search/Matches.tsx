@@ -31,7 +31,7 @@ export function Matches({ state, on, onOpen }: { state: MatchesState; on: string
             </h2>
             <p className="rec-sub">
               {state.kind === 'ready'
-                ? 'Each score is the average similarity over the parts switched on, so even the best match rarely gets near 100%.'
+                ? 'Each score is a weighted average of the parts switched on; overall sound counts most. Even the best match rarely gets near 100%.'
                 : 'Pick a song above to see the songs that sound most like it.'}
             </p>
           </div>

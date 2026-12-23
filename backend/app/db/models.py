@@ -245,5 +245,7 @@ class TrackMap(Base):
         BigInteger, ForeignKey("tracks.id", ondelete="SET NULL")
     )
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The part weights it was laid out with (similarity.index.SCORING); NULL = before Task 12
+    scoring: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (CheckConstraint("feature_version > 0", name="version_positive"),)

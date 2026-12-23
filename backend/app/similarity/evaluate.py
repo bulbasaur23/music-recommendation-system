@@ -24,7 +24,7 @@ import numpy as np
 
 from app.audio.genre_prompts import GENRE_LABELS
 from app.db.models import FEATURE_GROUPS
-from app.similarity.index import SimilarityIndex
+from app.similarity.index import PART_WEIGHTS, SimilarityIndex, weighted_score
 
 K = 10  # what the site shows
 MIN_GENRE_SONGS = 20  # a genre with fewer songs says little on its own
@@ -70,13 +70,14 @@ def top_rows(
     batch: int = 256,
 ) -> dict[str, np.ndarray]:
     """Each song's k best rows (n, k), -1 where there are fewer, for every setup: the parts
-    switched on, or a weight for each part. `queries` ranks only those rows (the others stay
-    -1). Same rules as `SimilarityIndex.similar_to_track`: never the song
-    itself, never two releases of one song, equal scores by track id."""
+    switched on (with the weights the site uses), or other weights. `queries` ranks only those
+    rows (the others stay -1). Same rules as `SimilarityIndex.similar_to_track`: never the
+    song itself, never two releases of one song, equal scores by track id."""
     n = index.size
     keys, artists = _codes(songs.keys), _codes(songs.artists)
     weights = {
-        name: s if isinstance(s, Mapping) else dict.fromkeys(s, 1) for name, s in setups.items()
+        name: s if isinstance(s, Mapping) else {g: PART_WEIGHTS[g] for g in s}
+        for name, s in setups.items()
     }
     out = {name: np.full((n, k), -1, dtype=np.int64) for name in setups}
     queries = np.arange(n) if queries is None else queries
@@ -87,7 +88,7 @@ def top_rows(
         if skip_artist:
             barred |= artists[rows, None] == artists[None, :]
         for name, weight in weights.items():
-            scores = sum(w * cosines[g] for g, w in weight.items()) / sum(weight.values())
+            scores = weighted_score(cosines, weight)
             scores[barred] = -np.inf
             for i, row in enumerate(rows):
                 out[name][row] = _walk(scores[i], keys, k)

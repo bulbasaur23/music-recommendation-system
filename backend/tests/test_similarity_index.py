@@ -4,13 +4,15 @@ The catalog here is random raw features at the real group sizes (GROUP_DIMS), so
 same code paths run as on real songs; the tests plant known relationships in it.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from app.audio.analyze import GROUP_DIMS
 from app.db.models import FEATURE_GROUPS
 from app.similarity.catalog import CatalogVectors, song_key
-from app.similarity.index import SimilarityIndex, TrackNotIndexedError
+from app.similarity.index import PART_WEIGHTS, SimilarityIndex, TrackNotIndexedError
 from app.similarity.stats import GroupStats, compute_stats
 
 
@@ -139,15 +141,25 @@ def test_the_toggles_change_which_song_is_nearest():
     assert by_timbre[0].track_id == 3 and by_timbre[0].score == pytest.approx(1.0, abs=1e-5)
 
 
-def test_the_score_is_the_mean_of_the_enabled_groups_and_the_breakdown_shows_all_six():
+def test_the_score_is_the_weighted_mean_of_the_enabled_groups_and_the_breakdown_shows_all_six():
     index = index_of(make_catalog(30))
 
     hits = index.similar_to_track(1, groups=["timbre", "clap"], k=5)
 
     for h in hits:
         assert set(h.breakdown) == set(FEATURE_GROUPS)
-        expected = (h.breakdown["timbre"] + h.breakdown["clap"]) / 2
+        # chosen on half the artists, confirmed on the other half (Task 12, 2026-12-23)
+        expected = (2 * h.breakdown["timbre"] + 8 * h.breakdown["clap"]) / 10
         assert h.score == pytest.approx(expected, abs=1e-5)
+
+
+def test_the_weights_and_what_the_site_says_about_them():
+    assert PART_WEIGHTS == {
+        "timbre": 2, "rhythm": 1, "harmony": 1, "dynamics": 1, "genre": 1, "clap": 8,
+    }  # fmt: skip
+    glossary = Path(__file__).parents[2] / "frontend/src/routes/glossary/entries.ts"
+    said = "overall sound counts 8, timbre 2 and the other four 1 each"
+    assert said in glossary.read_text(encoding="utf-8")
 
 
 def test_other_releases_of_the_same_song_are_skipped_and_collapsed():
