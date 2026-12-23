@@ -59,3 +59,19 @@ def test_songs_line_up_with_the_index_rows(catalog):
 def test_the_session_cannot_write(catalog):
     with pytest.raises(DBAPIError, match="read-only"), read_only(catalog) as s:
         s.execute(text("DELETE FROM tracks"))
+
+
+def test_the_weights_are_tested_only_when_asked(catalog):
+    assert "weights" not in run(catalog)
+    assert set(run(catalog, weights=True)["weights"]) >= {"weights", "gains", "passes"}
+
+
+def test_the_numbers_can_be_read_from_the_runs_public_page(monkeypatch, capsys):
+    """The summary needs a GitHub sign-in; notices don't. Newlines and % must be escaped."""
+    from app.worker.evaluate import notice
+
+    notice("Weights", "| a | 5% |\n| b | 6% |")
+    assert capsys.readouterr().out == ""  # not on GitHub: nothing
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    notice("Weights", "| a | 5% |\n| b | 6% |")
+    assert capsys.readouterr().out == "::notice title=Weights::| a | 5%25 |%0A| b | 6%25 |\n"

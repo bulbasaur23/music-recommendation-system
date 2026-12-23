@@ -237,5 +237,8 @@ def test_the_evaluation_is_started_by_hand_from_main_and_changes_nothing():
     assert any("app.worker evaluate" in r for r in runs)
     assert not any(w in r for r in runs for w in ("crawl", "evict", "alembic", "${{"))
     # the database address goes only to the step that needs it
+    # testing weights is a tick box, on by default, passed through env
+    assert on["workflow_dispatch"]["inputs"]["weights"]["default"] is True
+    assert any("--weights" in r for r in runs)
     holders = [s["name"] for s in job["steps"] if "MUSICREC_DATABASE_URL" in s.get("env", {})]
     assert holders == ["Measure"] and "MUSICREC_DATABASE_URL" not in job.get("env", {})

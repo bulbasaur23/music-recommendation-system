@@ -6,6 +6,11 @@ name: Match quality
 
 on:
   workflow_dispatch:
+    inputs:
+      weights:
+        description: "Also test whether some of the six parts should count more"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -38,7 +43,10 @@ jobs:
           MUSICREC_DATABASE_URL: ${{ secrets.MUSICREC_DATABASE_URL }}
           MUSICREC_DB_POOL_SIZE: "1"
           MUSICREC_DB_MAX_OVERFLOW: "0"
-        run: uv run --no-sync python -m app.worker evaluate --out match-quality.json
+          WEIGHTS: ${{ inputs.weights }}
+        run: |
+          if [[ "$WEIGHTS" == "true" ]]; then set -- --weights; else set --; fi
+          uv run --no-sync python -m app.worker evaluate --out match-quality.json "$@"
 
       - name: Keep the numbers
         uses: actions/upload-artifact@v4
