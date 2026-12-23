@@ -4,6 +4,7 @@ Reads only: the transaction is READ ONLY, so even a bug can't change production 
 """
 
 import json
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,6 +19,7 @@ from app.similarity.catalog import load_catalog
 from app.similarity.evaluate import EvalSongs, evaluate
 from app.similarity.index import SimilarityIndex
 from app.similarity.stats import compute_stats, load_stats
+from app.similarity.weights import choose_weights
 
 
 @contextmanager
@@ -52,9 +54,21 @@ def load_songs(sessions: sessionmaker[Session]) -> tuple[SimilarityIndex, EvalSo
     return index, songs, catalog.groups["genre"]
 
 
-def run(sessions: sessionmaker[Session], *, out: Path | None = None) -> dict[str, object]:
+def run(
+    sessions: sessionmaker[Session], *, out: Path | None = None, weights: bool = False
+) -> dict[str, object]:
     index, songs, genre_scores = load_songs(sessions)
     report = evaluate(index, songs, genre_scores)
+    if weights:
+        report["weights"] = choose_weights(index, songs)
     if out:
         out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     return report
+
+
+def notice(title: str, text: str) -> None:
+    """On GitHub, also show the tables as a notice: a run's summary needs a sign-in, its
+    notices don't. Only totals over the catalog are ever printed."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        escaped = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::notice title={title}::{escaped}")

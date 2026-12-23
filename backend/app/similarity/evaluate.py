@@ -32,7 +32,7 @@ MIN_SONGS = 3
 _SPARE = 40  # candidates looked at beyond k, for other releases of one song
 _RESAMPLES = 1000
 
-_NAMES = {g: "overall sound" if g == "clap" else g for g in FEATURE_GROUPS}
+NAMES = {g: "overall sound" if g == "clap" else g for g in FEATURE_GROUPS}
 
 
 @dataclass(frozen=True)
@@ -62,26 +62,32 @@ def _codes(values: Sequence[str | None]) -> np.ndarray:
 def top_rows(
     index: SimilarityIndex,
     songs: EvalSongs,
-    setups: Mapping[str, Sequence[str]],
+    setups: Mapping[str, Sequence[str] | Mapping[str, float]],
     *,
     k: int = K,
     skip_artist: bool = False,
+    queries: np.ndarray | None = None,
     batch: int = 256,
 ) -> dict[str, np.ndarray]:
-    """Each song's k best rows (n, k), -1 where there are fewer, for every setup (a name and
-    the parts switched on). Same rules as `SimilarityIndex.similar_to_track`: never the song
+    """Each song's k best rows (n, k), -1 where there are fewer, for every setup: the parts
+    switched on, or a weight for each part. `queries` ranks only those rows (the others stay
+    -1). Same rules as `SimilarityIndex.similar_to_track`: never the song
     itself, never two releases of one song, equal scores by track id."""
     n = index.size
     keys, artists = _codes(songs.keys), _codes(songs.artists)
+    weights = {
+        name: s if isinstance(s, Mapping) else dict.fromkeys(s, 1) for name, s in setups.items()
+    }
     out = {name: np.full((n, k), -1, dtype=np.int64) for name in setups}
-    for start in range(0, n, batch):
-        rows = np.arange(start, min(start + batch, n))
+    queries = np.arange(n) if queries is None else queries
+    for start in range(0, len(queries), batch):
+        rows = queries[start : start + batch]
         cosines = {g: index.matrix(g)[rows] @ index.matrix(g).T for g in FEATURE_GROUPS}
         barred = keys[rows, None] == keys[None, :]
         if skip_artist:
             barred |= artists[rows, None] == artists[None, :]
-        for name, groups in setups.items():
-            scores = sum(cosines[g] for g in groups) / len(groups)
+        for name, weight in weights.items():
+            scores = sum(w * cosines[g] for g, w in weight.items()) / sum(weight.values())
             scores[barred] = -np.inf
             for i, row in enumerate(rows):
                 out[name][row] = _walk(scores[i], keys, k)
@@ -102,28 +108,37 @@ def _walk(scores: np.ndarray, keys: np.ndarray, k: int) -> np.ndarray:
     return np.concatenate([picked, np.full(k - len(picked), -1, dtype=np.int64)])
 
 
-def _measure(values: np.ndarray, chances: np.ndarray, artists: np.ndarray) -> Measure:
-    """The mean over songs, with a range from resampling whole artists."""
-    if len(values) == 0:
-        return Measure(0.0, 0.0, 0.0, 0.0, 0)
+def resampled_range(values: np.ndarray, artists: np.ndarray) -> tuple[float, float]:
+    """The 95% range of the mean when whole artists are drawn again and again."""
     _, group = np.unique(artists, return_inverse=True)
     sums, counts = np.bincount(group, weights=values), np.bincount(group)
     draws = np.random.default_rng(0).integers(0, len(sums), (_RESAMPLES, len(sums)))
     means = sums[draws].sum(axis=1) / counts[draws].sum(axis=1)
     low, high = np.percentile(means, [2.5, 97.5])
-    return Measure(
-        float(values.mean()), float(low), float(high), float(chances.mean()), len(values)
-    )
+    return float(low), float(high)
 
 
-def _per_song_agreement(
-    songs: EvalSongs, rows: np.ndarray, skip_artist: bool
+def measure(values: np.ndarray, chances: np.ndarray, artists: np.ndarray) -> Measure:
+    """The mean over songs, with a range from resampling whole artists."""
+    if len(values) == 0:
+        return Measure(0.0, 0.0, 0.0, 0.0, 0)
+    low, high = resampled_range(values, artists)
+    return Measure(float(values.mean()), low, high, float(chances.mean()), len(values))
+
+
+def per_song_agreement(
+    songs: EvalSongs,
+    rows: np.ndarray,
+    skip_artist: bool = False,
+    queries: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(asked rows, share of matches in the same genre, that share for random picks)."""
     genres, artists, keys = _codes(songs.genres), _codes(songs.artists), _codes(songs.keys)
     _, one_each = np.unique(keys, return_index=True)  # random picks: one release per song too
     asked, shares, chances = [], [], []
-    for i in np.flatnonzero(genres >= 0):
+    for i in np.arange(len(genres)) if queries is None else queries:
+        if genres[i] < 0:
+            continue
         listed = rows[i][rows[i] >= 0]
         allowed = one_each[keys[one_each] != keys[i]]
         if skip_artist:
@@ -137,15 +152,15 @@ def _per_song_agreement(
 
 
 def genre_agreement(songs: EvalSongs, rows: np.ndarray, *, skip_artist: bool = False) -> Measure:
-    asked, shares, chances = _per_song_agreement(songs, rows, skip_artist)
-    return _measure(shares, chances, _codes(songs.artists)[asked])
+    asked, shares, chances = per_song_agreement(songs, rows, skip_artist)
+    return measure(shares, chances, _codes(songs.artists)[asked])
 
 
 def agreement_by_genre(
     songs: EvalSongs, rows: np.ndarray, *, skip_artist: bool, min_songs: int
 ) -> list[dict[str, object]]:
     """The same per genre, best first; genres with fewer than `min_songs` are left out."""
-    asked, shares, chances = _per_song_agreement(songs, rows, skip_artist)
+    asked, shares, chances = per_song_agreement(songs, rows, skip_artist)
     names = np.array([songs.genres[i] for i in asked], dtype=object)
     table = [
         {
@@ -161,14 +176,23 @@ def agreement_by_genre(
 
 
 def artist_recovery(songs: EvalSongs, rows: np.ndarray, *, k: int = K) -> Measure:
-    """Over songs whose artist has another song: is at least one of them in the k matches?"""
+    asked, hits, chances = per_song_recovery(songs, rows, k=k)
+    return measure(hits, chances, _codes(songs.artists)[asked])
+
+
+def per_song_recovery(
+    songs: EvalSongs, rows: np.ndarray, *, k: int = K, queries: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Over songs whose artist has another song: (asked rows, 1 if at least one of them is in
+    the k matches, that chance for random picks)."""
     artists, keys = _codes(songs.artists), _codes(songs.keys)
     distinct = len(set(songs.keys))
     songs_of: dict[int, set[int]] = {}
     for a, key in zip(artists, keys, strict=True):
         songs_of.setdefault(int(a), set()).add(int(key))
     asked, hits, chances = [], [], []
-    for i, a in enumerate(artists):
+    for i in np.arange(len(artists)) if queries is None else queries:
+        a = artists[i]
         others = len(songs_of[int(a)] - {int(keys[i])})
         if not others:
             continue
@@ -179,7 +203,7 @@ def artist_recovery(songs: EvalSongs, rows: np.ndarray, *, k: int = K) -> Measur
         draws = np.arange(min(k, pool))
         missed = np.clip((pool - others - draws) / (pool - draws), 0, 1)
         chances.append(1 - float(np.prod(missed)))
-    return _measure(np.array(hits), np.array(chances), artists[asked])
+    return np.array(asked, dtype=np.int64), np.array(hits), np.array(chances)
 
 
 def reach(rows: np.ndarray, n: int) -> dict[str, float | int]:
@@ -215,10 +239,8 @@ def evaluate(
     if index.size < MIN_SONGS:
         raise ValueError(f"too few songs to evaluate: {index.size}")
     setups: dict[str, Sequence[str]] = {"all six": FEATURE_GROUPS}
-    setups |= {f"only {_NAMES[g]}": (g,) for g in FEATURE_GROUPS}
-    setups |= {
-        f"without {_NAMES[g]}": [x for x in FEATURE_GROUPS if x != g] for g in FEATURE_GROUPS
-    }
+    setups |= {f"only {NAMES[g]}": (g,) for g in FEATURE_GROUPS}
+    setups |= {f"without {NAMES[g]}": [x for x in FEATURE_GROUPS if x != g] for g in FEATURE_GROUPS}
     ranked = top_rows(index, songs, setups, k=k)
     strict = top_rows(index, songs, setups, k=k, skip_artist=True)
     return {

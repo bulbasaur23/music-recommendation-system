@@ -33,6 +33,7 @@ from app.itunes.genres import CHART_GENRES
 from app.similarity.evaluate import to_markdown
 from app.similarity.map_store import recompute_map, safe_refresh_map
 from app.similarity.stats import recompute_stats, refresh_stats_if_stale
+from app.similarity.weights import weights_markdown
 from app.worker import evaluate
 from app.worker.crawl import CrawlReport, advisory_lock, crawl
 from app.worker.evict import EvictSettings, evict
@@ -65,19 +66,25 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("map", help="recompute the 2D song map (track_map) from the catalog")
     q = commands.add_parser("evaluate", help="measure match quality on the catalog (reads only)")
     q.add_argument("--out", type=Path, help="also write the numbers to this JSON file")
+    q.add_argument("--weights", action="store_true", help="also test weights for the six parts")
     return parser
 
 
-def run_evaluate(out: Path | None) -> int:
+def run_evaluate(out: Path | None, *, weights: bool = False) -> int:
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
     engine = worker_engine(settings)
     try:
-        report = evaluate.run(make_session_factory(engine), out=out)
+        report = evaluate.run(make_session_factory(engine), out=out, weights=weights)
     finally:
         engine.dispose()
-    tables = to_markdown(report)
+    parts = {"Match quality": to_markdown(report)}
+    if weights:
+        parts["Weights"] = weights_markdown(report["weights"])
+    tables = "\n".join(parts.values())
     print(tables)
+    for title, table in parts.items():
+        evaluate.notice(title, table)
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(path, "a", encoding="utf-8") as f:
             f.write(tables)
@@ -173,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "map":
         return run_map()
     if args.command == "evaluate":
-        return run_evaluate(args.out)
+        return run_evaluate(args.out, weights=args.weights)
     if args.limit < 1:
         raise SystemExit("--limit must be at least 1")
     settings = get_settings()
