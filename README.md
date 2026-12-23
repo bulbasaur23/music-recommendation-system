@@ -1,20 +1,66 @@
-# Music Recommendation System
+# Segue: find songs that sound alike
 
-Upload a song or search for one, and get songs that **sound** similar: timbre, rhythm, harmony, dynamics, genre and overall vibe, with on/off filters for each.
+Search for a song or upload a file, and get the ten songs in the catalog that **sound** most like it, with the reasons why. The matching listens to the recording: it never uses the artist, the genre label or what other people played.
 
-**Stack:** FastAPI · React · PostgreSQL + pgvector (Supabase) · librosa · CLAP · kNN · Docker · Azure Container Apps · Azure Static Web Apps · GitHub Actions
+**[Try it live](https://purple-rock-0e72d1c00.5.azurestaticapps.net)** (after a quiet spell the server needs 1–3 minutes to wake up)
 
-> 🚧 Work in progress.
+![The ten matches for Ludovico Einaudi's "Experience": solo piano pieces by Alexis Ffrench and Pavel Kolesnikov, each with a score](docs/images/matches.webp)
 
-## The site (Segue)
-- **The home page** shows the product working on a real catalog song: one of its ten closest matches at a time, all ten as notes on a staff (higher = more alike), then how it works as a five-step pipeline with that song's real values, the six parts in plain words, why a match matches (with both songs' pitch profiles round the circle of fifths), the song map, what's in the catalog, uploads and the limits.
-- **Search**: pick a song and the box shows it; a song that isn't in the catalog yet is analysed only when you press "Analyse this song". Presets (Same vibe, Same groove, Same harmony, Everything) choose what should sound alike.
-- **Search** the catalog by title or artist, or a song from iTunes, which is analysed when you pick it.
-- **Upload** a file: MP3, M4A / AAC, OGG / Opus, FLAC or WAV, up to 25 MB (a WAV longer than about 2 minutes is over the limit). It is analysed and then deleted; nothing is stored, so an upload's page can't be shared.
-- **Six switches** choose which parts of the sound count: timbre, rhythm, harmony, dynamics, genre and overall sound.
-- **Ten matches**, closest first, each with its score and a link to the song on Apple Music. The site plays no audio.
-- **The comparison sheet** opens from a match: *Why they match* (the most and least alike parts, in simple words and in musical terms), a radar of six measured traits, the 12-note pitch profile, the six part scores, the song map and a table of facts.
-- **Three colour themes** (olive, cinnamon, violet), chosen in Settings.
+Every match can be opened to see why it's there, in plain words and in musical terms:
+
+![The comparison sheet for two songs: which parts are closest, which are furthest, and the measured values behind them](docs/images/why-they-match.webp)
+
+**Stack:** Python 3.11, FastAPI, PyTorch (CLAP), librosa, NumPy · PostgreSQL + pgvector (Supabase) · React 19, TypeScript, Vite, Tailwind · Docker, GitHub Actions, Azure Container Apps and Static Web Apps
+
+## How it works
+1. **Listen.** ffmpeg decodes the song to mono: Apple's 30-second preview, or up to four 30-second windows spread across an upload.
+2. **Measure.** Each song becomes 652 numbers in six parts. [librosa](https://librosa.org/) measures timbre, rhythm, harmony and dynamics. [CLAP](https://huggingface.co/laion/clap-htsat-fused), a neural network trained on pairs of audio and text, gives a guess at the genre and a 512-number summary of the overall sound.
+3. **Compare.** Each part is z-scored against the whole catalog and scaled to length 1, so a dot product is the cosine similarity. The score is a weighted average of the six cosines. A visitor can switch any part off.
+4. **Rank.** An exact search over the whole catalog, in memory. Other releases of the same song are skipped.
+
+## How good are the matches?
+Nobody has labelled which songs "sound alike", so two stand-ins are used that the matching never sees: Apple's genre label and the artist's name. Measured on the live catalog on 23 December 2026, on 3,214 songs:
+
+| Of a song's 10 matches | Equal weights | **Weighted (live)** | Gain in points (95% range) |
+|---|---|---|---|
+| same genre | 32.0% | **37.5%** | +5.5 (4.6 to 6.4) |
+| same genre, leaving out the artist's own songs | 24.9% | **27.7%** | +2.9 (2.2 to 3.6) |
+| at least one other song by the same artist | 55.5% | **63.5%** | +8.0 (6.4 to 9.7) |
+
+Picking songs at random would score about 4.6%, 4.5% and 2.1% (over all 6,202 songs).
+
+- **The weights were tested on artists they had never seen.** 72 sets of weights were compared on half the artists (2,988 songs); the table shows the other half. The pass mark was fixed before looking.
+- **The result:** overall sound counts 8, timbre 2, and rhythm, harmony, dynamics and genre 1 each. The mix also beats the neural network's part on its own (36.3%, 27.1% and 61.8%).
+- **It depends on the genre.** With equal weights and leaving out the artist's own songs, half of the matches for Classical (51%) and Metal (50%) songs share the genre, but only 12% for Pop.
+- **What this doesn't show:** both stand-ins reward genre and artist, not the same tempo or key, so they can't say what rhythm or harmony are worth to a listener.
+
+Measure it again with `python -m app.worker evaluate --weights` or the *Match quality* workflow, which now compare against the live weights. They only read the database.
+
+## Architecture
+```mermaid
+flowchart LR
+  V([Visitor]) --> S["React site<br/>Azure Static Web Apps"]
+  S -->|HTTPS| A["FastAPI + CLAP<br/>Azure Container Apps<br/>sleeps when idle"]
+  A <--> D[("Supabase<br/>Postgres + pgvector<br/>names and numbers, no audio")]
+  A -->|search, 30 s previews| I[iTunes API]
+  W["Crawler<br/>GitHub Actions, every 6 h"] -->|charts, new releases, previews| I
+  W -->|features, song map| D
+  C["CI, then deploy<br/>GitHub Actions"] -->|image, migration, rollback| A
+  C --> S
+```
+
+- **The crawler** adds English-language originals and deletes each preview after measuring it. Near the storage limit, the songs that have gone unused the longest are removed first.
+- **The API** keeps the catalog in memory as one read-only index, runs one analysis at a time, and turns extra requests away early instead of queueing them for minutes.
+- **A deploy** runs only after the tests pass. It migrates the database, waits until the API names the new release, and otherwise puts the previous version back.
+
+## What's on the site
+- **Search** the catalog or iTunes. A song that isn't in the catalog is analysed when you press "Analyse this song".
+- **Upload** an MP3, M4A / AAC, OGG / Opus, FLAC or WAV up to 25 MB. It is measured and deleted; nothing is stored, so an upload's page can't be shared.
+- **Choose what should sound alike:** presets (Same vibe, Same groove, Same harmony, Everything) or six switches.
+- **Compare two songs:** why they match, a radar of six traits, the 12-note pitch profile, the song map and the facts.
+- **A glossary** explains every measure, first in plain words.
+
+The site plays no audio; each match links to Apple Music.
 
 ## API
 | Endpoint | What it does |
@@ -60,4 +106,5 @@ docker build -t segue:local .   # the production API image, for this machine's p
 docker run --rm -p 8001:8000 -e MUSICREC_DATABASE_URL=postgresql+psycopg://musicrec:musicrec@host.docker.internal:5435/musicrec segue:local
 ```
 
-**Audio policy:** this project never stores, serves or commits audio. iTunes previews are analysed in temporary files and deleted immediately; only numerical features are kept.
+## Audio policy
+This project never stores, serves or commits audio. iTunes previews are analysed in temporary files and deleted immediately; only numerical features are kept.
