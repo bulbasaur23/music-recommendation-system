@@ -81,6 +81,7 @@ def run_evaluate(out: Path | None, *, weights: bool = False) -> int:
     parts = {"Match quality": to_markdown(report)}
     if weights:
         parts["Weights"] = weights_markdown(report["weights"])
+    parts["Rule breakers"] = evaluate.rule_breakers_markdown(report["rule_breakers"])
     tables = "\n".join(parts.values())
     print(tables)
     for title, table in parts.items():

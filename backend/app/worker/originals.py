@@ -23,7 +23,15 @@ _NON_ORIGINAL = re.compile(
     r"|(?:.*\s)?mix(?:ed)?"  # "Mixed", "Club Mix", "Stripped Down Orchestral Mix"
     r"|.*\b(?:dj mix|karaoke|instrumental|a cappella|commentary|interview|voice memo"
     r"|symphonic|orchestral)\b.*"  # re-recordings with an orchestra are not the original
+    r"|.*\b(?:re-?record(?:ed|ing)|outtake|alternate take|rehearsal|unplugged)\b.*"
+    r"|(?:.*\s)?demos?(?: (?:version|recording|take|tape))?"  # "January 1988 Demo"
+    # concerts named only by the place: "Glastonbury 1994"
+    r"|(?:.*\s)?(?:glastonbury|woodstock|coachella|lollapalooza|montreux|wembley"
+    r"|royal albert hall|madison square garden|red rocks)(?: (?:19|20)\d{2})?"
 )
+# Recorded talk: "Conversation with Ed Sciaky, Philadelphia, June 18, 1976". The year is what
+# sets it apart from songs ("A Conversation with Death")
+_SPOKEN = re.compile(r"(?:an? |the )?(?:conversation|interview) with .+\b(?:19|20)\d{2}\b.*")
 # Whole album names that are compilations or live recordings, never new songs
 _NON_ORIGINAL_ALBUM = re.compile(
     r".*\b(?:greatest hits|best of|the essential|essentials|collection|anthology"
@@ -101,6 +109,17 @@ def is_latin_script(*texts: str) -> bool:
     return not any(_non_latin_letter(ch) for text in texts for ch in text)
 
 
+def title_rejection(title: str, artist: str) -> str | None:
+    """Why the names alone rule a song out, or None."""
+    if not is_latin_script(title, artist):
+        return "script"  # English-only catalog: a non-Latin title or artist isn't English
+    if _has_marker(title):
+        return "marker"
+    if _SPOKEN.fullmatch(" ".join(title.casefold().split())):
+        return "spoken"
+    return None
+
+
 def track_rejection(
     track: ItunesTrack, artist_id: int | None, min_seconds: int, artist_name: str | None = None
 ) -> str | None:
@@ -114,10 +133,8 @@ def track_rejection(
         track.artist_id, track.artist, artist_id, artist_name
     ):
         return "other_artist"
-    if not is_latin_script(track.title, track.artist):
-        return "script"  # English-only catalog: a non-Latin title or artist isn't English
-    if _has_marker(track.title):
-        return "marker"
+    if reason := title_rejection(track.title, track.artist):
+        return reason
     if track.duration_ms is not None and track.duration_ms < min_seconds * 1000:
         return "short"  # intros, skits, "thanks the fans"
     return None

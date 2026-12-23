@@ -20,6 +20,7 @@ from app.similarity.evaluate import EvalSongs, evaluate
 from app.similarity.index import SimilarityIndex
 from app.similarity.stats import compute_stats, load_stats
 from app.similarity.weights import choose_weights
+from app.worker.originals import title_rejection
 
 
 @contextmanager
@@ -54,11 +55,29 @@ def load_songs(sessions: sessionmaker[Session]) -> tuple[SimilarityIndex, EvalSo
     return index, songs, catalog.groups["genre"]
 
 
+def rule_breakers(sessions: sessionmaker[Session]) -> list[str]:
+    """Stored songs whose names the originals filter would reject today. A rule added later
+    never looks back, so this is how to see what got in before it. Nothing is removed."""
+    with read_only(sessions) as session:
+        rows = session.execute(select(Track.title, Track.artist).order_by(Track.artist, Track.id))
+        return [
+            f"{reason}: {title} | {artist}"
+            for title, artist in rows
+            if (reason := title_rejection(title, artist))
+        ]
+
+
+def rule_breakers_markdown(found: list[str]) -> str:
+    head = f"### Stored songs the originals filter would reject today: {len(found)}"
+    return "\n".join([head, "", *(f"- {line}" for line in found)]) + "\n"
+
+
 def run(
     sessions: sessionmaker[Session], *, out: Path | None = None, weights: bool = False
 ) -> dict[str, object]:
     index, songs, genre_scores = load_songs(sessions)
     report = evaluate(index, songs, genre_scores)
+    report["rule_breakers"] = rule_breakers(sessions)
     if weights:
         report["weights"] = choose_weights(index, songs)
     if out:
@@ -68,7 +87,7 @@ def run(
 
 def notice(title: str, text: str) -> None:
     """On GitHub, also show the tables as a notice: a run's summary needs a sign-in, its
-    notices don't. Only totals over the catalog are ever printed."""
+    notices don't. Only totals and the names of catalog songs are ever printed."""
     if os.environ.get("GITHUB_ACTIONS") == "true":
         escaped = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
         print(f"::notice title={title}::{escaped}")
