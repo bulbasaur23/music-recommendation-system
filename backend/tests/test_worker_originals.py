@@ -79,6 +79,9 @@ def test_original_albums_are_kept(name):
         "Kiss You All Over (Rerecorded)",
         "Kiss You All Over (Re-Recorded Version)",
         "Forever (Glastonbury 1994)",  # a festival set, without the word "live"
+        "Oklahoma (Piano/Vocal Demo, 1975)",
+        "Idiot Wind ((Edit) Live at Tully Gymnasium, Florida, 1976)",  # brackets in brackets
+        "Song [Bonus Track (Live)]",
         "Song (Alternate Take)",
         "Song - Outtake",
         "Crazy Train \u2013 Live",  # en dash instead of " - "
@@ -278,6 +281,9 @@ def test_recorded_talk_is_rejected(title):
         "Woodstock",
         "Goodbye Glastonbury",
         "Tainted Love (1976 Recording)",
+        "Mary's Boy Child / Oh My Lord (Bonus Track (2007 Remastered Version))",
+        "Ghost Town (Single Version [2021 Remaster])",
+        'Air (From "Suite (Live and Let Die)")',
         "But Not for Me (1950 Version)",
         "Silent Night (Piano Version)",
         "Still, Still, Still (Arr. for Choir & Orchestra by Mack Wilberg)",

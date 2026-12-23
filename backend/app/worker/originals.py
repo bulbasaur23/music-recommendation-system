@@ -24,7 +24,7 @@ _NON_ORIGINAL = re.compile(
     r"|.*\b(?:dj mix|karaoke|instrumental|a cappella|commentary|interview|voice memo"
     r"|symphonic|orchestral)\b.*"  # re-recordings with an orchestra are not the original
     r"|.*\b(?:re-?record(?:ed|ing)|outtake|alternate take|rehearsal|unplugged)\b.*"
-    r"|(?:.*\s)?demos?(?: (?:version|recording|take|tape))?"  # "January 1988 Demo"
+    r"|(?:.*\s)?demos?(?: (?:version|recording|take|tape))?(?:,? (?:19|20)\d{2})?"
     # concerts named only by the place: "Glastonbury 1994"
     r"|(?:.*\s)?(?:glastonbury|woodstock|coachella|lollapalooza|montreux|wembley"
     r"|royal albert hall|madison square garden|red rocks)(?: (?:19|20)\d{2})?"
@@ -40,17 +40,33 @@ _NON_ORIGINAL_ALBUM = re.compile(
     r"|.*\b(?:apple music|amazon music|spotify|itunes|mtv|bbc(?: radio \d)?) live\b.*"
 )  # live series by name: titles ending in "Live" are usually real ("Long Live")
 _DASHES = str.maketrans({"\u2013": "-", "\u2014": "-"})  # en/em dash: "Song \u2013 Live"
-_BRACKET = re.compile(r"\(([^)]*)\)|\[([^\]]*)\]")
 # What joins artists in a credit: "A & B", "A, B & C", "A x B", "A feat. B", "A with B"
 _JOIN = r"(?:,|&|\+|/|\bx\b|\band\b|\bvs\.?|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b)"
+
+
+def _bracketed(name: str) -> list[str]:
+    """What each bracket holds, without the brackets inside it, which count on their own:
+    "((Edit) Live at X)" -> "edit", "live at x". Nothing inside a "from ..." bracket counts:
+    that names a source."""
+    found: list[str] = []
+    open_groups: list[str] = []
+    for ch in name:
+        if ch in "([":
+            open_groups.append("")
+        elif ch in ")]" and open_groups:
+            group = open_groups.pop().strip()
+            if not any(outer.lstrip().startswith("from ") for outer in open_groups):
+                found.append(group)
+        elif open_groups:
+            open_groups[-1] += ch
+    return found
 
 
 def _labels(name: str) -> list[str]:
     """The places a release label can sit: bracket contents and " - " suffixes (which
     also reach into brackets: "(226 bpm - Live from ...)"). En/em dashes count as " - "."""
     folded = " ".join(name.casefold().translate(_DASHES).split())
-    labels = [(m.group(1) or m.group(2) or "").strip() for m in _BRACKET.finditer(folded)]
-    labels += folded.split(" - ")[1:]
+    labels = _bracketed(folded) + folded.split(" - ")[1:]
     return [label.strip() for label in labels if label.strip()]
 
 
