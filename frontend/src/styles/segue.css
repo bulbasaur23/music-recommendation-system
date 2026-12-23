@@ -1435,6 +1435,10 @@
      control gets the normal pointer back (otherwise the pointer vanishes over them) */
   body:not(.has-custom-cursor) *, body:not(.has-custom-cursor) { cursor: auto !important; }
   body:not(.has-custom-cursor) :is(a, button, [role="button"], [role="tab"], label, summary) { cursor: pointer !important; }
+  /* And where the custom cursor is on, no control may show the browser's hand as well */
+  @media (min-width: 1040.02px) {
+    body.has-custom-cursor :is(a, button, [role="button"], [role="tab"], label, summary) { cursor: none !important; }
+  }
   /* The custom cursor is also hidden below 1040 px wide (see Responsive adjustments) */
   @media (max-width: 1040px) {
     body *, body { cursor: auto !important; }

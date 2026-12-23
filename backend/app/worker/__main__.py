@@ -3,6 +3,7 @@
     uv run python -m app.worker crawl --limit 300            # ingest up to 300 new songs
     uv run python -m app.worker crawl --limit 50 --dry-run   # only list what it would do
     uv run python -m app.worker stats                        # recompute z-score stats now
+    uv run python -m app.worker evaluate                     # measure match quality (reads only)
 
 Exit code 0 = the crawl ran (per-track failures are normal and counted) or another
 crawl was already running; anything else (DB down, a bug) raises -> non-zero.
@@ -16,6 +17,7 @@ import sys
 from collections import Counter
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -28,8 +30,10 @@ from app.db.session import make_engine, make_session_factory
 from app.ingest.pipeline import Ingestor, make_analyzer
 from app.itunes.client import ItunesClient
 from app.itunes.genres import CHART_GENRES
+from app.similarity.evaluate import to_markdown
 from app.similarity.map_store import recompute_map, safe_refresh_map
 from app.similarity.stats import recompute_stats, refresh_stats_if_stale
+from app.worker import evaluate
 from app.worker.crawl import CrawlReport, advisory_lock, crawl
 from app.worker.evict import EvictSettings, evict
 from app.worker.planner import PlanSettings
@@ -59,7 +63,25 @@ def build_parser() -> argparse.ArgumentParser:
     e = commands.add_parser("evict", help="delete least recently used songs above the catalog cap")
     e.add_argument("--dry-run", action="store_true", help="report what would go, delete nothing")
     commands.add_parser("map", help="recompute the 2D song map (track_map) from the catalog")
+    q = commands.add_parser("evaluate", help="measure match quality on the catalog (reads only)")
+    q.add_argument("--out", type=Path, help="also write the numbers to this JSON file")
     return parser
+
+
+def run_evaluate(out: Path | None) -> int:
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+    engine = worker_engine(settings)
+    try:
+        report = evaluate.run(make_session_factory(engine), out=out)
+    finally:
+        engine.dispose()
+    tables = to_markdown(report)
+    print(tables)
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(tables)
+    return 0
 
 
 def run_stats() -> int:
@@ -150,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_evict(dry_run=args.dry_run)
     if args.command == "map":
         return run_map()
+    if args.command == "evaluate":
+        return run_evaluate(args.out)
     if args.limit < 1:
         raise SystemExit("--limit must be at least 1")
     settings = get_settings()

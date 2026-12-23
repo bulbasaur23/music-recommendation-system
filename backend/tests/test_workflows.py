@@ -223,3 +223,19 @@ def test_the_deploy_sets_the_trusted_proxies():
     update = step_named(load("deploy.yml"), "Update the API")["run"]
     assert '"MUSICREC_TRUSTED_PROXIES=$TRUSTED_PROXIES"' in update
     assert deployed_trusted_proxies()
+
+
+def test_the_evaluation_is_started_by_hand_from_main_and_changes_nothing():
+    wf = load("evaluate.yml")
+    on = wf[True] if True in wf else wf["on"]
+    assert set(on) == {"workflow_dispatch"}
+    assert wf["permissions"] == {"contents": "read"}
+    job = wf["jobs"]["evaluate"]
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["timeout-minutes"] <= 30
+    runs = [s.get("run", "") for s in job["steps"]]
+    assert any("app.worker evaluate" in r for r in runs)
+    assert not any(w in r for r in runs for w in ("crawl", "evict", "alembic", "${{"))
+    # the database address goes only to the step that needs it
+    holders = [s["name"] for s in job["steps"] if "MUSICREC_DATABASE_URL" in s.get("env", {})]
+    assert holders == ["Measure"] and "MUSICREC_DATABASE_URL" not in job.get("env", {})
