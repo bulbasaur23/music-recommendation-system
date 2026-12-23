@@ -25,7 +25,8 @@ export function WhyTheyMatch({ pair }: { pair: SheetPair }) {
   return (
     <div className="why">
       <p className="why-lead">
-        {RANKS[pair.rank] ?? 'Match'}: {pct(pair.score)} overall, the average of the {COUNT[on.length] ?? on.length} part{on.length === 1 ? '' : 's'} switched on.
+        {RANKS[pair.rank] ?? 'Match'}: {pct(pair.score)} overall, {on.length === 1 ? 'from the one part switched on.' : `the weighted average of the ${COUNT[on.length] ?? on.length} parts switched on.`}
+        {on.length > 1 && on.includes('clap') && ' Overall sound counts most.'}
       </p>
       {alike.length > 0 && (
         <>

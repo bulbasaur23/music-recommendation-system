@@ -9,6 +9,7 @@ from sqlalchemy import func, select, update
 from app.audio.analyze import GROUP_DIMS
 from app.audio.features import FEATURE_VERSION
 from app.db.models import FeatureStats, Track, TrackFeatures, TrackMap
+from app.similarity.index import SCORING
 from app.similarity.map_store import (
     map_is_stale,
     recompute_map,
@@ -82,6 +83,17 @@ def test_map_staleness_rules(db_session_factory):
 
 def _map_time(session):
     return session.scalar(select(func.min(TrackMap.computed_at)))
+
+
+def test_a_map_drawn_with_other_weights_is_stale(db_session_factory):
+    fill(db_session_factory, range(1, 13))
+    recompute_map(db_session_factory)
+    with db_session_factory() as s:
+        assert set(s.scalars(select(TrackMap.scoring))) == {SCORING}
+        assert not map_is_stale(s)
+        for other in (None, "clap=1"):  # NULL: drawn before the weights existed
+            s.execute(update(TrackMap).values(scoring=other))
+            assert map_is_stale(s)
 
 
 def test_a_reingested_song_makes_the_map_stale(db_session_factory):

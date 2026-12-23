@@ -114,7 +114,7 @@ test('the Tab trap counts only what Tab can reach: unselected tab buttons are le
 test('"Why they match": the most alike parts, then the least alike, each in simple words and musical terms', () => {
   setup()
   const panel = screen.getByRole('tabpanel', { name: 'Why they match' })
-  expect(within(panel).getByText('Closest match: 45% overall, the average of the six parts switched on.')).toBeInTheDocument()
+  expect(within(panel).getByText('Closest match: 45% overall, the weighted average of the six parts switched on. Overall sound counts most.')).toBeInTheDocument()
   const alike = within(panel).getByRole('list', { name: 'Closest parts' })
   expect(within(alike).getAllByRole('listitem').map((li) => li.querySelector('h4')?.textContent)).toEqual(['Dynamics: very alike', 'Rhythm: fairly alike', 'Harmony: fairly alike'])
   expect(within(alike).getByText("They're about as loud as each other.")).toBeInTheDocument()
@@ -127,7 +127,7 @@ test('"Why they match": the most alike parts, then the least alike, each in simp
 test('"Why they match" counts only the parts switched on', () => {
   setup({ ...PAIR, on: ['rhythm', 'timbre'] })
   const panel = screen.getByRole('tabpanel', { name: 'Why they match' })
-  expect(within(panel).getByText('Closest match: 45% overall, the average of the two parts switched on.')).toBeInTheDocument()
+  expect(within(panel).getByText('Closest match: 45% overall, the weighted average of the two parts switched on.')).toBeInTheDocument()
   expect(within(panel).queryByText(/Dynamics/)).toBeNull()
   expect(within(within(panel).getByRole('list', { name: 'Furthest part' })).getByRole('heading')).toHaveTextContent('Timbre: not alike')
 })
@@ -161,4 +161,9 @@ test('no template labels in the header: plain links, the rank as plain text (sta
   const dialog = screen.getByRole('dialog')
   expect(dialog.querySelector('.folio-tag, .sheet-eyebrow')).toBeNull()
   expect(within(dialog).getByRole('link', { name: 'Open Mr. Blue Sky in Apple Music' })).toHaveClass('sheet-link')
+})
+
+test('with one part on, the score is that part, not an average', () => {
+  setup({ ...PAIR, on: ['clap'] })
+  expect(within(screen.getByRole('tabpanel', { name: 'Why they match' })).getByText('Closest match: 45% overall, from the one part switched on.')).toBeInTheDocument()
 })

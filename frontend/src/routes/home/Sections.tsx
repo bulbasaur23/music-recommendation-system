@@ -183,7 +183,7 @@ export function Limits() {
     <Section id="limits" title="Plain limits">
       <ul className="home-limits">
         <li>Segue plays no audio. Each match links to Apple Music, where you can listen.</li>
-        <li>Scores are averages over the parts switched on, so even a close match rarely gets near 100%.</li>
+        <li>Scores are weighted averages of the parts switched on, so even a close match rarely gets near 100%.</li>
         <li>The catalog holds English-language music only.</li>
         <li>A match is close in measured sound, not in lyrics, mood or era.</li>
       </ul>

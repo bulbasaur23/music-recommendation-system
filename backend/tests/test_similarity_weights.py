@@ -9,7 +9,7 @@ from app.audio.analyze import GROUP_DIMS
 from app.db.models import FEATURE_GROUPS
 from app.similarity.catalog import CatalogVectors
 from app.similarity.evaluate import EvalSongs, top_rows
-from app.similarity.index import SimilarityIndex
+from app.similarity.index import PART_WEIGHTS, SimilarityIndex
 from app.similarity.stats import GroupStats
 from app.similarity.weights import (
     CANDIDATES,
@@ -51,10 +51,10 @@ def test_a_weighted_score_is_the_weighted_average_of_the_parts():
     np.testing.assert_array_equal(rows, np.argsort(-expected, axis=1, kind="stable")[:, :5])
 
 
-def test_weights_of_one_rank_exactly_like_todays_average():
+def test_parts_without_weights_get_the_live_ones():
     index, songs = catalog({"clap": 0.3}, n_artists=15)
-    got = top_rows(index, songs, {"now": FEATURE_GROUPS, "ones": EQUAL})
-    np.testing.assert_array_equal(got["now"], got["ones"])
+    got = top_rows(index, songs, {"named": FEATURE_GROUPS, "live": PART_WEIGHTS})
+    np.testing.assert_array_equal(got["named"], got["live"])
 
 
 def test_only_the_songs_asked_about_are_ranked():
@@ -94,7 +94,7 @@ def test_paired_gain_compares_song_by_song():
 
 def test_the_part_that_carries_the_music_gets_more_weight_and_passes():
     index, songs = catalog({"clap": 0.35})
-    report = choose_weights(index, songs)
+    report = choose_weights(index, songs, today=EQUAL)
     assert report["weights"]["clap"] > 1
     assert report["weights"]["genre"] < report["weights"]["clap"]
     assert report["passes"] is True
@@ -105,19 +105,27 @@ def test_the_part_that_carries_the_music_gets_more_weight_and_passes():
 def test_nothing_to_gain_keeps_equal_weights():
     # every part is so clear that today's average is already perfect
     index, songs = catalog(dict.fromkeys(FEATURE_GROUPS, 6.0), n_artists=40)
-    report = choose_weights(index, songs)
+    report = choose_weights(index, songs, today=EQUAL)
     assert report["weights"] == EQUAL and report["passes"] is False
 
 
 def test_noise_does_not_pass():
     index, songs = catalog({})
-    assert choose_weights(index, songs)["passes"] is False
+    assert choose_weights(index, songs, today=EQUAL)["passes"] is False
 
 
 def test_the_report_is_json_and_says_the_verdict():
     index, songs = catalog({"clap": 0.35})
-    report = json.loads(json.dumps(choose_weights(index, songs)))
+    report = json.loads(json.dumps(choose_weights(index, songs, today=EQUAL)))
     text = weights_markdown(report)
     assert "overall sound" in text and "Pass" in text and "never used to choose" in text
     failed = weights_markdown(report | {"passes": False})
-    assert "Keep equal weights" in failed
+    assert "Keep today's weights" in failed
+
+
+def test_new_weights_are_judged_against_the_ones_in_use():
+    index, songs = catalog({"clap": 0.35})
+    first = choose_weights(index, songs, today=EQUAL)
+    again = choose_weights(index, songs, today=first["weights"])
+    assert again["weights"] == first["weights"]
+    assert again["gains"]["recovery"]["gain"] == 0 and again["passes"] is False

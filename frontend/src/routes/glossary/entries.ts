@@ -119,7 +119,7 @@ export const GLOSSARY: { title: string; entries: Entry[] }[] = [
         id: 'match',
         term: 'Match %',
         simple: 'How alike two songs are across the parts you left on. The order matters more than the number: the closest song in the catalog can still be well under 100%.',
-        exact: 'The average cosine similarity of the parts switched on, each measured against the catalog’s average song. A part can fall below zero; it shows as 0% but still pulls the average down.',
+        exact: 'A weighted average of the cosine similarities of the parts switched on: overall sound counts 8, timbre 2 and the other four 1 each, the mix that found the best matches when we tested it. Each part is measured against the catalog’s average song. A part can fall below zero; it shows as 0% but still pulls the average down.',
         where: 'Every result on the search page.',
       },
       {

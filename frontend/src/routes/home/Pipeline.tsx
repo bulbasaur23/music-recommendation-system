@@ -51,7 +51,7 @@ export function Pipeline({ ex }: { ex: Example }) {
       </li>
       <li className="pipeline-stage">
         <h3 className="home-h3">Compared by cosine similarity</h3>
-        <p>Each group is compared on its own; the score is their average over the parts you switch on.</p>
+        <p>Each group is compared on its own. The score is a weighted average of the parts you switch on; overall sound counts most.</p>
         {ready && closest && (
           <div className="pipeline-value">
             <p>

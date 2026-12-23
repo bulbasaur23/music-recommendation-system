@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.audio.features import FEATURE_VERSION
 from app.db.models import FeatureStats, TrackFeatures, TrackMap
-from app.similarity.index import build_index
+from app.similarity.index import SCORING, build_index
 from app.similarity.layout import MIN_LAYOUT_SONGS, align_to, fit_unit_box, tsne_layout
 
 logger = logging.getLogger(__name__)
@@ -33,22 +33,24 @@ def map_is_stale(session: Session, feature_version: int = FEATURE_VERSION) -> bo
     """True if the stored map no longer describes the catalog: no rows, a different
     number of songs, rows from other feature maths, a song stored (or re-ingested) after
     the layout, a song whose closest match was deleted since (its nearest_track_id went
-    NULL), or z-score stats newer than the layout (new stats move every song, so the old
-    positions and closest matches would disagree with the recommendations)."""
+    NULL), other part weights, or z-score stats newer than the layout (new weights or stats
+    move every song, so the old positions and closest matches would disagree with the
+    recommendations)."""
     songs, newest = session.execute(
         select(func.count(), func.max(TrackFeatures.created_at)).where(
             TrackFeatures.feature_version == feature_version
         )
     ).one()
-    rows, computed, other_version, no_match = session.execute(
+    rows, computed, other_version, other_scoring, no_match = session.execute(
         select(
             func.count(),
             func.min(TrackMap.computed_at),
             func.count().filter(TrackMap.feature_version != feature_version),
+            func.count().filter(TrackMap.scoring.is_distinct_from(SCORING)),
             func.count().filter(TrackMap.nearest_track_id.is_(None)),
         )
     ).one()
-    if rows == 0 or rows != songs or other_version or no_match:
+    if rows == 0 or rows != songs or other_version or other_scoring or no_match:
         return True
     stats_at = session.scalar(
         select(func.max(FeatureStats.computed_at)).where(
@@ -104,6 +106,7 @@ def recompute_map(
             "y": float(y),
             "nearest_track_id": int(n) if n >= 0 else None,
             "computed_at": computed_at,
+            "scoring": SCORING,
         }
         for t, (x, y), n in zip(ids, pos, nearest, strict=True)
     ]

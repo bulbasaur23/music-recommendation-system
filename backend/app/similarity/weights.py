@@ -1,8 +1,9 @@
-"""Should some of the six parts count more than others? (Task 12)
+"""How much should each of the six parts count? (Task 12)
 
-Today the score is the plain average of the parts switched on. This picks weights for a
-weighted average on one half of the artists and judges them on the other half, against
-today's average, song by song. The rules were fixed before any result was seen:
+The score is a weighted average of the parts switched on (`index.PART_WEIGHTS`). This picks
+weights on one half of the artists and judges them on the other half against the weights in
+use, song by song. It is how today's weights were chosen over equal ones (2026-12-23).
+The rules were fixed before any result was seen:
 
 - rhythm, harmony and dynamics keep weight 1. The measurements reward genre and artist, not
   the same tempo or key, so they can't tell what those parts are worth to a listener;
@@ -33,7 +34,7 @@ from app.similarity.evaluate import (
     resampled_range,
     top_rows,
 )
-from app.similarity.index import SimilarityIndex
+from app.similarity.index import PART_WEIGHTS, SimilarityIndex
 
 EQUAL: dict[str, int] = dict.fromkeys(FEATURE_GROUPS, 1)
 CANDIDATES: list[dict[str, int]] = [
@@ -64,20 +65,27 @@ def _value(songs: EvalSongs, strict: np.ndarray, full: np.ndarray, rows: np.ndar
     return np.array([same_genre.mean(), found.mean()])
 
 
-def choose_weights(index: SimilarityIndex, songs: EvalSongs, *, k: int = K) -> dict[str, object]:
+def choose_weights(
+    index: SimilarityIndex,
+    songs: EvalSongs,
+    *,
+    k: int = K,
+    today: dict[str, int] = PART_WEIGHTS,
+) -> dict[str, object]:
     choose_on, test_on = halves(songs.artists)
 
-    setups = {str(i): w for i, w in enumerate(CANDIDATES)}
+    candidates = CANDIDATES if today in CANDIDATES else [*CANDIDATES, today]
+    setups = {str(i): w for i, w in enumerate(candidates)}
     strict = top_rows(index, songs, setups, k=k, skip_artist=True, queries=choose_on)
     full = top_rows(index, songs, setups, k=k, queries=choose_on)
     scores = {name: _value(songs, strict[name], full[name], choose_on) for name in setups}
-    today = np.maximum(scores[str(CANDIDATES.index(EQUAL))], 1e-9)
-    value = {name: float((s / today).mean()) for name, s in scores.items()}
+    base = np.maximum(scores[str(candidates.index(today))], 1e-9)
+    value = {name: float((s / base).mean()) for name, s in scores.items()}
     best = max(value.values())
     good = [name for name in setups if value[name] >= best - _CLOSE]
     weights = setups[min(good, key=lambda name: (sum(setups[name].values()), -value[name]))]
 
-    final = {"today": EQUAL, "weighted": weights, "only overall sound": {"clap": 1}}
+    final = {"today": today, "weighted": weights, "only overall sound": {"clap": 1}}
     strict = top_rows(index, songs, final, k=k, skip_artist=True, queries=test_on)
     full = top_rows(index, songs, final, k=k, queries=test_on)
     per_song = {
@@ -140,7 +148,7 @@ def weights_markdown(report: dict) -> str:
         "**Pass:** on songs the weights never saw, both deciding measures gain, with their whole "
         "95% range above zero."
         if report["passes"]
-        else "**Keep equal weights:** on songs the weights never saw, the 95% range of a deciding "
-        "measure reaches zero or below."
+        else "**Keep today's weights:** on songs the weights never saw, the 95% range of a "
+        "deciding measure reaches zero or below."
     )
     return "\n".join([*lines, f"| weighted − today | {' | '.join(shown)} |", "", verdict]) + "\n"

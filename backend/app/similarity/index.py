@@ -4,10 +4,10 @@ For every group g the catalog is z-scored with the stored stats, then each row i
 scaled to unit length, so a dot product IS the cosine:
 
     x̂_g = z_g / ‖z_g‖,   z_g = (x_g − μ_g) / σ_g
-    score(q, x) = (1/|G|) · Σ_{g ∈ G} q̂_g · x̂_g          G = the groups switched on
+    score(q, x) = Σ_{g ∈ G} w_g · (q̂_g · x̂_g) / Σ_{g ∈ G} w_g      G = the groups switched on
 
-Every group gets an equal say (late fusion), whatever its size: the 512-d CLAP vector
-can't drown out the 8 dynamics numbers. Brute force (one matrix-vector product per
+Each group is one cosine, whatever its size (late fusion), so what it counts for is set by
+its weight w_g alone, not by having 512 numbers or 8. Brute force (one matrix-vector product per
 group) is exact, handles any of the 63 on/off combinations and costs ~0.5 ms at 10k
 songs; see the note "Exact vs Approximate Nearest Neighbour Search".
 
@@ -32,6 +32,21 @@ from app.similarity.stats import MIN_TRACKS, GroupStats, compute_stats, load_sta
 logger = logging.getLogger(__name__)
 
 STD_FLOOR = 1e-8  # a feature that never varies is divided by 1, not by ~0
+# How much each part counts (Task 12). Chosen on half the catalog's artists and confirmed on
+# the other half (3,214 songs, 2026-12-23): against equal weights, matches in the same genre
+# 32.0% -> 37.5%, by other artists 24.9% -> 27.7%, the artist's other songs found 55.5% ->
+# 63.5%. Re-test with `python -m app.worker evaluate --weights` before changing them; the
+# glossary page states them (a test compares).
+PART_WEIGHTS: dict[str, int] = {
+    "timbre": 2,
+    "rhythm": 1,
+    "harmony": 1,
+    "dynamics": 1,
+    "genre": 1,
+    "clap": 8,
+}
+# Stored with the song map, which is laid out in this space: other weights, other map
+SCORING = ",".join(f"{g}={w}" for g, w in PART_WEIGHTS.items())
 NORM_FLOOR = 1e-12  # an exactly average song has no direction: it stays the zero vector
 
 
@@ -42,7 +57,7 @@ class TrackNotIndexedError(LookupError):
 @dataclass(frozen=True)
 class Neighbour:
     track_id: int
-    score: float  # mean cosine over the enabled groups, in [-1, 1]
+    score: float  # weighted mean cosine over the enabled groups, in [-1, 1]
     breakdown: dict[str, float]  # cosine per group, for ALL six groups (explainability)
 
 
@@ -63,6 +78,15 @@ def _zscore_unit(x: np.ndarray, stats: GroupStats) -> np.ndarray:
     norm = np.linalg.norm(z, axis=-1, keepdims=True)
     unit = np.divide(z, norm, out=np.zeros_like(z), where=norm > NORM_FLOOR)
     return unit.astype(np.float32)
+
+
+def weighted_score(cosines: Mapping[str, np.ndarray], weights: Mapping[str, float]) -> np.ndarray:
+    """The score from each part's cosines: Σ w·cos / Σ w over the parts in `weights`.
+
+    Rounded to 6 decimals: float32 products differ in the 7th with a song's row, so songs
+    that sound identical would otherwise not tie, and ties are broken by track id."""
+    total = sum(w * cosines[g] for g, w in weights.items()) / sum(weights.values())
+    return np.round(total, 6)
 
 
 class SimilarityIndex:
@@ -143,13 +167,16 @@ class SimilarityIndex:
         return list(self._keys)
 
     def combined_matrix(self) -> np.ndarray:
-        """(n, 652) float32: the six normalised groups side by side, divided by √6.
+        """(n, 652) float32: the six normalised groups side by side, each times √(its
+        share of the weights).
 
-        Each row has length 1 and row_i · row_j = mean of the six group cosines, which
-        is exactly the score with every switch on. The song map lays this space out.
+        Each row has length 1 and row_i · row_j = the weighted mean of the six group
+        cosines, which is exactly the score with every switch on. The song map lays this
+        space out.
         """
-        parts = [self._matrices[g] for g in FEATURE_GROUPS]
-        return (np.hstack(parts) / np.sqrt(len(parts))).astype(np.float32)
+        total = sum(PART_WEIGHTS.values())
+        parts = [self._matrices[g] * np.sqrt(PART_WEIGHTS[g] / total) for g in FEATURE_GROUPS]
+        return np.hstack(parts).astype(np.float32)
 
     def top_match_ids(self, batch: int = 256) -> np.ndarray:
         """Each row's top recommendation with every switch on (a track id, -1 if none).
@@ -166,8 +193,8 @@ class SimilarityIndex:
         no_id = np.iinfo(np.int64).max
         for start in range(0, n, batch):
             rows = slice(start, min(start + batch, n))
-            scores = sum(self._matrices[g][rows] @ self._matrices[g].T for g in FEATURE_GROUPS)
-            scores = scores / len(FEATURE_GROUPS)
+            cosines = {g: m[rows] @ m.T for g, m in self._matrices.items()}
+            scores = weighted_score(cosines, PART_WEIGHTS)
             scores[codes[rows, None] == codes[None, :]] = -np.inf  # itself + its releases
             best = scores.max(axis=1, keepdims=True)
             tied = (scores == best) & np.isfinite(best)
@@ -215,7 +242,8 @@ class SimilarityIndex:
             return []
 
         # One matrix-vector product per enabled group: (n, d_g) @ (d_g,) -> n cosines.
-        scores = sum(self._matrices[g] @ query[g] for g in enabled) / len(enabled)
+        cosines = {g: self._matrices[g] @ query[g] for g in enabled}
+        scores = weighted_score(cosines, {g: PART_WEIGHTS[g] for g in enabled})
         # Best first; equal scores by track id, so results are reproducible.
         order = np.lexsort((self._ids, -scores))
 
