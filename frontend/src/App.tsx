@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router'
+import GlossaryPage from '@/routes/glossary/GlossaryPage'
 import HomePage from '@/routes/home/HomePage'
 import NotFound from '@/routes/NotFound'
 import SearchPage from '@/routes/search/SearchPage'
@@ -12,6 +13,7 @@ export default function App() {
       <Route element={<SiteLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/glossary" element={<GlossaryPage />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/style" element={<StyleMoved />} />
         <Route path="*" element={<NotFound />} />

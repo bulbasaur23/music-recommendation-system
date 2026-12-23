@@ -1,5 +1,6 @@
 """Task 11: the workflows' safety properties (read as YAML, never run here)."""
 
+import json
 from pathlib import Path
 
 import yaml
@@ -210,3 +211,15 @@ def test_crawl_ffmpeg_install_fails_fast_and_retries():
     step = next(s for s in steps(load("crawl.yml"), "crawl") if "ffmpeg" in s.get("name", ""))
     assert 0 < step["timeout-minutes"] <= 10
     assert "Acquire::Retries=" in step["run"]
+
+
+def deployed_trusted_proxies() -> list[str]:
+    """The MUSICREC_TRUSTED_PROXIES value the deploy gives the API."""
+    update = step_named(load("deploy.yml"), "Update the API")
+    return json.loads(update.get("env", {}).get("TRUSTED_PROXIES", "[]"))
+
+
+def test_the_deploy_sets_the_trusted_proxies():
+    update = step_named(load("deploy.yml"), "Update the API")["run"]
+    assert '"MUSICREC_TRUSTED_PROXIES=$TRUSTED_PROXIES"' in update
+    assert deployed_trusted_proxies()

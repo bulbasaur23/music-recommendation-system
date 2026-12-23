@@ -27,34 +27,20 @@ test('the current page is marked', () => {
 })
 
 
-// Stage 7: wordmark, six-bar mark, scroll state, sliding underline
+// The logo, scroll state, sliding underline
 const nav = () => screen.getByRole('navigation', { name: 'Main' })
-const markBars = () => Array.from(document.querySelectorAll<HTMLElement>('.nav-brand .parts-mark-bar'))
 
-test('the brand is a wordmark with a six-bar mark', () => {
-  renderWithProviders(<App />, { route: '/settings' })
-  const brand = within(nav()).getByRole('link', { name: 'Segue, home' })
-  expect(brand.querySelector('.nav-wordmark')).toHaveTextContent('Segue')
-  expect(markBars()).toHaveLength(6)
-})
-
-test("on the home page the mark's bars rise to the example's closest match's part scores", async () => {
-  server.use(
-    http.get('/api/map', () => HttpResponse.json(FOUR_SONGS)),
-    http.get('/api/recommendations', () => HttpResponse.json(TEN_MATCHES)),
-  )
-  renderWithProviders(<App />, { route: '/' })
-  await waitFor(() => expect(document.querySelector('.nav-brand .parts-mark')).toHaveAttribute('data-ready', 'true'))
-  expect(markBars().map((b) => b.style.getPropertyValue('--h'))).toEqual(['0.18', '0.584', '0.419', '0.854', '0.295', '0.396'])
-})
-
-test('elsewhere the mark asks for nothing and keeps fixed heights', async () => {
+test('the brand is the SEGUE logo, once, and asks the API for nothing', async () => {
   const asked: string[] = []
   server.use(http.get('/api/*', ({ request }) => (asked.push(new URL(request.url).pathname), HttpResponse.json({}, { status: 404 }))))
   renderWithProviders(<App />, { route: '/settings' })
+  const brand = within(nav()).getByRole('link', { name: 'Segue, home' })
+  const logo = brand.querySelector('svg.nav-logo')!
+  expect(logo).toHaveAttribute('aria-hidden', 'true') // the link already says "Segue, home"
+  expect(logo.querySelector('path')).toHaveAttribute('fill', 'currentColor') // every palette's text colour
+  expect(brand).toHaveTextContent('')
   await new Promise((r) => setTimeout(r, 30))
   expect(asked.filter((p) => p === '/api/recommendations')).toEqual([])
-  expect(document.querySelector('.nav-brand .parts-mark')).not.toHaveAttribute('data-ready')
 })
 
 test('after 24 px of scroll the bar is marked scrolled, and unmarked at the top again', () => {
@@ -151,4 +137,37 @@ test('a change inside the search page (its address) does not jump to the top', a
   fireEvent.click(screen.getByRole('radio', { name: 'Same groove' })) // writes ?parts=
   await new Promise((r) => setTimeout(r, 30))
   expect(to).not.toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
+})
+
+test('the underline is measured again when the links change width (the web font arriving late)', () => {
+  const watched = new Map<Element, () => void>()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      run: () => void
+      constructor(run: () => void) {
+        this.run = run
+      }
+      observe(el: Element) {
+        watched.set(el, this.run)
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  let left = 100
+  const spy = vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(() => left)
+  try {
+    renderWithProviders(<App />, { route: '/search' })
+    const list = document.querySelector<HTMLElement>('.nav-page-links')!
+    expect(list.style.getPropertyValue('--ux')).toBe('100px')
+    left = 112
+    // The list items, not the links: a browser reports no size changes for inline elements
+    const item = within(nav()).getByRole('link', { name: 'Home' }).closest('li')! // an earlier word pushes the rest along
+    act(() => watched.get(item)?.())
+    expect(list.style.getPropertyValue('--ux')).toBe('112px')
+  } finally {
+    spy.mockRestore()
+    vi.unstubAllGlobals()
+  }
 })

@@ -111,7 +111,8 @@ class Settings(BaseSettings):
     # Production (Task 11)
     # The built React site (frontend/dist). Unset = API only (local dev uses Vite).
     frontend_dist: Path | None = None
-    # Proxies whose X-Forwarded-For is believed (Caddy's address); empty = believe nobody.
+    # Proxies whose X-Forwarded-For is believed (deploy.yml sets Azure's ingress);
+    # empty = believe nobody.
     trusted_proxies: list[str] = []
     # DB connections kept per process: app + crawl together must fit the Supabase pooler.
     db_pool_size: int = Field(default=5, ge=1, le=20)

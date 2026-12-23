@@ -1,3 +1,4 @@
+import { GlossaryLink } from '@/components/GlossaryLink'
 import { PARTS, pct, RANKS } from '@/routes/search/parts'
 import { explain, type PartLine } from './explain'
 import type { SheetPair } from './AnalysisSheet'
@@ -49,6 +50,7 @@ export function WhyTheyMatch({ pair }: { pair: SheetPair }) {
         </>
       )}
       <p className="chart-note">Scores below zero show as 0% but still pull the overall average down. The simple line comes first; the measured values follow, this match first, then your song.</p>
+      <GlossaryLink />
     </div>
   )
 }

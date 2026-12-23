@@ -128,6 +128,11 @@ jobs:
 
       - name: Update the API
         if: env.AZURE_CONTAINERAPP != ''
+        env:
+          # Azure's ingress is the only way in, and it calls from a private address (192.168.0.1
+          # in the live log). Trusting only private ranges, never the internet, lets the API see
+          # each visitor's own address, so everyone gets their own rate limit.
+          TRUSTED_PROXIES: '["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]'
         run: |
           previous="$(az containerapp show -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
             --query 'properties.template.containers[0].image' -o tsv)"
@@ -136,7 +141,7 @@ jobs:
           # MUSICREC_RELEASE: the API reports it on /api/ready (and a changed value always makes
           # a new revision, even when the image is the same)
           az containerapp update -n "$AZURE_CONTAINERAPP" -g "$AZURE_RESOURCE_GROUP" \
-            --image "$IMAGE" --set-env-vars "MUSICREC_RELEASE=$TAG" --output none
+            --image "$IMAGE" --set-env-vars "MUSICREC_RELEASE=$TAG" "MUSICREC_TRUSTED_PROXIES=$TRUSTED_PROXIES" --output none
 
       # Ready = /api/ready answers 200 AND names this commit: proof that the NEW version is the
       # one answering. (Azure leaves latestReadyRevisionName empty for an app at zero copies,

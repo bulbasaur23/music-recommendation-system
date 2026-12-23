@@ -108,3 +108,8 @@ test('user (stage 7): no frame around the presets; the search box and the switch
   expect(rule('.preset-bar')).not.toMatch(/border:\s*[^;]*solid/)
   expect(rule('.seek-search-stage')).toMatch(/align-items:\s*flex-start/)
 })
+
+test('the navbar underline stretches a wide strip: a 1px one is 20% short at 125% display scaling', () => {
+  expect(css).toMatch(/\.nav-underline \{[^}]*width: 100px;/)
+  expect(css).toMatch(/\.nav-underline \{[^}]*scaleX\(calc\(var\(--uw, 0\) \/ 100\)\)/)
+})

@@ -31,7 +31,7 @@ async function violations(root: Element = document.body) {
   return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
 }
 
-test.each(['/', '/search', '/settings', '/no-such-page'])('%s has no axe violations', async (route) => {
+test.each(['/', '/search', '/settings', '/glossary', '/no-such-page'])('%s has no axe violations', async (route) => {
   renderWithProviders(<App />, { route })
   await screen.findAllByRole('heading', { level: 1 })
   expect(await violations()).toEqual([])

@@ -86,6 +86,11 @@ export function SixParts({ ex }: { ex: Example }) {
           )
         })}
       </div>
+      <p className="home-intro">
+        <Link className="glossary-link" to="/glossary">
+          More words, explained in the glossary
+        </Link>
+      </p>
     </Section>
   )
 }

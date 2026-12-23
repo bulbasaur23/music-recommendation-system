@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useReducedMotion } from './useMediaQuery'
 
 export function Footer() {
@@ -12,6 +13,9 @@ export function Footer() {
             <em>A Dictionary of Color Combinations</em>.
           </span>
         </div>
+        <Link to="/glossary" className="back-to-top" data-cursor="WORDS">
+          Glossary
+        </Link>
         <a
           href="#top"
           className="back-to-top"
