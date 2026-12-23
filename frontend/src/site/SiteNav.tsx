@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, NavLink, useLocation, useNavigationType } from 'react-router'
-import { PartsMark } from '@/components/PartsMark'
-import { useExample } from '@/routes/home/useExample'
+import { Logo } from '@/components/Logo'
 import { useReducedMotion } from './useMediaQuery'
 import { ColourSwitcher } from './ColourSwitcher'
 
@@ -25,18 +24,7 @@ function sectionOnScreen(): Section {
   return null
 }
 
-/** On the home page only: hands the example's closest match's part scores to the mark.
- *  HomePage asks for the same example, so this shares its cache and sends nothing new. */
-function ExampleScores({ onScores }: { onScores(scores: Record<string, number>): void }) {
-  const ex = useExample()
-  const best = ex.state === 'ready' ? ex.recs.results[0]?.breakdown : undefined
-  useEffect(() => {
-    if (best) onScores(best)
-  }, [best, onScores])
-  return null
-}
-
-/** The navbar: wordmark with the six-bar mark, the pages, the palette switcher. */
+/** The navbar: the logo, the pages, the palette switcher. */
 export function SiteNav() {
   const wrap = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -44,7 +32,6 @@ export function SiteNav() {
   const navigation = useNavigationType()
   const reduce = useReducedMotion()
   const onHome = pathname === '/'
-  const [scores, setScores] = useState<Record<string, number>>()
   const [scrolled, setScrolled] = useState(() => window.scrollY > SCROLLED_AT)
   const [underline, setUnderline] = useState<{ x: number; y: number; w: number } | null>(null)
 
@@ -94,7 +81,8 @@ export function SiteNav() {
     window.scrollTo({ top: 0, left: 0, behavior: reduce ? 'auto' : 'smooth' })
   }
 
-  // One underline under the current page's link, measured after layout and on resize
+  // One underline under the current page's link, measured after layout, and again whenever a link
+  // changes size (the web font arrives after the first layout) or the window does
   useLayoutEffect(() => {
     const el = list.current
     if (!el) return
@@ -105,16 +93,20 @@ export function SiteNav() {
     }
     measure()
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    // The list items: a browser reports no size changes for inline elements such as the links
+    el.querySelectorAll('li').forEach((li) => observer?.observe(li))
+    return () => {
+      window.removeEventListener('resize', measure)
+      observer?.disconnect()
+    }
   }, [pathname, section])
 
   return (
     <div className="hero-navbar-wrapper" ref={wrap} data-scrolled={scrolled ? 'true' : undefined}>
-      {pathname === '/' && <ExampleScores onScores={setScores} />}
       <nav className="hero-navbar" aria-label="Main">
         <Link to="/" className="nav-brand" aria-label="Segue, home" data-cursor="HOME" onClick={toTop}>
-          <PartsMark scores={scores} />
-          <span className="nav-wordmark">Segue</span>
+          <Logo className="nav-logo" />
         </Link>
         <ul
           className="nav-page-links"

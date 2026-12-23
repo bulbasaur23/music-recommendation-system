@@ -36,7 +36,7 @@ def get_services(request: Request) -> Services:
 
 
 def visitor_ip(request: Request) -> str:
-    """Who is asking, for the per-visitor limit. Behind Caddy (Task 11), the proxy-headers
+    """Who is asking, for the per-visitor limit. Behind Azure's ingress, the proxy-headers
     middleware turns X-Forwarded-For from a trusted proxy into this address; a forged header
     from anyone else is ignored."""
     return request.client.host if request.client else "unknown"

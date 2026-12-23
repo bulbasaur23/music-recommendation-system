@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useId, useRef, useState } from 'react'
+import { GlossaryLink } from '@/components/GlossaryLink'
 import { PART_HINTS, PART_NAMES, PARTS } from './parts'
 import { PRESETS, presetOf } from './presets'
 
@@ -81,6 +82,7 @@ export function Switches({ on, onChange }: { on: string[]; onChange(on: string[]
             </button>
           ))}
         </div>
+        <GlossaryLink />
       </div>
       <p className="switch-note" aria-live="polite">
         {refused ? 'Keep at least one part on.' : ''}
