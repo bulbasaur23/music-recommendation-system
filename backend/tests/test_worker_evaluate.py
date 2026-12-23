@@ -12,12 +12,14 @@ from app.audio.features import FEATURE_VERSION
 from app.db.models import Track, TrackFeatures
 from app.worker.evaluate import load_songs, read_only, run
 
+SONGS = 40  # 20 per genre: more than the 10 matches, so a perfect score is possible
+
 
 @pytest.fixture
 def catalog(committing_sessions):
     rng = np.random.default_rng(1)
     with committing_sessions.begin() as s:
-        for i in range(12):
+        for i in range(SONGS):
             jazz = i % 2
             track = Track(
                 itunes_track_id=i + 1,
@@ -40,8 +42,8 @@ def catalog(committing_sessions):
 def test_the_report_comes_from_the_stored_catalog(catalog, tmp_path):
     out = tmp_path / "report.json"
     report = run(catalog, out=out)
-    assert report["songs"] == 12
-    assert report["genre_agreement"]["all six"]["score"] > 0.6
+    assert report["songs"] == SONGS
+    assert report["genre_agreement"]["all six"]["score"] > 0.9  # two clearly different sounds
     assert json.loads(out.read_text(encoding="utf-8")) == report
 
 
