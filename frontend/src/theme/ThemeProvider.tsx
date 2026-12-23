@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { applyFavicon } from './favicon'
 import { DEFAULT_THEME, isThemeName, THEMES, type Theme, type ThemeName } from './palettes'
 import { ThemeContext } from './useTheme'
 
@@ -47,6 +48,7 @@ function apply(theme: Theme) {
   for (const [family, colour] of Object.entries(theme.families)) vars[`--family-${family}`] = colour
   for (const [name, value] of Object.entries(theme.decor)) vars[`--${name}`] = value
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
+  applyFavicon(theme)
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
