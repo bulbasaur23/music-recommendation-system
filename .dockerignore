@@ -16,6 +16,7 @@ skills-lock.json
 frontend
 backend/tests
 deploy
+docs
 # Never audio (hard rule), even if one is lying around
 **/*.mp3
 **/*.m4a
