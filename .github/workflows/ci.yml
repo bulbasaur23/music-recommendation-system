@@ -8,6 +8,7 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # normally 2-3; without this a stuck step holds the merge for 6 hours
     defaults:
       run:
         working-directory: backend
@@ -38,7 +39,8 @@ jobs:
           enable-cache: true
           prune-cache: true # keep torch's wheels out of the repository's 10 GB of cache
       - name: Install ffmpeg (decodes AAC previews and uploads for librosa)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        timeout-minutes: 10
+        run: bash ../.github/scripts/install-ffmpeg.sh
       - name: Install dependencies (exact versions from uv.lock)
         run: uv sync --locked --python 3.11
       - name: Lint
@@ -63,6 +65,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # normally 2-3; without this a stuck step holds the merge for 6 hours
     defaults:
       run:
         working-directory: frontend

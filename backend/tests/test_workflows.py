@@ -206,11 +206,21 @@ def test_the_deploy_tells_the_api_its_release_and_waits_for_it():
     assert "MUSICREC_RELEASE=${PREVIOUS_IMAGE##*:}" in wait
 
 
-def test_crawl_ffmpeg_install_fails_fast_and_retries():
-    # A stalled Ubuntu mirror held this step for 15+ min (normally ~12 s) on 2026-12-22
-    step = next(s for s in steps(load("crawl.yml"), "crawl") if "ffmpeg" in s.get("name", ""))
-    assert 0 < step["timeout-minutes"] <= 10
-    assert "Acquire::Retries=" in step["run"]
+def test_installing_ffmpeg_gives_up_on_a_stalled_server_and_tries_again():
+    # A stalled Ubuntu mirror held this step for 15+ min in the crawl (2026-12-22) and 46+ min
+    # in CI (2026-12-24); it normally takes seconds
+    script = (WORKFLOWS.parent / "scripts" / "install-ffmpeg.sh").read_text(encoding="utf-8")
+    assert "timeout" in script and "for attempt in 1 2 3" in script
+    for name, job in (("crawl.yml", "crawl"), ("ci.yml", "backend")):
+        step = next(s for s in steps(load(name), job) if "ffmpeg" in s.get("name", ""))
+        assert step["run"] == "bash ../.github/scripts/install-ffmpeg.sh", name
+        assert 0 < step["timeout-minutes"] <= 10, name
+
+
+def test_ci_never_hangs_for_hours():
+    """Without a limit a stuck job runs for GitHub's 6 hours and blocks the merge."""
+    for name, job in load("ci.yml")["jobs"].items():
+        assert 0 < job["timeout-minutes"] <= 25, name
 
 
 def deployed_trusted_proxies() -> list[str]:
