@@ -103,7 +103,7 @@ def evict(
         )
     if not dry_run:
         for start in range(0, len(victims), DELETE_BATCH):
-            _delete(sessions, victims[start : start + DELETE_BATCH], now)
+            delete_tracks(sessions, victims[start : start + DELETE_BATCH], now)
     logger.info(
         "eviction",
         extra={"catalog": n, "evicted": report.evicted, "dry_run": dry_run},
@@ -138,7 +138,7 @@ def protected_condition(now: datetime, cfg: EvictSettings):
     )
 
 
-def _delete(sessions: sessionmaker[Session], victims, now: datetime) -> None:
+def delete_tracks(sessions: sessionmaker[Session], victims, now: datetime) -> None:
     """One transaction: record the ids, then delete the tracks (features cascade)."""
     with sessions.begin() as session:
         stmt = insert(EvictedTrack).values(

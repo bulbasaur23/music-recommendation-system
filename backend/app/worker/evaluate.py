@@ -20,7 +20,7 @@ from app.similarity.evaluate import EvalSongs, evaluate
 from app.similarity.index import SimilarityIndex
 from app.similarity.stats import compute_stats, load_stats
 from app.similarity.weights import choose_weights
-from app.worker.originals import title_rejection
+from app.worker.clean import find_rule_breakers
 
 
 @contextmanager
@@ -57,14 +57,10 @@ def load_songs(sessions: sessionmaker[Session]) -> tuple[SimilarityIndex, EvalSo
 
 def rule_breakers(sessions: sessionmaker[Session]) -> list[str]:
     """Stored songs whose names the originals filter would reject today. A rule added later
-    never looks back, so this is how to see what got in before it. Nothing is removed."""
+    never looks back, so this is how to see what got in before it. Nothing is removed here:
+    `python -m app.worker clean` does that."""
     with read_only(sessions) as session:
-        rows = session.execute(select(Track.title, Track.artist).order_by(Track.artist, Track.id))
-        return [
-            f"{reason}: {title} | {artist}"
-            for title, artist in rows
-            if (reason := title_rejection(title, artist))
-        ]
+        return [found.label for found in find_rule_breakers(session)]
 
 
 def rule_breakers_markdown(found: list[str]) -> str:

@@ -24,7 +24,9 @@ _NON_ORIGINAL = re.compile(
     r"|.*\b(?:dj mix|karaoke|instrumental|a cappella|commentary|interview|voice memo"
     r"|symphonic|orchestral)\b.*"  # re-recordings with an orchestra are not the original
     r"|.*\b(?:re-?record(?:ed|ing)|outtake|alternate take|rehearsal|unplugged)\b.*"
-    r"|(?:.*\s)?demos?(?: (?:version|recording|take|tape))?(?:,? (?:19|20)\d{2})?"
+    # not Japanese "demo" (even, any-): "Always with Me (Itsumo Nando Demo)" is a title
+    r"|(?!(?:.*\s)?(?:itsu|nan|nando|dare|doko|sore|ikura) demo$)"
+    r"(?:.*\s)?demos?(?: (?:version|recording|take|tape))?(?:,? (?:19|20)\d{2})?"
     # concerts named only by the place: "Glastonbury 1994"
     r"|(?:.*\s)?(?:glastonbury|woodstock|coachella|lollapalooza|montreux|wembley"
     r"|royal albert hall|madison square garden|red rocks)(?: (?:19|20)\d{2})?"

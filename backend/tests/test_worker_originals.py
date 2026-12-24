@@ -76,6 +76,8 @@ def test_original_albums_are_kept(name):
         # all found in the live catalog, 2026-12-23
         "Eye of the Beholder (January 1988 Demo)",
         "Not Ready to Make Nice (Demo Version)",
+        "Take Me (Davlen Demo)",
+        "Running with the Wolves (Hunting Demo)",
         "Kiss You All Over (Rerecorded)",
         "Kiss You All Over (Re-Recorded Version)",
         "Forever (Glastonbury 1994)",  # a festival set, without the word "live"
@@ -278,6 +280,9 @@ def test_recorded_talk_is_rejected(title):
         "Conversations with Myself",
         "Demolition Man",
         "Song (Democracy)",
+        # "demo" is also Japanese for "even/any-": this is the song's own title (Spirited Away)
+        "Always with Me (Itsumo Nando Demo)",
+        "Itsu Demo Dare Demo - Dare Demo",
         "Woodstock",
         "Goodbye Glastonbury",
         "Tainted Love (1976 Recording)",

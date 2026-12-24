@@ -1,0 +1,53 @@
+name: Remove non-originals
+
+# Removes stored songs that the originals filter rejects today (app/worker/clean.py): demos,
+# live takes, interviews... that got in before a rule for them existed. Started by hand, twice:
+#   1. leave the box empty: it only lists the songs and gives a code; nothing is deleted
+#   2. paste that code: exactly those songs are deleted (this can't be undone)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Empty = only list the songs. To delete them, paste the code from that list"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clean
+  cancel-in-progress: false
+
+jobs:
+  clean:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install runtime dependencies (exact versions from uv.lock, no dev tools)
+        run: uv sync --locked --no-dev --python 3.11
+
+      - name: List or remove
+        env:
+          MUSICREC_ENVIRONMENT: production
+          MUSICREC_LOG_JSON: "true"
+          MUSICREC_DATABASE_URL: ${{ secrets.MUSICREC_DATABASE_URL }}
+          # one connection holds the crawl's lock, the other does the work
+          MUSICREC_DB_POOL_SIZE: "2"
+          MUSICREC_DB_MAX_OVERFLOW: "0"
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [[ -n "$CONFIRM" ]]; then set -- --confirm="$CONFIRM"; else set --; fi
+          uv run --no-sync python -m app.worker clean "$@"

@@ -82,6 +82,7 @@ uv run uvicorn app.main:app --reload           # http://127.0.0.1:8000/api/healt
 uv run python -m app.worker crawl --limit 50  # grow the catalog: new releases → US/UK charts → back catalog (audio deleted)
 uv run python -m app.worker evict --dry-run   # preview which least recently used songs would go above the cap
 uv run python -m app.worker stats             # recompute the normalisation stats (a crawl also does it)
+uv run python -m app.worker clean             # list stored songs that aren't originals; --confirm CODE removes them
 uv run python -m app.worker map               # lay the catalog out as a 2D song map (a crawl or eviction also does it)
 uv run python -m app.worker evaluate          # measure match quality on the catalog (reads only)
 uv run pytest                                  # tests

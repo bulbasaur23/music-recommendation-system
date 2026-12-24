@@ -36,7 +36,7 @@ def test_crawl_backfill_input():
 
 def test_no_expressions_inside_run_scripts():
     """Inputs reach scripts through env: only (injection hardening)."""
-    for name in ("crawl.yml", "deploy.yml"):
+    for name in ("crawl.yml", "deploy.yml", "evaluate.yml", "clean.yml"):
         for job in load(name)["jobs"]:
             for s in steps(load(name), job):
                 assert "${{" not in s.get("run", ""), (name, s.get("name"))
@@ -242,3 +242,20 @@ def test_the_evaluation_is_started_by_hand_from_main_and_changes_nothing():
     assert any("--weights" in r for r in runs)
     holders = [s["name"] for s in job["steps"] if "MUSICREC_DATABASE_URL" in s.get("env", {})]
     assert holders == ["Measure"] and "MUSICREC_DATABASE_URL" not in job.get("env", {})
+
+
+def test_removing_songs_is_started_by_hand_from_main_and_lists_unless_given_a_code():
+    wf = load("clean.yml")
+    assert set(triggers(wf)) == {"workflow_dispatch"}
+    confirm = triggers(wf)["workflow_dispatch"]["inputs"]["confirm"]
+    assert confirm["default"] == "" and confirm["required"] is False
+    assert wf["permissions"] == {"contents": "read"}
+    # never cut a removal off halfway
+    assert wf["concurrency"] == {"group": "clean", "cancel-in-progress": False}
+    job = wf["jobs"]["clean"]
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    step = next(s for s in job["steps"] if "app.worker clean" in s.get("run", ""))
+    assert step["env"]["CONFIRM"] == "${{ inputs.confirm }}"
+    assert '--confirm="$CONFIRM"' in step["run"] and '-n "$CONFIRM"' in step["run"]
+    holders = [s["name"] for s in job["steps"] if "MUSICREC_DATABASE_URL" in s.get("env", {})]
+    assert holders == [step["name"]] and "MUSICREC_DATABASE_URL" not in job.get("env", {})
