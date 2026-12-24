@@ -35,6 +35,7 @@ from app.similarity.map_store import recompute_map, safe_refresh_map
 from app.similarity.stats import recompute_stats, refresh_stats_if_stale
 from app.similarity.weights import weights_markdown
 from app.worker import evaluate
+from app.worker.clean import clean
 from app.worker.crawl import CrawlReport, advisory_lock, crawl
 from app.worker.evict import EvictSettings, evict
 from app.worker.planner import PlanSettings
@@ -63,6 +64,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("stats", help="recompute feature_stats (z-score mean/std) from the catalog")
     e = commands.add_parser("evict", help="delete least recently used songs above the catalog cap")
     e.add_argument("--dry-run", action="store_true", help="report what would go, delete nothing")
+    r = commands.add_parser(
+        "clean", help="list stored songs the originals filter rejects today; --confirm removes them"
+    )
+    r.add_argument("--confirm", metavar="CODE", help="the code a run without it gave for its list")
     commands.add_parser("map", help="recompute the 2D song map (track_map) from the catalog")
     q = commands.add_parser("evaluate", help="measure match quality on the catalog (reads only)")
     q.add_argument("--out", type=Path, help="also write the numbers to this JSON file")
@@ -178,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_stats()
     if args.command == "evict":
         return run_evict(dry_run=args.dry_run)
+    if args.command == "clean":
+        return run_clean(args.confirm)
     if args.command == "map":
         return run_map()
     if args.command == "evaluate":
@@ -257,6 +264,68 @@ def evict_now(
         "stats_tracks": stats_tracks,
         "map_tracks": map_tracks,
     }
+
+
+def run_clean(confirm: str | None) -> int:
+    """List the songs the filter rejects today or, given the list's code, remove them (under
+    the crawl lock, so no crawl or map recompute runs at the same time)."""
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+    engine = worker_engine(settings)
+    sessions = make_session_factory(engine)
+    try:
+        if confirm is None:
+            result = clean_now(sessions, now=datetime.now(UTC), confirm=None)
+        else:
+            with advisory_lock(engine) as acquired:
+                if not acquired:
+                    print("A crawl is running. Nothing was deleted; try again when it's done.")
+                    return 1
+                result = clean_now(sessions, now=datetime.now(UTC), confirm=confirm)
+    finally:
+        engine.dispose()
+    page = clean_markdown(result)
+    print(page)
+    evaluate.notice("Remove non-originals", page)
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(page)
+    return 1 if result["refused"] else 0
+
+
+def clean_now(
+    sessions: sessionmaker[Session], *, now: datetime, confirm: str | None
+) -> dict[str, object]:
+    """Clean, then refresh the stats and the map if songs went (as after an eviction)."""
+    report = clean(sessions, now=now, confirm=confirm)
+    return {
+        "found": [f.label for f in report.found],
+        "code": report.code,
+        "removed": report.removed,
+        "refused": report.refused,
+        "stats_tracks": refresh_stats_if_stale(sessions) if report.removed else 0,
+        "map_tracks": safe_refresh_map(sessions) if report.removed else 0,
+    }
+
+
+def clean_markdown(result: dict[str, object]) -> str:
+    """The run's page: what happened first, then the songs."""
+    found: list[str] = result["found"]
+    songs = f"{len(found)} song{'' if len(found) == 1 else 's'}"
+    if result["removed"]:
+        head = (
+            f"### Removed {songs} from the catalog\n\n"
+            f"Statistics now cover {result['stats_tracks']} songs, the map {result['map_tracks']}."
+        )
+    elif not found:
+        head = "### Nothing to remove\n\nNo stored song breaks the originals rules."
+    else:
+        why = "The code doesn't match this list. " if result["refused"] else ""
+        head = (
+            f"### {songs} would be removed\n\n{why}Nothing was deleted. To delete exactly these, "
+            f"run it again with this code: `{result['code']}`"
+        )
+    return "\n".join([head, "", *(f"- {line}" for line in found)]) + "\n"
 
 
 def summarise(report: CrawlReport) -> dict[str, object]:
