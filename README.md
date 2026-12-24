@@ -4,7 +4,7 @@ Search for a song or upload a file, and get the ten songs in the catalog that **
 
 **[Try it live](https://purple-rock-0e72d1c00.5.azurestaticapps.net)** (after a quiet spell the server needs 1–3 minutes to wake up)
 
-![The ten matches for Ludovico Einaudi's "Experience": solo piano pieces by Alexis Ffrench and Pavel Kolesnikov, each with a score](docs/images/matches.webp)
+![The ten matches for Ludovico Einaudi's "Experience": solo piano pieces by Maxime Verdoni and Alexis Ffrench, each with a score](docs/images/matches.webp)
 
 Every match can be opened to see why it's there, in plain words and in musical terms:
 
