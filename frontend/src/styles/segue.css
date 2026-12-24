@@ -1740,7 +1740,6 @@
       justify-content: space-between;
       align-items: flex-end;
       margin-bottom: 2.2rem;
-      padding-left: 3.6rem;
       padding-bottom: 0.85rem;
       border-bottom: 1px solid rgba(165, 167, 146, 0.38);
       flex-wrap: wrap;
@@ -2153,7 +2152,6 @@
       .rec-row:hover .rec-sleeve-slideout, .rec-row.pinned .rec-sleeve-slideout { display: block; transform: none; }
     }
     @media (max-width: 820px) {
-      .recommendations-header { padding-left: 0; }
       .rec-bar-right .vu-dial, .rec-bar-right .vinyl-disc { display: none; } /* the score stays */
     }
 
@@ -2241,7 +2239,7 @@
     button.folio-tag { cursor: none; }
     button.folio-tag:hover, button.folio-tag[aria-pressed="true"] { background-color: #3D2F8B; color: #FAF9F5; }
 
-    .empty-results { padding: 2rem 0 0 3.6rem; color: var(--ink-muted); font-size: var(--fs-small); }
+    .empty-results { padding: 2rem 0 0; color: var(--ink-muted); font-size: var(--fs-small); }
 
     /* Touch screens: native cursor, no custom one */
     @media (hover: none), (pointer: coarse) {
@@ -2265,8 +2263,6 @@
     }
 
     @media (max-width: 52rem) {
-      .recommendations-header { padding-left: 0; }
-      .proto-note, .empty-results { margin-left: 0; padding-left: 0; }
         .vu-dial, .vinyl-disc { display: none; }
     }
 
