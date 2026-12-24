@@ -259,3 +259,44 @@ def test_removing_songs_is_started_by_hand_from_main_and_lists_unless_given_a_co
     assert '--confirm="$CONFIRM"' in step["run"] and '-n "$CONFIRM"' in step["run"]
     holders = [s["name"] for s in job["steps"] if "MUSICREC_DATABASE_URL" in s.get("env", {})]
     assert holders == [step["name"]] and "MUSICREC_DATABASE_URL" not in job.get("env", {})
+
+
+NODE_24 = {  # first major of each action that runs on Node 24 (GitHub is retiring Node 20)
+    "actions/checkout": 5,
+    "actions/setup-node": 5,
+    "actions/cache": 5,
+    "actions/upload-artifact": 6,
+    "astral-sh/setup-uv": 7,
+    "docker/setup-buildx-action": 4,
+    "docker/login-action": 4,
+    "docker/build-push-action": 7,
+    "azure/login": 3,
+    "Azure/static-web-apps-deploy": 1,  # a Docker action: no Node of its own
+}
+
+
+def all_uses() -> list[tuple[str, str, dict]]:
+    return [
+        (path.name, step["uses"], step)
+        for path in sorted(WORKFLOWS.glob("*.yml"))
+        for job in load(path.name)["jobs"].values()
+        for step in job["steps"]
+        if "uses" in step
+    ]
+
+
+def test_no_action_runs_on_node_20():
+    assert len(all_uses()) > 10
+    for name, uses, _ in all_uses():
+        action, version = uses.split("@")
+        assert int(version.removeprefix("v").split(".")[0]) >= NODE_24[action], (name, uses)
+
+
+def test_setup_uv_names_an_exact_release_and_keeps_its_cache_small():
+    """setup-uv has no `v10` tag, only full versions. Since v9 it caches every wheel unless
+    told to prune: torch would crowd the CLAP model and the image layers out of the 10 GB."""
+    found = [(name, uses, s) for name, uses, s in all_uses() if "setup-uv" in uses]
+    assert len(found) == 4
+    for name, uses, step in found:
+        assert uses.split("@")[1].count(".") == 2, (name, uses)
+        assert step["with"] == {"enable-cache": True, "prune-cache": True}, name

@@ -32,10 +32,11 @@ jobs:
       MUSICREC_TEST_DATABASE_URL: postgresql+psycopg://musicrec:musicrec@localhost:5432/musicrec_test
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # full versions only: there is no v10 tag
         with:
           enable-cache: true
+          prune-cache: true # keep torch's wheels out of the repository's 10 GB of cache
       - name: Install ffmpeg (decodes AAC previews and uploads for librosa)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Install dependencies (exact versions from uv.lock)
@@ -47,7 +48,7 @@ jobs:
       - name: Test
         run: uv run pytest
       # The frontend's API types are generated from this API: fail if they're out of date
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -66,8 +67,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm

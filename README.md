@@ -38,15 +38,15 @@ Measure it again with `python -m app.worker evaluate --weights` or the *Match qu
 
 ## Architecture
 ```mermaid
-flowchart LR
-  V([Visitor]) --> S["React site<br/>Azure Static Web Apps"]
+flowchart TB
+  C["CI, then deploy<br/>GitHub Actions"] --> S["React site<br/>Azure Static Web Apps"]
+  V([Visitor]) --> S
+  C -->|image, migration, rollback| A
   S -->|HTTPS| A["FastAPI + CLAP<br/>Azure Container Apps<br/>sleeps when idle"]
-  A <--> D[("Supabase<br/>Postgres + pgvector<br/>names and numbers, no audio")]
   A -->|search, 30 s previews| I[iTunes API]
-  W["Crawler<br/>GitHub Actions, every 6 h"] -->|charts, new releases, previews| I
-  W -->|features, song map| D
-  C["CI, then deploy<br/>GitHub Actions"] -->|image, migration, rollback| A
-  C --> S
+  A <--> D[("Supabase<br/>Postgres + pgvector<br/>names and numbers,<br/>no audio")]
+  I -->|charts, new releases, previews| W["Crawler<br/>GitHub Actions<br/>every 6 h"]
+  D <-->|features, song map| W
 ```
 
 - **The crawler** adds English-language originals and deletes each preview after measuring it. Near the storage limit, the songs that have gone unused the longest are removed first.
