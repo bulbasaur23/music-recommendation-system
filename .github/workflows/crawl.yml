@@ -59,13 +59,8 @@ jobs:
           prune-cache: true # keep torch's wheels out of the repository's 10 GB of cache
 
       - name: Install ffmpeg (decodes AAC previews)
-        # Normally ~12 s. A stalled Ubuntu mirror once held this step for 15+ min (2026-12-22):
-        # fail fast instead of eating the run's time, and let apt retry slow downloads.
         timeout-minutes: 10
-        run: |
-          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60"
-          sudo apt-get $APT_OPTS update
-          sudo apt-get $APT_OPTS install -y --no-install-recommends ffmpeg
+        run: bash ../.github/scripts/install-ffmpeg.sh
 
       - name: Install runtime dependencies (exact versions from uv.lock, no dev tools)
         run: uv sync --locked --no-dev --python 3.11
