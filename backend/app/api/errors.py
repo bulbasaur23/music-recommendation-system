@@ -5,10 +5,15 @@ bad_audio, itunes_unavailable, starting, invalid (and `error` for anything else)
 The message is written for the page.
 """
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+logger = logging.getLogger(__name__)
 
 
 class ApiError(Exception):
@@ -49,6 +54,41 @@ async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResp
     if exc.headers:
         response.headers.update(exc.headers)
     return response
+
+
+class UnhandledErrorMiddleware:
+    """A bug becomes a 500 in the error shape instead of plain text.
+
+    Starlette's own catch-all sits outside every middleware, so its answer would miss the
+    CORS header and the site (another origin) couldn't read it: it would look like a
+    sleeping server. This middleware is added before CORS, so CORS wraps its answer.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception:
+            if started:  # half an answer is already on its way: nothing to replace
+                raise
+            logger.exception("unhandled_error", extra={"path": scope.get("path")})
+            response = error_response(
+                500, "error", "Something went wrong on our side. Try again in a minute."
+            )
+            await response(scope, receive, send)
 
 
 def install_error_handlers(app: FastAPI) -> None:

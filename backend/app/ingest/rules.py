@@ -8,18 +8,9 @@ is one the crawl doesn't read. Such songs are still analysed and recommended fro
 just not stored.
 """
 
-import unicodedata
-
 from app.itunes.genres import NON_ENGLISH_GENRE_NAMES
 from app.itunes.models import ItunesTrack
-from app.worker.originals import album_is_original, track_rejection
-
-
-def _fold(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text)
-    return " ".join(
-        "".join(c for c in decomposed if not unicodedata.combining(c)).casefold().split()
-    )
+from app.worker.originals import album_is_original, fold, track_rejection
 
 
 def catalog_rejection(track: ItunesTrack, min_seconds: int) -> str | None:
@@ -29,6 +20,6 @@ def catalog_rejection(track: ItunesTrack, min_seconds: int) -> str | None:
         return reason
     if track.album and not album_is_original(track.album):  # live albums, compilations
         return "album"
-    if track.itunes_genre and _fold(track.itunes_genre) in NON_ENGLISH_GENRE_NAMES:
+    if track.itunes_genre and fold(track.itunes_genre) in NON_ENGLISH_GENRE_NAMES:
         return "genre"
     return None

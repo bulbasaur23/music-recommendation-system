@@ -174,3 +174,19 @@ def test_preview_refresh_route_is_gone(api):
     """The site plays no audio (user, 2026-12-19), so nothing repairs preview links."""
     paths = api.get("/openapi.json").json()["paths"]
     assert not any(path.startswith("/api/tracks") for path in paths)
+
+
+def test_unexpected_error_has_the_error_shape():
+    """A bug must not reach the site as a plain-text 500 it can't read."""
+    app = create_app(settings(), services_factory=stub_services)
+
+    def boom():
+        raise RuntimeError("a bug")
+
+    app.add_api_route("/api/boom", boom)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/api/boom")
+    assert response.status_code == 500
+    body = response.json()
+    assert body["error"] == "error"
+    assert "a bug" not in body["message"]  # no internals in the answer

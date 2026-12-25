@@ -4,7 +4,8 @@
   index at once (same stats), so it can be recommended from right away.
 - A crawl stores songs in another process. A background thread calls
   `refresh_if_changed` every few minutes: it compares a cheap "catalog version" (feature
-  row count + newest row time) and rebuilds the whole index only when it changed.
+  row count, newest row time, newest stats time) and rebuilds the whole index only when
+  it changed.
 
 Readers never lock: `current` is swapped with one attribute assignment to a new
 immutable `SimilarityIndex`. A lock only stops two rebuilds/additions racing.
@@ -19,23 +20,29 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.audio.features import FEATURE_VERSION
-from app.db.models import TrackFeatures
+from app.db.models import FeatureStats, TrackFeatures
 from app.similarity.catalog import load_catalog
 from app.similarity.index import SimilarityIndex, build_index
 
 logger = logging.getLogger(__name__)
 
-CatalogVersion = tuple[int, datetime | None]
+CatalogVersion = tuple[int, datetime | None, datetime | None]
 
 
 def catalog_version(session: Session, feature_version: int) -> CatalogVersion:
-    """(feature rows, newest row time): changes when songs are stored or evicted."""
+    """(feature rows, newest row time, newest stats time): changes when songs are stored or
+    evicted, and when the stats that scale every song are recomputed (`worker stats`)."""
     count, newest = session.execute(
         select(func.count(), func.max(TrackFeatures.created_at)).where(
             TrackFeatures.feature_version == feature_version
         )
     ).one()
-    return int(count), newest
+    stats_at = session.scalar(
+        select(func.max(FeatureStats.computed_at)).where(
+            FeatureStats.feature_version == feature_version
+        )
+    )
+    return int(count), newest, stats_at
 
 
 class LiveIndex:

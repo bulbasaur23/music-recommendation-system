@@ -82,7 +82,7 @@ def _has_marker(name: str) -> bool:
     )
 
 
-def _fold(text: str) -> str:
+def fold(text: str) -> str:
     """Casefold, drop accents and invisible characters: "JAŸ-Z" == "jay-z"."""
     decomposed = unicodedata.normalize("NFKD", text)
     kept = (ch for ch in decomposed if unicodedata.category(ch) not in ("Mn", "Cf"))
@@ -96,7 +96,7 @@ def credits_artist(credit: str, name: str) -> bool:
     never a joint credit, even if it reads exactly like `name`: that is a different
     account (Apple has look-alike profiles), so the id decides those.
     """
-    credit, name = _fold(credit), _fold(name)
+    credit, name = fold(credit), fold(name)
     if not name or credit == name:
         return False
     pattern = rf"(?:^|{_JOIN})\s*{re.escape(name)}\s*(?={_JOIN}|$)"
