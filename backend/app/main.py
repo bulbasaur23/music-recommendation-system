@@ -16,7 +16,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app import __version__
 from app.api.body_limit import BodyLimitMiddleware
-from app.api.errors import install_error_handlers
+from app.api.errors import UnhandledErrorMiddleware, install_error_handlers
 from app.api.map_cache import MapCache
 from app.api.routes import analyze, health, recommendations, search
 from app.api.routes import map as map_route
@@ -113,6 +113,8 @@ def create_app(
     app.state.map_cache = MapCache()
     app.dependency_overrides[get_settings] = lambda: settings
 
+    # Innermost: a bug's 500 gets the error shape, and the CORS header from outside it.
+    app.add_middleware(UnhandledErrorMiddleware)
     # Only the upload takes a body: cap every body before multipart parsing reads it.
     app.add_middleware(
         BodyLimitMiddleware, max_bytes=settings.upload_max_mb * MIB + FORM_OVERHEAD_BYTES

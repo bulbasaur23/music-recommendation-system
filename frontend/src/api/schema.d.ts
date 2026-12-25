@@ -34,7 +34,7 @@ export interface paths {
          * Analyze Upload
          * @description Analyse an uploaded song for this visitor only: never stored, deleted afterwards.
          *
-         *     The size cap is enforced before this runs (`max_body_size` in `create_app`). The
+         *     The size cap is enforced before this runs (`BodyLimitMiddleware` in `create_app`). The
          *     copy uses our preview naming (`musicrec-*.m4a`), so a hard-killed process's leftover
          *     is removed by the crawl's `sweep_orphaned_previews`; ffmpeg reads the real format
          *     from the content, not the name.

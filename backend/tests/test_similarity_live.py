@@ -97,7 +97,7 @@ def test_catalog_version_counts_feature_rows(db_session_factory):
         add_track(s, 1)
         add_track(s, 2, version=FEATURE_VERSION + 1)  # other maths: not this catalog
         s.commit()
-        count, newest = catalog_version(s, FEATURE_VERSION)
+        count, newest, _ = catalog_version(s, FEATURE_VERSION)
     assert count == 1
     assert newest is not None
 
@@ -119,3 +119,21 @@ def test_adding_a_visitor_song_does_not_hide_a_crawl_from_the_refresh(db_session
 
     assert index.refresh_if_changed() is True
     assert crawled in index.current._row_of
+
+
+def test_new_stats_trigger_a_rebuild(db_session_factory):
+    """A manual `worker stats` run changes how every song is scaled: the API must notice
+    it at its next check, not only after the next crawl adds a song."""
+    from app.similarity.stats import recompute_stats
+
+    with db_session_factory() as s:
+        for n in range(1, 4):
+            add_track(s, n)
+        s.commit()
+    index = LiveIndex(db_session_factory)
+    index.load()
+    assert index.refresh_if_changed() is False
+
+    recompute_stats(db_session_factory)
+
+    assert index.refresh_if_changed() is True

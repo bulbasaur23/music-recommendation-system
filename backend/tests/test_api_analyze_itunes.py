@@ -187,3 +187,17 @@ def test_itunes_lookups_are_limited_per_visitor(api, itunes, analyzer):
     response = post(api, 999_999)
     assert response.status_code == 429
     assert len(itunes.lookups) == limit
+
+
+def test_song_evicted_mid_request_is_404_not_found(db_session_factory):
+    """Eviction can remove a song between finding its id and reading it."""
+    from types import SimpleNamespace
+
+    import pytest
+
+    from app.api.errors import ApiError
+    from app.api.routes.analyze import _stored
+
+    with pytest.raises(ApiError) as caught:
+        _stored(SimpleNamespace(sessions=db_session_factory), 999_999_999)
+    assert (caught.value.status, caught.value.code) == (404, "not_found")

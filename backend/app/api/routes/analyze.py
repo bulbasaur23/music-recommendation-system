@@ -70,6 +70,8 @@ def analysis_slot(services: Services, visitor: str) -> Iterator[None]:
 def _stored(services: Services, track_id: int) -> AnalyzeOut:
     with services.sessions() as session:
         track = session.get(Track, track_id)
+        if track is None:  # evicted since its id was found
+            raise ApiError(404, "not_found", "We couldn't find that song.")
         point = map_points(session, [track_id]).get(track_id)
         return AnalyzeOut(
             track_id=track_id, analysis_id=None, song=song_out(track, point), stored=True
@@ -145,7 +147,7 @@ def analyze_upload(
 ) -> AnalyzeOut:
     """Analyse an uploaded song for this visitor only: never stored, deleted afterwards.
 
-    The size cap is enforced before this runs (`max_body_size` in `create_app`). The
+    The size cap is enforced before this runs (`BodyLimitMiddleware` in `create_app`). The
     copy uses our preview naming (`musicrec-*.m4a`), so a hard-killed process's leftover
     is removed by the crawl's `sweep_orphaned_previews`; ffmpeg reads the real format
     from the content, not the name.

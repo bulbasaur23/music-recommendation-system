@@ -32,9 +32,18 @@ class AudioInfo:
     channels: int
 
 
+def _run(cmd: list[str], *, timeout: float, text: bool = False) -> subprocess.CompletedProcess:
+    """Run ffmpeg/ffprobe; a file that makes it hang is a bad file, not a crash."""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=text, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        name = Path(cmd[0]).stem
+        raise AudioDecodeError(f"{name} took too long (over {timeout:g} s)") from exc
+
+
 def probe(path: str | Path) -> AudioInfo:
     """Duration and channel count from the container metadata (no decoding)."""
-    result = subprocess.run(
+    result = _run(
         [
             _binary("ffprobe"),
             "-v",
@@ -47,7 +56,6 @@ def probe(path: str | Path) -> AudioInfo:
             "json",
             str(path),
         ],
-        capture_output=True,
         text=True,
         timeout=30,
     )
@@ -89,7 +97,7 @@ def decode(
         cmd += ["-t", f"{duration:.3f}"]
     cmd += ["-f", "f32le", "-acodec", "pcm_f32le", "-ar", str(sr), "-"]  # keep channels
 
-    result = subprocess.run(cmd, capture_output=True, timeout=120)
+    result = _run(cmd, timeout=120)
     if result.returncode != 0:
         message = result.stderr.decode(errors="replace").strip().splitlines()
         raise AudioDecodeError(f"ffmpeg failed: {message[-1] if message else 'unknown error'}")

@@ -5,8 +5,8 @@ import { resolve } from 'node:path'
 // or follows the pointer across many elements may only change transform and opacity, which the
 // browser composites without layout or repaint.
 const css = readFileSync(resolve(__dirname, 'segue.css'), 'utf8')
-// One-shot, small effects that run once on a user's action (allowed to paint)
-const ONE_SHOT = new Set(['drawMelody', 'flashRing'])
+// One-shot, small effects that run once on a user's action may paint: list them here (none today)
+const ONE_SHOT = new Set<string>()
 
 function keyframes(): [string, string][] {
   const out: [string, string][] = []

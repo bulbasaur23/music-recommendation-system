@@ -306,27 +306,6 @@ class ItunesClient:
 
         return self._with_retries(call, what=urlsplit(url).path)
 
-    def preview_is_live(self, url: str) -> bool:
-        """Does Apple's audio server still serve this preview? (Task 9 preview refresh)
-
-        One small request: `HEAD`, or a 1-byte ranged `GET` if the server refuses HEAD.
-        2xx -> True; 403/404/410 -> False (gone). Anything else, or a network error,
-        raises `ItunesUnavailableError`. No retries (a visitor is waiting) and not
-        rate-limited: the 20/min limit is the Search API's, not the audio server's.
-        """
-        _check_download_url(url)
-        try:
-            response = self._http.head(url)
-            if response.status_code == 405:
-                response = self._http.get(url, headers={"Range": "bytes=0-0"})
-        except httpx.TransportError as exc:
-            raise ItunesUnavailableError(f"preview check failed: {exc}") from exc
-        if response.is_success:
-            return True
-        if response.status_code in (403, 404, 410):
-            return False
-        raise ItunesUnavailableError(f"preview check got HTTP {response.status_code}")
-
     def _stream_to(self, url: str, path: Path) -> None:
         with self._http.stream("GET", url) as response:
             _raise_for_status(response)

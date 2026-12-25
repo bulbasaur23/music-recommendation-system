@@ -160,3 +160,15 @@ def test_files_with_too_many_channels_are_refused_before_decoding(tmp_path, monk
     with pytest.raises(AudioDecodeError, match="channels"):
         analyze_file(path)
     assert decoded == []  # nothing was decoded
+
+
+@pytest.mark.parametrize("call", [lambda p: probe(p), lambda p: decode(p, channels=2)])
+def test_ffmpeg_timeout_is_a_decode_error(call, tmp_path, monkeypatch):
+    """A file that makes ffmpeg/ffprobe hang is a bad file (422 bad_audio), not a crash."""
+
+    def hang(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 1))
+
+    monkeypatch.setattr("app.audio.loading.subprocess.run", hang)
+    with pytest.raises(AudioDecodeError, match="took too long"):
+        call(tmp_path / "song.m4a")

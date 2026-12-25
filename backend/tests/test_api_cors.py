@@ -42,3 +42,23 @@ def test_too_large_upload_answer_is_readable_by_the_site():
     )
     assert response.status_code == 413
     assert response.headers.get("access-control-allow-origin") == SITE
+
+
+def test_unexpected_error_answer_is_readable_by_the_site():
+    """A 500 from a bug needs the CORS header too, or the browser hides it as a network
+    error (and the site would take it for a sleeping server)."""
+    settings = Settings(
+        _env_file=None, environment="test", database_url=TEST_DATABASE_URL, cors_origins=[SITE]
+    )
+    app = create_app(settings, services_factory=stub_services)
+
+    def boom():
+        raise RuntimeError("a bug")
+
+    app.add_api_route("/api/boom", boom)
+    response = TestClient(app, raise_server_exceptions=False).get(
+        "/api/boom", headers={"Origin": SITE}
+    )
+    assert response.status_code == 500
+    assert response.json()["error"] == "error"
+    assert response.headers.get("access-control-allow-origin") == SITE

@@ -102,7 +102,6 @@ class Settings(BaseSettings):
     # iTunes on the request path (final review): the 20/min budget is shared by everyone
     visitor_itunes_per_minute: int = Field(default=10, gt=0)  # searches/lookups per IP
     api_itunes_max_wait_seconds: float = Field(default=3, gt=0)  # else "unavailable"
-    preview_recheck_hours: float = Field(default=24, gt=0)  # a song with no preview
     services_retry_seconds: float = Field(default=30, gt=0)  # failed startup load, doubling
 
     # CORS: allowed browser origins (Vite dev server by default)
