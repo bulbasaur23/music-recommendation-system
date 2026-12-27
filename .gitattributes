@@ -1,4 +1,4 @@
-# Normalise line endings to LF in the repo (Linux CI / Docker / HF Spaces)
+# Normalise line endings to LF in the repo (Linux CI / Docker)
 * text=auto eol=lf
 
 # Windows-only scripts keep CRLF
