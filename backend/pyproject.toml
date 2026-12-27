@@ -45,7 +45,7 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP", "SIM", "N"]
 
 # PyTorch from its CPU-only index on every platform: PyPI's Linux wheels bundle
-# CUDA (~3 GB) that neither CI nor the free HF Space (CPU) can use.
+# CUDA (~3 GB) that neither CI nor the Azure container (both CPU-only) can use.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 
