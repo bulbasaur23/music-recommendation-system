@@ -1,9 +1,14 @@
 """Task 11: the workflows' safety properties (read as YAML, never run here)."""
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
+
+from tests.test_migrate_script import BASH, SCRIPT
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 
@@ -191,6 +196,59 @@ def test_only_commits_on_main_are_deployed():
     on_main = step_named(load("deploy.yml"), "Check the commit is on main")
     assert "git merge-base --is-ancestor" in on_main["run"] and "origin/main" in on_main["run"]
     assert names.index("Check the commit is on main") < names.index("Migrate the database")
+
+
+def check_image_name(tmp_path: Path, *, rollback: bool) -> tuple[int, str, str]:
+    """Run the real "Check the image name" step on a checkout of a commit older than main,
+    whose own migrate.sh refuses today's image name (as before the GitHub rename)."""
+
+    def git(*args: str) -> str:
+        who = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false")
+        return subprocess.run(
+            ["git", *who, *args], cwd=tmp_path, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    script = tmp_path / "deploy" / "migrate.sh"
+    script.parent.mkdir()
+    git("init", "-q")
+    script.write_text("exit 2\n", encoding="utf-8", newline="\n")
+    git("add", ".")
+    git("commit", "-qm", "before the rename")
+    old = git("rev-parse", "HEAD")
+    script.write_bytes(SCRIPT.read_bytes())
+    git("commit", "-qam", "after the rename")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-q", old)
+
+    github_env = tmp_path / "github_env"
+    run = step_named(load("deploy.yml"), "Check the image name")["run"]
+    env = os.environ | {
+        "TAG": old,
+        "ROLLBACK_TAG": old if rollback else "",
+        "GITHUB_ENV": github_env.as_posix(),
+    }
+    result = subprocess.run([BASH, "-ec", run], cwd=tmp_path, env=env, capture_output=True)
+    written = github_env.read_text(encoding="utf-8") if github_env.exists() else ""
+    return result.returncode, written.strip(), old
+
+
+@pytest.mark.skipif(BASH is None, reason="needs a POSIX bash")
+def test_a_rollback_past_the_github_rename_uses_mains_migrate_script(tmp_path):
+    code, written, old = check_image_name(tmp_path, rollback=True)
+    assert code == 0
+    assert written == f"IMAGE=ghcr.io/alanjopaul/segue:{old}"
+
+
+@pytest.mark.skipif(BASH is None, reason="needs a POSIX bash")
+def test_a_normal_deploy_keeps_its_own_commits_migrate_script(tmp_path):
+    code, written, _ = check_image_name(tmp_path, rollback=False)
+    assert code == 1  # the stand-in script refuses everything
+    assert written == ""
+
+
+def test_the_deploy_pushes_latest_under_the_same_name():
+    tags = step_named(load("deploy.yml"), "Build and push the image")["with"]["tags"].split("\n")
+    assert "ghcr.io/alanjopaul/segue:latest" in tags
 
 
 def test_the_deploy_tells_the_api_its_release_and_waits_for_it():

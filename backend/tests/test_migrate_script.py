@@ -11,7 +11,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "migrate.sh"
 SHA = "3b91b3f332820f671793d250f4596068fac22b86"
-IMAGE = f"ghcr.io/bulbasaur23/segue:{SHA}"
+IMAGE = f"ghcr.io/alanjopaul/segue:{SHA}"
 DB_URL = "postgresql+psycopg://postgres.secret:hunter2@pooler.example:5432/postgres"
 
 
@@ -41,9 +41,10 @@ def test_accepts_our_image_at_a_commit():
     "image",
     [
         "",
-        "ghcr.io/bulbasaur23/segue:latest",  # a deploy names the exact commit
+        "ghcr.io/alanjopaul/segue:latest",  # a deploy names the exact commit
         f"docker.io/someone/segue:{SHA}",
-        f"ghcr.io/bulbasaur23/other:{SHA}",
+        f"ghcr.io/bulbasaur23/segue:{SHA}",  # the account's old name: anyone could take it
+        f"ghcr.io/alanjopaul/other:{SHA}",
         f"{IMAGE}; rm -rf /",
         f"{IMAGE} --rm",
         IMAGE[:-1],  # 39 characters

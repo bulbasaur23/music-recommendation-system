@@ -10,7 +10,7 @@ browser ──> Static Web App (the React site, Free plan, always on)
    └──HTTPS──> Container App segue-api (0–1 copies, 2 vCPU / 4 GiB, port 8000)
                   └──> Supabase Postgres (session pooler, :5432)
 
-GitHub Actions: CI ✓ → amd64 image → ghcr.io/bulbasaur23/segue:<sha>
+GitHub Actions: CI ✓ → amd64 image → ghcr.io/alanjopaul/segue:<sha>
                      → migrate Supabase with that image (deploy/migrate.sh)
                      → az containerapp update (MUSICREC_RELEASE=<sha>) → wait until /api/ready names <sha> (else previous image back)
                      → build the site with VITE_API_BASE → publish to the Static Web App
@@ -25,7 +25,7 @@ GitHub Actions: every 6 h → crawl → Supabase (never migrates; skips a schema
 
 | File | What it does |
 |---|---|
-| `migrate.sh` | migrates Supabase with the **new** image: asks `python -m app.db.schema_check`; `behind`/`missing` → `alembic upgrade head`; `ahead` (a rollback) → leaves it; the image must be `ghcr.io/bulbasaur23/segue:<40-hex commit>`; the URL reaches the container by name only |
+| `migrate.sh` | migrates Supabase with the **new** image: asks `python -m app.db.schema_check`; `behind`/`missing` → `alembic upgrade head`; `ahead` (a rollback) → leaves it; the image must be `ghcr.io/alanjopaul/segue:<40-hex commit>`; the URL reaches the container by name only |
 | `../.github/workflows/deploy.yml` | the deploy itself (steps above) |
 | `../frontend/public/staticwebapp.config.json` | the site's routing on Static Web Apps: page addresses → `index.html`; `index.html` never cached; hashed assets cached a year |
 
@@ -35,12 +35,12 @@ Order matters: the image has to exist before the Container App can use it, and t
 
 1. **Azure for Students.** Sign up at azure.microsoft.com/free/students with your college email (you must be 18+ and a full-time student). No card is asked for. Don't press "Upgrade", ever.
 2. **Supabase.** New project in **ap-south-1 (Mumbai)**. Copy the **Session pooler** connection string (port **5432**: the direct connection is IPv6-only, and the transaction pooler on 6543 breaks the crawl's advisory lock). Turn it into SQLAlchemy form: `postgresql+psycopg://…?sslmode=require`. Keep it in your password manager; it goes into Azure and GitHub below, and nowhere else.
-3. **Merge to `main`.** The Deploy workflow builds the amd64 image and pushes `ghcr.io/bulbasaur23/segue:<sha>` and `:latest`; the Azure steps are skipped because the repo variables don't exist yet. Note the merge commit's full id (the Deploy run's page shows it): step 4 uses exactly that image. Don't use `:latest` there: until this run finishes it can still be the old ARM image from the Oracle setup, which Azure can't start. The `segue` package must be **public** (GitHub → your profile → Packages → `segue` → Package settings → Change visibility), so Azure pulls it without a login.
+3. **Merge to `main`.** The Deploy workflow builds the amd64 image and pushes `ghcr.io/alanjopaul/segue:<sha>` and `:latest`; the Azure steps are skipped because the repo variables don't exist yet. Note the merge commit's full id (the Deploy run's page shows it): step 4 uses exactly that image. Don't use `:latest` there: until this run finishes it can still be the old ARM image from the Oracle setup, which Azure can't start. The `segue` package must be **public** (GitHub → your profile → Packages → `segue` → Package settings → Change visibility), so Azure pulls it without a login.
 4. **Azure Cloud Shell** (portal.azure.com → the `>_` icon → Bash). Paste these in order. Where a command reads a value with `read -rsp`, paste the value at the prompt: it isn't echoed or kept in the shell history.
 
    ```bash
    RG=segue-rg; LOC=centralindia; ENV=segue-env; APP=segue-api; SITE=segue-site
-   IMAGE=ghcr.io/bulbasaur23/segue:<the 40-character commit id from step 3>
+   IMAGE=ghcr.io/alanjopaul/segue:<the 40-character commit id from step 3>
    az provider register --namespace Microsoft.App --wait
    az provider register --namespace Microsoft.OperationalInsights --wait
    az provider register --namespace Microsoft.Web --wait
@@ -92,14 +92,14 @@ Order matters: the image has to exist before the Container App can use it, and t
    az ad app federated-credential create --id "$APP_ID" --parameters '{
      "name": "segue-production",
      "issuer": "https://token.actions.githubusercontent.com",
-     "subject": "repo:bulbasaur23/music-recommendation-system:environment:production",
+     "subject": "repo:AlanJopaul/music-recommendation-system:environment:production",
      "audiences": ["api://AzureADTokenExchange"]}'
    # GitHub now sends the owner and repository IDs in the subject; register that form too
    # (Azure must match it exactly; the login error AADSTS700213 prints the subject it got)
    az ad app federated-credential create --id "$APP_ID" --parameters '{
      "name": "segue-production-ids",
      "issuer": "https://token.actions.githubusercontent.com",
-     "subject": "repo:bulbasaur23@209919025/music-recommendation-system@1491519801:environment:production",
+     "subject": "repo:AlanJopaul@209919025/music-recommendation-system@1491519801:environment:production",
      "audiences": ["api://AzureADTokenExchange"]}'
    sleep 60   # let the new app registration reach every directory server before the role
    az role assignment create --assignee "$APP_ID" --role Contributor \
@@ -127,7 +127,7 @@ Order matters: the image has to exist before the Container App can use it, and t
 ## Everyday
 
 - **Deploy:** merge to `main`; when CI passes, Deploy builds, migrates, updates the API and publishes the site (about 10 minutes).
-- **Roll back:** Actions → Deploy → Run workflow → `tag` = an earlier commit id whose image exists. Nothing is rebuilt; the schema is never downgraded (every migration works with the previous release, and `migrate.sh` sees `ahead`). Only commits from Task 11's Azure deploy onward can be rolled back to.
+- **Roll back:** Actions → Deploy → Run workflow → `tag` = an earlier commit id whose image exists. Nothing is rebuilt; the schema is never downgraded (every migration works with the previous release, and `migrate.sh`, always `main`'s copy in a rollback, sees `ahead`). Only commits from Task 11's Azure deploy onward can be rolled back to.
 - **API changes stay compatible with the previous site.** The API is updated first and the site last; for a few minutes the old site talks to the new API, and a cached page can talk to it for longer.
 - **Logs:** `az containerapp logs show --name segue-api --resource-group segue-rg --follow` (in Cloud Shell).
 - **Is it asleep?** `az containerapp replica list --name segue-api --resource-group segue-rg -o table` (empty = asleep).
@@ -135,3 +135,28 @@ Order matters: the image has to exist before the Container App can use it, and t
 - **Connections:** Supabase's session pooler has about 15 connections on the free plan (check Database → Connection pooling). The migration (1) runs before the new copy starts, so the worst moments are API 4 + crawl 6 + migration 1 = 11, then two API copies overlapping for a moment (8) + crawl 6 = 14.
 - **A crawl stuck on "Install ffmpeg"** (normally about 12 s) is a stalled Ubuntu mirror, not our code. `.github/scripts/install-ffmpeg.sh` stops a stuck apt command after 150 seconds and starts again, up to 3 times, and the step ends after 10 minutes at most. So let it work; if it still fails, run the workflow again later. Nothing was written to the database.
 - **If publishing the site fails,** the new API is already live (it works with the previous site); fix the cause and re-run the workflow before the next release, or the site falls two releases behind the API.
+
+## If the GitHub account is renamed
+
+GitHub forwards the old repository links, but the image and Azure's login don't follow: the image can only be pulled under the new name, and Azure compares GitHub's login name letter by letter. This happened in December 2026 (`bulbasaur23` → `AlanJopaul`).
+
+1. **In the code:** the new name, in lower case, in `deploy.yml`, `migrate.sh`, their tests and this file.
+2. **In Azure Cloud Shell (Bash), before merging that change,** let the new name log in. This replaces the old name, which anyone could register on GitHub once it's free:
+   ```bash
+   APP_ID=$(az ad app list --display-name segue-deploy --query "[0].appId" -o tsv)
+   az ad app federated-credential list --id "$APP_ID" --query "[].{name:name, subject:subject}" -o table
+   az ad app federated-credential update --id "$APP_ID" --federated-credential-id segue-production --parameters '{
+     "issuer": "https://token.actions.githubusercontent.com",
+     "subject": "repo:AlanJopaul/music-recommendation-system:environment:production",
+     "audiences": ["api://AzureADTokenExchange"]}'
+   az ad app federated-credential update --id "$APP_ID" --federated-credential-id segue-production-ids --parameters '{
+     "issuer": "https://token.actions.githubusercontent.com",
+     "subject": "repo:AlanJopaul@209919025/music-recommendation-system@1491519801:environment:production",
+     "audiences": ["api://AzureADTokenExchange"]}'
+   ```
+3. **Point the running API at the new image name** (same version, so nothing else changes):
+   ```bash
+   OLD=$(az containerapp show --name segue-api --resource-group segue-rg --query 'properties.template.containers[0].image' -o tsv)
+   az containerapp update --name segue-api --resource-group segue-rg --image "ghcr.io/alanjopaul/segue:${OLD##*:}" --output none
+   ```
+4. **Merge.** If the deploy stops at "Log in to Azure" with `AADSTS700213`, the error prints the subject GitHub sent: put exactly that in step 2.

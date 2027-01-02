@@ -61,7 +61,8 @@ jobs:
             exit 1
           fi
 
-      # The image's own commit: its migrate.sh and its site go out with it
+      # The image's own commit: its migrate.sh and its site go out with it (a rollback takes
+      # main's migrate.sh, below)
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
@@ -78,7 +79,12 @@ jobs:
 
       - name: Check the image name
         run: |
-          image="ghcr.io/bulbasaur23/segue:${TAG}"
+          # A commit from before the GitHub account was renamed (December 2026) has a migrate.sh
+          # that accepts only the old image name, so a rollback runs main's copy
+          if [[ -n "$ROLLBACK_TAG" ]]; then
+            git checkout origin/main -- deploy/migrate.sh
+          fi
+          image="ghcr.io/alanjopaul/segue:${TAG}"
           if ! bash deploy/migrate.sh --check-image "$image"; then
             echo "::error::'${TAG}' is not a 40-character commit id"
             exit 1
@@ -104,7 +110,7 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE }}
-            ghcr.io/bulbasaur23/segue:latest
+            ghcr.io/alanjopaul/segue:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ env.TAG }}
