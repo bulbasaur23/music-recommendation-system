@@ -2,7 +2,7 @@
 # Task 11 (Azure): migrate production with the NEW image, before the API switches to it.
 # Runs in .github/workflows/deploy.yml, the only place that migrates production.
 #
-#   MUSICREC_DATABASE_URL=... deploy/migrate.sh ghcr.io/bulbasaur23/segue:<40-hex commit>
+#   MUSICREC_DATABASE_URL=... deploy/migrate.sh ghcr.io/alanjopaul/segue:<40-hex commit>
 #   deploy/migrate.sh --check-image IMAGE      # only says whether IMAGE is acceptable
 #
 # The image asks the database where it stands (app/db/schema_check.py):
@@ -14,7 +14,7 @@
 # on a command line.
 set -euo pipefail
 
-IMAGE_RE='^ghcr\.io/bulbasaur23/segue:[0-9a-f]{40}$'
+IMAGE_RE='^ghcr\.io/alanjopaul/segue:[0-9a-f]{40}$'
 valid() { [[ "$1" =~ $IMAGE_RE ]]; }
 
 if [[ "${1:-}" == "--check-image" ]]; then
@@ -23,7 +23,7 @@ fi
 
 image="${1:-}"
 if ! valid "$image"; then
-    echo "migrate: refusing image '$image' (expected ghcr.io/bulbasaur23/segue:<commit>)" >&2
+    echo "migrate: refusing image '$image' (expected ghcr.io/alanjopaul/segue:<commit>)" >&2
     exit 2
 fi
 if [[ -z "${MUSICREC_DATABASE_URL:-}" ]]; then
